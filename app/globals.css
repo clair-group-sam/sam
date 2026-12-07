@@ -1226,7 +1226,7 @@ html[data-theme="dark"] .topbar select.entsel{background-color:rgba(0,0,0,.3);co
 .card .ch>span,.card .ch>div{min-width:0;flex-wrap:wrap}
 /* GFX-06 · a table wider than its card scrolls inside the card instead of being cut at the edge of the page
    (wide screens keep the card as it is: nothing overflows there, and menus opened from a line stay free) */
-@media (max-width:1500px){
+@media (max-width:1760px){
   main .card:has(table){overflow-x:auto}
 }
 /* GFX-08 · figure cards: a long label or a date wraps inside its card */
@@ -1284,3 +1284,4 @@ html[data-theme="dark"] .duechip.late{color:#08202f}
 .chgitem-go{font-size:12px;color:var(--slate6);opacity:0}
 .chgitem-b:hover .chgitem-go,.chgitem-b:focus .chgitem-go{opacity:1}
 @media (max-width:900px){.chgwrap{grid-template-columns:1fr}.chgnav{position:static;max-height:220px;border:1px solid var(--line);border-radius:var(--r);padding:8px}}
+main .tbl td{overflow-wrap:anywhere}
