@@ -8,6 +8,7 @@ import { addMonths, coverage, current, type Audit, type AuditModule, type Progra
 import { auditorByPost, holdsReviewPost, auditorRoster, controlOf, daysTo, nextDueOf, type Auditor, type CCheck, type Subcontractor, withProgrammeHistory } from "@/lib/compliance-registers";
 import { CMM_TURN, NP_TURN, OPEN_STATUSES as FND_OPEN } from "@/lib/findings";
 import { Icon } from "@/lib/icons";
+import { authorityStep } from "@/lib/authority-audit";
 import { OPEN_STATUSES as WATCH_OPEN } from "@/lib/watch";
 import { today } from "@/lib/authority";
 import { computeKpis } from "@/lib/compliance-kpi";
@@ -31,7 +32,7 @@ export default async function ComplianceOverview() {
     db.from("audit_programmes").select("*").in("entity", scope),
     db.from("audits").select("*").in("entity", scope).limit(5000),
     db.from("compliance_checks").select("*").in("entity", scope).eq("active", true),
-    db.from("findings").select("id,entity,status,due,level,source").in("entity", scope).limit(5000),
+    db.from("findings").select("id,entity,status,due,level,source,authority_rca,authority_pac,authority_proof").in("entity", scope).limit(5000),
     db.from("watch_entries").select("id,entity,status,applicability,due").in("entity", scope).limit(5000),
     db.from("regulations").select("id,entities,check_result,items_count").eq("active", true),
     db.from("auditors").select("*"),
@@ -42,7 +43,7 @@ export default async function ComplianceOverview() {
     db.from("auditor_docs").select("auditor_id").limit(5000),
   ]);
   const progs = (pd ?? []) as Programme[], audits = (ad ?? []) as (Audit & { subcontractor_id: string | null })[], checks = await withProgrammeHistory(db, (cd ?? []) as CCheck[]);
-  const findings = (fd ?? []) as { id: string; entity: string; status: string; due: string | null; level: string; source: string }[];
+  const findings = (fd ?? []) as { id: string; entity: string; status: string; due: string | null; level: string; source: string; authority_rca: string | null; authority_pac: string | null; authority_proof: string | null }[];
   const watch = (wd ?? []) as { id: string; entity: string; status: string; applicability: string; due: string | null }[];
   const regs = (rd ?? []) as { id: string; entities: string[]; check_result: string | null; items_count: number | null }[];
   const auditors = (aud ?? []) as Auditor[], subs = (sd ?? []) as Subcontractor[], mods = (md ?? []) as AuditModule[];
@@ -76,7 +77,8 @@ export default async function ComplianceOverview() {
     const fL1 = fo.filter((f) => f.level === "1").length; if (fL1) alerts.push({ tone: "red", text: `${fL1} level 1 finding${fL1 > 1 ? "s" : ""} open`, href: "/comp/find?tab=open" });
     const fRev = fo.filter((f) => CMM_TURN.includes(f.status)).length; if (fRev) alerts.push({ tone: "amber", text: `${fRev} finding${fRev > 1 ? "s" : ""} for Compliance to review`, href: "/comp/find?tab=review" });
     const wo = watch.filter((w) => w.entity === e && WATCH_OPEN.includes(w.status));
-    const wAn = wo.filter((w) => w.applicability === "to_analyse").length, wLate = wo.filter((w) => w.due && w.due < t0).length;
+    const wAn = wo.filter((w) => w.status !== "done" && w.applicability === "to_analyse").length, wLate = wo.filter((w) => w.due && w.due < t0).length;
+    const wApp = wo.filter((w) => w.status !== "done" && w.applicability === "applicable").length, wInfo = wo.filter((w) => w.status !== "done" && ["for_information", "not_applicable"].includes(w.applicability)).length, wDone = wo.filter((w) => w.status === "done").length;
     if (wLate) alerts.push({ tone: "red", text: `${wLate} regulatory change${wLate > 1 ? "s" : ""} past due`, href: "/reg/watch" });
     // — Means
     const kv = kpis[e] ?? []; const kOff = kv.filter((v) => v.status === "off_target").length;
@@ -88,7 +90,7 @@ export default async function ComplianceOverview() {
     if (auBad) alerts.push({ tone: "amber", text: `${auBad} auditor file${auBad > 1 ? "s" : ""} incomplete`, href: "/comp/auditors" });
     const re = regs.filter((r) => r.entities.includes(e));
     alerts.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "red" ? -1 : 1));
-    return { e, p, cov, elapsed, ea, alerts, ch: { ok: chOk, soon: chSoon, past: chPast, none: chNone, n: ch.length }, sc: { ok: scOk, planned: scPlanned, due: scDue, bad: scBad, never: scNever, n: sc.length }, fo, wo: { n: wo.length, an: wAn, late: wLate }, kv, roster: { ok: auOk, bad: auBad }, re };
+    return { e, p, cov, elapsed, ea, alerts, ch: { ok: chOk, soon: chSoon, past: chPast, none: chNone, n: ch.length }, sc: { ok: scOk, planned: scPlanned, due: scDue, bad: scBad, never: scNever, n: sc.length }, fo, wo: { n: wo.length, an: wAn, late: wLate, app: wApp, info: wInfo, done: wDone }, kv, roster: { ok: auOk, bad: auBad }, re };
   });
   return (
     <>
@@ -110,19 +112,22 @@ export default async function ComplianceOverview() {
               <div className="ovcols">
                 <div className="ovcol"><div className="ovh"><Icon name="search" size={16} /> Surveillance <span className="mini">are we checking?</span></div>
                   <Link href={p ? `/comp/prog/${p.id}` : "/comp/prog"} className="ovrow"><div className="ovtop"><span className="ovl">Audit programme</span><span className="ovv">{p ? `${done} / ${tot}` : "—"}</span></div>
-                    {p ? <><div className="ovprog"><i style={{ width: `${tot ? Math.round((100 * done) / tot) : 0}%` }} /><b style={{ left: `${c.elapsed}%` }} title={`${c.elapsed} % of the cycle elapsed`} /></div><div className="ovs">{done} audit{done === 1 ? "" : "s"} done, {todo} to do, programme in force (the CODIR page counts every kind over the calendar year) · the mark = {c.elapsed} % of the cycle elapsed{cov && cov.outside ? ` · ${cov.outside} outside the cycle` : ""}</div></> : <div className="ovs">no programme in force</div>}</Link>
+                    {p ? <><div className="ovprog"><i style={{ width: `${tot ? Math.round((100 * done) / tot) : 0}%` }} /><b style={{ left: `${c.elapsed}%` }} title={`${c.elapsed} % of the cycle elapsed`} /></div><div className="ovs">{done} audit{done === 1 ? "" : "s"} done, {todo} to do, · the mark = {c.elapsed} % of the cycle elapsed{(() => { if (!p) return ""; const pa = c.ea.filter((a) => a.programme_id === p.id && a.status !== "cancelled"); const before = pa.filter((a) => a.planned_month < p.starts_on.slice(0, 7) + "-01").length, after = pa.filter((a) => a.planned_month > p.ends_on.slice(0, 7) + "-01").length; return before + after ? ` · not counted: ${[before && `${before} from the previous cycle`, after && `${after} already planned in the next one`].filter(Boolean).join(", ")}` : ""; })()}</div></> : <div className="ovs">no programme in force</div>}</Link>
                   <Row href="/comp/checks" label="Compliance checks" value={c.ch.n} parts={[{ n: c.ch.ok, tone: "green", label: "up to date" }, { n: c.ch.soon, tone: "amber", label: "due ≤ 30 d" }, { n: c.ch.past, tone: "red", label: "past due" }, { n: c.ch.none, tone: "grey", label: "never done" }]} />
                   <Row href="/comp/subs" label="Subcontractors" value={c.sc.n} parts={[{ n: c.sc.ok, tone: "green", label: "under control" }, { n: c.sc.planned, tone: "blue", label: "control planned" }, { n: c.sc.due, tone: "amber", label: "control due" }, { n: c.sc.bad, tone: "red", label: "overdue / expired" }, { n: c.sc.never, tone: "grey", label: "never controlled" }]} />
                 </div>
                 <div className="ovcol"><div className="ovh"><Icon name="clip" size={16} /> Findings <span className="mini">what is open?</span></div>
-                  <Row href="/comp/find?tab=open" label="Open findings" value={c.fo.length} sub={`${fAuth} from the authority, ${c.fo.length - fAuth} internal`} parts={[{ n: fNp, tone: "amber", label: "waiting for the analysis" }, { n: fCmm, tone: "blue", label: "with Compliance" }, { n: fPlan, tone: "green", label: "plan in progress" }]} />
-                  <Row href="/reg/watch" label="Regulatory watch" value={c.wo.n} sub="open regulatory changes" parts={[{ n: c.wo.an, tone: "amber", label: "to analyse" }, { n: c.wo.late, tone: "red", label: "past due" }, { n: Math.max(0, c.wo.n - c.wo.an - c.wo.late), tone: "blue", label: "in progress" }]} />
+                  {(() => { const I = c.fo.filter((f) => f.source !== "authority"), A = c.fo.filter((f) => f.source === "authority"); const st = A.map((f) => authorityStep(f).label); const lateI = I.filter((f) => f.due && f.due < t0).length, lateA = A.filter((f) => f.due && f.due < t0).length; return <>
+                    <Row href="/comp/find?src=internal&tab=open" label="Internal findings" value={I.length} tone={lateI ? "red" : undefined} sub={`audits, checks, subcontractors${lateI ? `, ${lateI} past due` : ""}`} parts={[{ n: I.filter((f) => NP_TURN.includes(f.status)).length, tone: "amber", label: "waiting for the analysis" }, { n: I.filter((f) => CMM_TURN.includes(f.status)).length, tone: "blue", label: "with Compliance" }, { n: I.filter((f) => f.status === "accepted").length, tone: "green", label: "plan in progress" }]} />
+                    <Row href="/comp/find?src=authority&tab=open" label="Civil aviation findings" value={A.length} tone={lateA ? "red" : undefined} sub={`raised by the authority${lateA ? `, ${lateA} past due` : ""}`} parts={[{ n: st.filter((x) => x === "Answer to send").length, tone: "amber", label: "answer to send" }, { n: st.filter((x) => x.startsWith("Sent")).length, tone: "blue", label: "awaiting the authority" }, { n: st.filter((x) => x.startsWith("Refused") || x === "Proof refused").length, tone: "red", label: "refused, to rework" }, { n: st.filter((x) => x.startsWith("Accepted") || x.startsWith("Proof accepted")).length, tone: "green", label: "accepted, plan / proof under way" }]} />
+                  </>; })()}
+                  <Row href="/reg/watch" label="Regulatory watch" value={c.wo.n} tone={c.wo.late ? "red" : undefined} sub={`open regulatory changes${c.wo.late ? `, ${c.wo.late} past their return date` : ""}`} parts={[{ n: c.wo.an, tone: "amber", label: "to analyse (does it concern us?)" }, { n: c.wo.app, tone: "blue", label: "applicable, the change is being made" }, { n: c.wo.done, tone: "green", label: "done, Compliance to close" }, { n: c.wo.info, tone: "grey", label: "for information, to close" }]} />
                 </div>
                 <div className="ovcol"><div className="ovh"><Icon name="users" size={16} /> Means <span className="mini">people, indicators, texts</span></div>
                   <Link href={`/comp/kpi?ent=${e}`} className="ovrow"><div className="ovtop"><span className="ovl">Indicators ENR-CM-06</span><span className="ovv">{c.kv.filter((v) => v.status === "on_target").length} / {c.kv.filter((v) => v.status !== "n_a").length}</span></div>
                     <div className="ovdots">{c.kv.map((v) => <span key={v.code} className={"ovdot " + (v.status === "on_target" ? "green" : v.status === "alert" ? "amber" : v.status === "off_target" ? "red" : "grey")} title={`${v.code} · ${v.status.replace("_", " ")}`}>{v.code}</span>)}</div><div className="ovs">on target, of the measurable ones</div></Link>
                   <Row href="/comp/auditors" label="Auditors" value={c.roster.ok + c.roster.bad} parts={[{ n: c.roster.ok, tone: "green", label: "file complete" }, { n: c.roster.bad, tone: "red", label: "file incomplete" }]} />
-                  <Row href="/reg/ear" label="Easy Access Rules" value={c.re.length} parts={[{ n: c.re.filter((r) => r.items_count).length, tone: "green", label: "readable in S.A.M." }, { n: c.re.filter((r) => !r.items_count).length, tone: "grey", label: "link only" }]} />
+
                 </div>
               </div>
             </div>
