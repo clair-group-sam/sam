@@ -100,7 +100,8 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
   // A revision that arrived alone by import has no "before": its changes are the passages the publisher marked with a revision bar,
   // grouped under their sub-chapter, each one a link that opens the text at that place. Tables of contents and page lists are left out.
   const TOCISH = /table of contents|table des mati|sommaire|list of effective|liste des pages|record of revisions/i;
-  const quiet = (x: { ref: string; title: string | null }) => isFront(x) || TOCISH.test(x.title ?? "");
+  // left out by what they are (cover, contents, list of pages, record of revisions), not by their number: a manual may keep real text in part 0
+  const quiet = (x: { ref: string; title: string | null }) => FRONT.test((x.title ?? "").trim()) || TOCISH.test(x.title ?? "");
   type Change = { id: string; ref: string; title: string | null; note: string; rows: Row[] | null; groups: RevGroup[] };
   let changes: Change[] = []; let baseRevLabel = ""; let unmarked: { ref: string; title: string | null }[] = []; let frontCount = 0;
   // the chapters that carry revision bars, for "next change" in the text (asked to the database: the texts are not loaded for it)
