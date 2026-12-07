@@ -18,7 +18,8 @@ import EntityBand from "@/components/EntityBand";
 import ManualClass from "@/components/ManualClass";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { audienceTokens, describeTokens, peopleFor, resolveReaders, postsOf, POSTS } from "@/lib/audience";
-import { diffBlocks, revbarPassages, type Row, type Word } from "@/lib/diff";
+import { diffBlocks, revbarGroups, type RevGroup, type Row, type Word } from "@/lib/diff";
+import ChangeSummary from "@/components/ChangeSummary";
 import { ENT } from "@/lib/nav";
 import { chapterHtml, type ChapterRow } from "@/lib/chapter-render";
 import { startRevision } from "@/app/(app)/docs/editor/[rev]/actions";
@@ -35,9 +36,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: m ? `${ENT[m.entity]?.name ?? m.entity}, ${m.code}, ${m.title}` : "S.A.M." };
 }
 
-export default async function ManualPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; sec?: string; rev?: string; q?: string }> }) {
+export default async function ManualPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; sec?: string; rev?: string; q?: string; chg?: string }> }) {
   const { id } = await params;
-  const { tab = "read", sec, rev, q = "" } = await searchParams;
+  const { tab = "read", sec, rev, q = "", chg = "" } = await searchParams;
   const s = await getSession();
   if (!s) redirect("/login");
   const sb = await supabaseServer();
@@ -95,9 +96,20 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
   const stepIdx = current ? STEPS.indexOf(current.step) : -1;
   const canAudience = isCmm(s) || ownsManual(s, manual.owner_role);
 
-  // What changed: each changed chapter against the revision it was based on (else the previous published one)
-  type Change = { id: string; ref: string; title: string | null; note: string; rows: Row[] | null; passages: string[] };
-  let changes: Change[] = []; let baseRevLabel = "";
+  // DOC-17 · What changed. A revision written in S.A.M. (or whose previous revision is in S.A.M.) is compared with it, before / after.
+  // A revision that arrived alone by import has no "before": its changes are the passages the publisher marked with a revision bar,
+  // grouped under their sub-chapter, each one a link that opens the text at that place. Tables of contents and page lists are left out.
+  const TOCISH = /table of contents|table des mati|sommaire|list of effective|liste des pages|record of revisions/i;
+  const quiet = (x: { ref: string; title: string | null }) => isFront(x) || TOCISH.test(x.title ?? "");
+  type Change = { id: string; ref: string; title: string | null; note: string; rows: Row[] | null; groups: RevGroup[] };
+  let changes: Change[] = []; let baseRevLabel = ""; let unmarked: { ref: string; title: string | null }[] = []; let frontCount = 0;
+  // the chapters that carry revision bars, for "next change" in the text (asked to the database: the texts are not loaded for it)
+  let changedRefs: string[] = [];
+  if (current && (tab === "read" || tab === "changed") && sections.some((x) => x.changed)) {
+    const { data: mk } = await sb.from("revision_sections").select("ref").eq("revision_id", current.id).eq("changed", true).is("deleted_at", null).like("body->>html", '%class="revbar"%');
+    const marked = new Set(((mk ?? []) as { ref: string }[]).map((x) => x.ref));
+    changedRefs = sections.filter((x) => marked.has(x.ref) && !quiet(x)).map((x) => x.ref);
+  }
   if (tab === "changed" && current) {
     const basedOn = (current as Revision & { based_on?: string | null }).based_on ?? null;
     const older = published.filter((r) => r.id !== current.id && (!current.published_at || (r.published_at ?? "") <= current.published_at));
@@ -110,14 +122,21 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
       const { data: bd } = await sb.from("revision_sections").select("ref,body").eq("revision_id", base.id);
       for (const b of (bd ?? []) as Section[]) { const u = (b.body as { uid?: string }).uid; if (u) baseByUid.set(u, b.body.html ?? ""); baseByRef.set(b.ref, b.body.html ?? ""); }
     }
-    changes = cur.map((c) => {
+    const all = cur.map((c) => {
       const after = c.deleted_at ? "" : c.body.html ?? "";
       const u = (c.body as { uid?: string }).uid;
       const before = (u ? baseByUid.get(u) : undefined) ?? baseByRef.get(c.base_ref ?? c.ref);
       const note = c.deleted_at ? `Deleted in Rev ${current.rev}` : !c.base_ref && basedOn ? "New chapter" : c.base_ref && c.base_ref !== c.ref ? `Renumbered, was ${c.base_ref}` : "";
-      return { id: c.id, ref: c.ref, title: c.title, note, rows: before !== undefined ? diffBlocks(before, after) : null, passages: before === undefined ? revbarPassages(after) : [] };
+      const rows = before !== undefined ? diffBlocks(before, after) : null;
+      return { id: c.id, ref: c.ref, title: c.title, note, rows: rows && rows.some((r) => r.kind !== "same") ? rows : null, same: !!rows && !rows.some((r) => r.kind !== "same"), groups: before === undefined ? revbarGroups(after) : [] };
     });
+    frontCount = all.filter((c) => quiet(c)).length;
+    changes = all.filter((c) => !quiet(c) && (c.rows || c.groups.length || c.note));
+    unmarked = all.filter((c) => !quiet(c) && !c.rows && !c.groups.length && !c.note).map((c) => ({ ref: c.ref, title: c.title }));
   }
+  const BOILER = /^(imported from web manuals|draft in progress in web manuals)/i;
+  const summaryText = current?.summary && !BOILER.test(current.summary.trim()) ? current.summary.trim() : "";
+  const nChanges = changes.reduce((n, c) => n + (c.rows ? c.rows.filter((r, i, a) => r.kind !== "same" && (i === 0 || a[i - 1].kind === "same")).length : c.groups.length || 1), 0);
 
   // Readers: who must read (audience) and who has acknowledged
   let audience: string[] = []; let expected: { id: string; display_name: string; job_title: string | null; roles: string[] }[] = []; let entityPeople: { id: string; display_name: string; job_title: string | null; roles: string[] }[] = []; let audienceText = "";
@@ -203,7 +222,7 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
       {tab === "read" && current && <AskManual manualId={manual.id} revisionId={current.id} rev={current.rev} />}
       {(tab === "read" || tab === "changed") && current && s.person && !mine?.acknowledged_at && published[0]?.id === current.id && <ReadEnd manualId={manual.id} revId={current.id} />}
       {tab === "read" && current && (
-        <Reader manualId={manual.id} revId={current.id} parts={parts} toc={toc} initialQuery={q}
+        <Reader manualId={manual.id} revId={current.id} parts={parts} toc={toc} initialQuery={q} changedRefs={changedRefs} initialChange={chg}
           plate={active ? (() => { const st = (active.body as { page_start?: { pg: string; date: string; rev: string; logo?: string } | null }).page_start ?? null; const pad = (n: number) => String(n).padStart(2, "0");
             return { brand: ENT[manual.entity]?.name ?? manual.entity, code: manual.code, docTitle: manual.title, issue: current.issue, rev: current.rev, pg: st?.pg ?? active.body.pages?.[0] ?? "", date: st?.date ?? (current.published_at ? frd(current.published_at) : ""), pageRev: st?.rev || `${pad(current.issue)} / ${current.rev}`, owner: ENT[manual.entity]?.name ?? manual.entity, logo: st?.logo, fbDate: current.published_at ? frd(current.published_at) : "", fbRev: `${pad(current.issue)} / ${current.rev}` }; })() : null}
           active={active ? { ref: active.ref, title: active.title, html: activeHtml, part: partOf(active.ref), pages: active.body.pages?.length ?? 0, cover: /^(cover|couverture|page de garde)$/i.test((active.title ?? "").trim()) } : null} />
@@ -211,31 +230,45 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
       {tab === "read" && !current && <section className="card"><div className="cb text-slate6">No revision to read yet.</div></section>}
 
       {tab === "changed" && (
-        <section className="card"><div className="ch"><span className="eyebrow">What changed in Rev {current?.rev ?? "—"}{baseRevLabel ? `, compared with ${baseRevLabel}` : ""}</span><span className="mini">{changes.length} chapter{changes.length === 1 ? "" : "s"}</span></div>
+        <section className="card"><div className="ch"><span className="eyebrow">What changed in Rev {current?.rev ?? "—"}{baseRevLabel ? `, compared with ${baseRevLabel}` : ""}</span><span className="mini">{changes.length ? `${nChanges} change${nChanges === 1 ? "" : "s"} in ${changes.length} chapter${changes.length === 1 ? "" : "s"}` : "no change to show"}</span></div>
           <div className="cb">
-            <p className="mb-4">{current?.summary ?? "No revision summary recorded."}</p>
-            {!changes.length && <p className="mini">No chapter is marked as changed in this revision.</p>}
-            {changes.filter((c) => !isFront(c)).map((c) => (
-              <div key={c.id} className="wchg">
-                <div className="wchg-h"><span className="mono">{c.ref}</span> <b>{c.title}</b>{c.note && <span className="pill amber">{c.note}</span>}<Link className="mini underline ml-auto" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}`}>Open the chapter ›</Link></div>
-                {c.rows ? <DiffTable rows={c.rows} left={baseRevLabel} right={`Rev ${current?.rev}`} />
-                  : c.passages.length ? <div className="wchg-pass"><div className="mini mb-1">Passages marked as revised by the publisher (no previous text in S.A.M.):</div>{c.passages.map((t, i) => <p key={i} className="ins">{t}</p>)}</div>
-                  : <p className="mini">New chapter, or no previous text available in S.A.M.</p>}
+            <div className="chgsum">
+              <div className="eyebrow mb-1">In short</div>
+              {current && canAudience ? <ChangeSummary revisionId={current.id} initial={summaryText} />
+                : summaryText ? <p style={{ whiteSpace: "pre-line" }}>{summaryText}</p> : <p className="text-slate6">No summary has been written for this revision.</p>}
+            </div>
+            {!changes.length && <p className="mb-3">{sections.some((x) => x.changed) ? "This revision came into S.A.M. alone: there is no earlier text to compare it with, and no passage is marked as revised. Read it in “Read”." : "No chapter is marked as changed in this revision."}</p>}
+            {changes.length > 0 && (
+              <div className="chgwrap">
+                <nav className="chgnav" aria-label="Chapters revised">
+                  <div className="eyebrow mb-1">Chapters revised</div>
+                  {changes.map((c) => <a key={c.id} href={`#c-${c.id}`}><span className="mono">{c.ref}</span><span className="t">{c.title}</span><b>{c.rows ? c.rows.filter((r, i, a) => r.kind !== "same" && (i === 0 || a[i - 1].kind === "same")).length : c.groups.length || ""}</b></a>)}
+                  {changedRefs.length > 0 && current && <Link className="btn primary mt-3" href={`/docs/manual/${manual.id}?rev=${current.id}&sec=${encodeURIComponent(changedRefs[0])}&chg=first`}>Read them in the text ›</Link>}
+                </nav>
+                <div className="min-w-0">
+                  {changes.map((c) => (
+                    <div key={c.id} id={`c-${c.id}`} className="wchg">
+                      <div className="wchg-h"><span className="mono">{c.ref}</span> <b>{c.title}</b>{c.note && <span className="pill amber">{c.note}</span>}<Link className="mini underline ml-auto" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}${c.groups.length ? "&chg=first" : ""}`}>Open the chapter ›</Link></div>
+                      {c.rows ? <DiffTable rows={c.rows} left={baseRevLabel} right={`Rev ${current?.rev}`} />
+                        : c.groups.length ? <div className="wchg-pass">{c.groups.map((g, gi) => (
+                            <div key={gi} className="chgitem">
+                              {g.heading && (gi === 0 || c.groups[gi - 1].heading !== g.heading) && <div className="chgitem-h">{g.heading}</div>}
+                              <Link className="chgitem-b" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}&chg=${encodeURIComponent(g.key)}`} title="Open the text at this passage">
+                                {g.lines.slice(0, 4).map((t, i) => <p key={i}>{t}</p>)}
+                                {g.lines.length > 4 && <p className="mini">and {g.lines.length - 4} more line{g.lines.length - 4 === 1 ? "" : "s"} in this passage</p>}
+                                <span className="chgitem-go">read in the text ›</span>
+                              </Link>
+                            </div>))}</div>
+                        : <p className="mini" style={{ padding: "8px 12px" }}>{c.note}</p>}
+                    </div>
+                  ))}
+                  {!baseRevLabel && <p className="mini mb-2">These are the passages marked as revised by the publisher of the manual. The earlier wording is not in S.A.M.: a before / after comparison will be shown from the next revision.</p>}
+                  {unmarked.length > 0 && <p className="mini mb-2">Also carrying this revision number, with no passage marked: {unmarked.map((u, i) => <span key={u.ref}>{i ? ", " : ""}<Link className="underline" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(u.ref)}`}>{u.ref}</Link></span>)}.</p>}
+                  {frontCount > 0 && <p className="mini mb-2">The cover, tables of contents and lists of pages were reissued too ({frontCount}): they are not listed.</p>}
+                </div>
               </div>
-            ))}
-            {changes.some((c) => isFront(c)) && (
-              <details className="mt-3"><summary className="mini" style={{ cursor: "pointer" }}>Front matter also revised: cover, table of contents, list of effective pages… ({changes.filter((c) => isFront(c)).length} chapter{changes.filter((c) => isFront(c)).length > 1 ? "s" : ""})</summary>
-                {changes.filter((c) => isFront(c)).map((c) => (
-                  <div key={c.id} className="wchg">
-                    <div className="wchg-h"><span className="mono">{c.ref}</span> <b>{c.title}</b>{c.note && <span className="pill amber">{c.note}</span>}<Link className="mini underline ml-auto" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}`}>Open the chapter ›</Link></div>
-                    {c.rows ? <DiffTable rows={c.rows} left={baseRevLabel} right={`Rev ${current?.rev}`} />
-                      : c.passages.length ? <div className="wchg-pass"><div className="mini mb-1">Passages marked as revised by the publisher:</div>{c.passages.map((t, i) => <p key={i} className="ins">{t}</p>)}</div>
-                      : <p className="mini">New chapter, or no previous text available in S.A.M.</p>}
-                  </div>
-                ))}
-              </details>
             )}
-            {current && !mine?.acknowledged_at && changes.length > 0 && (
+            {current && s.person && !mine?.acknowledged_at && published[0]?.id === current.id && (
               <form action={acknowledge} className="mt-5"><input type="hidden" name="revision_id" value={current.id} /><input type="hidden" name="manual_id" value={manual.id} />
                 <button className="btn primary" type="submit">I have read the changes of Rev {current.rev}</button></form>
             )}

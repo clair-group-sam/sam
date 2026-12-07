@@ -167,3 +167,42 @@ export async function markOpened(manualId: string, revisionId: string): Promise<
   revalidatePath("/home/tasks");
   return { acknowledged: true };
 }
+
+/* DOC-17 · the summary of a revision for its readers ("what changes for you"), also for a revision that arrived by import: S.A.M.
+ * drafts it from the passages the publisher marked as revised (the previous wording is not in S.A.M.), the owner of the manual or
+ * Compliance reads it, corrects it and saves it. Nothing is shown to the readers before it is saved. */
+const CHANGE_SYSTEM = `You write the summary of a revision of an aviation organisation's manual for its readers (crews, instructors, staff). You receive, chapter by chapter, the passages marked as revised in this revision; the previous wording is NOT available, so never say what the text was before and never guess a reason. Say what the reader must know or do: 3 to 8 short sentences, one per subject, chapter reference first ("5.2 — …"). Group small edits of the same chapter. Skip tables of contents, page lists and pure renumbering. Plain English, nothing invented. Answer ONLY with JSON: {"summary":"text with line breaks"}.`;
+async function ownerGuard(revisionId: string) {
+  const s = await getSession(); if (!s) return null;
+  const db = supabaseAdmin();
+  const { data: r } = await db.from("revisions").select("id,rev,issue,manual_id,summary").eq("id", revisionId).maybeSingle();
+  const rev = r as { id: string; rev: string; issue: number; manual_id: string; summary: string | null } | null; if (!rev) return null;
+  const { data: m } = await db.from("manuals").select("*").eq("id", rev.manual_id).maybeSingle();
+  const manual = m as Manual | null; if (!manual) return null;
+  if (!(isCmm(s) || ownsManual(s, manual.owner_role)) || (!s.group && !s.entities.includes(manual.entity))) return null;
+  return { s, db, rev, manual };
+}
+export async function draftChangeSummary(revisionId: string): Promise<{ ok: true; summary: string; chapters: number } | { ok: false; error: string }> {
+  try {
+    const g = await ownerGuard(revisionId); if (!g) return { ok: false, error: "Reserved to the owner of the manual and to Compliance." };
+    const { revbarGroups } = await import("@/lib/diff");
+    const { data } = await g.db.from("revision_sections").select("ref,title,body").eq("revision_id", g.rev.id).eq("changed", true).is("deleted_at", null).order("ord");
+    const chapters = ((data ?? []) as { ref: string; title: string | null; body: { html?: string } }[])
+      .filter((c) => !/table of contents|table des mati|sommaire|list of effective|liste des pages|record of revisions/i.test(c.title ?? ""))
+      .map((c) => ({ ref: c.ref, title: c.title ?? "", groups: revbarGroups(c.body?.html ?? "") })).filter((c) => c.groups.length);
+    if (!chapters.length) return { ok: false, error: "No passage is marked as revised in this revision: write the summary by hand." };
+    let budget = 60_000; const parts: string[] = [];
+    for (const c of chapters) { if (budget <= 0) break; const body = c.groups.map((x) => `${x.heading ? `[${x.heading}] ` : ""}${x.lines.join(" / ")}`).join("\n").slice(0, Math.min(6000, budget)); budget -= body.length; parts.push(`CHAPTER ${c.ref} — ${c.title}\n${body}`); }
+    const { text } = await callClaude({ agent: "summary", personId: g.s.person?.id ?? null, entity: g.manual.entity, system: CHANGE_SYSTEM, user: `Manual: ${g.manual.code} — ${g.manual.title} (${g.manual.entity}), Issue ${g.rev.issue} Rev ${g.rev.rev}.\n\n${parts.join("\n\n")}`, maxTokens: 1500 });
+    const m = /\{[\s\S]*\}/.exec(text); if (!m) return { ok: false, error: "No summary returned: try again." };
+    const summary = String((JSON.parse(m[0]) as { summary?: string }).summary ?? "").trim();
+    return summary ? { ok: true, summary, chapters: chapters.length } : { ok: false, error: "No summary returned: try again." };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+}
+export async function saveChangeSummary(formData: FormData) {
+  const g = await ownerGuard(String(formData.get("revision_id") ?? "")); if (!g) return;
+  const summary = String(formData.get("summary") ?? "").trim();
+  await g.db.from("revisions").update({ summary: summary || null }).eq("id", g.rev.id);
+  await g.db.from("audit_log").insert({ actor: g.s.person?.id ?? null, entity: g.manual.entity, object_type: "revision", object_id: g.rev.id, action: "revision_summary_saved", before: { summary: g.rev.summary }, after: { summary: summary || null } });
+  revalidatePath(`/docs/manual/${g.manual.id}`);
+}

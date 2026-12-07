@@ -12,11 +12,15 @@ type Props = {
   /** DOC-15 · the document plate: what the Web Manuals page header carried (brand, code, page, date, issue / revision) */
   plate?: { brand: string; code: string; docTitle: string; issue: number; rev: string; pg: string; date: string; pageRev: string; owner: string; logo?: string; fbDate?: string; fbRev?: string } | null;
   initialQuery?: string;
+  /** DOC-17 · the chapters of this revision that carry revised passages (revision bars), in reading order: "next change" walks them */
+  changedRefs?: string[];
+  /** the passage to land on (start of its text, letters and figures only), from "What changed" */
+  initialChange?: string;
 };
 
 type Chapter = NonNullable<Props["active"]>;
 type Loaded = { ref: string; title: string | null; html: string; pages: number; firstPage: string; cover: boolean; start: { pg: string; date: string; rev: string; logo?: string } | null };
-export default function Reader({ manualId, revId, parts, toc, active: first, plate: plate0 = null, initialQuery = ""}: Props) {
+export default function Reader({ manualId, revId, parts, toc, active: first, plate: plate0 = null, initialQuery = "", changedRefs = [], initialChange = "" }: Props) {
   const router = useRouter();
   // DOC-16 · a chapter opens without reloading the page: only its text is asked for, the contents and the header stay in place; the chapters
   // around the one being read are fetched ahead. The address still changes, so a link or a reload lands on the same chapter.
@@ -36,6 +40,26 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
     window.history.pushState(null, "", url);
     const box = art.current?.parentElement; if (box) box.scrollTop = 0;
     if (hash) setTimeout(() => toView(document.getElementById(hash.slice(1))), 60);
+  };
+  // DOC-17 · the changes of the revision, read in the text: a change = revised passages that touch; "next" moves to the following
+  // one, then to the next chapter that has some. Nothing is computed ahead: the marks are those of the chapter on screen.
+  const groups = useRef<HTMLElement[][]>([]);
+  const pending = useRef<"first" | "last" | string | null>(initialChange || null);
+  const [chgN, setChgN] = useState(0); const [chgI, setChgI] = useState(0);
+  const focusChange = (k: number) => {
+    const g = groups.current[k - 1]; if (!g) return;
+    art.current?.querySelectorAll(".chg-on").forEach((x) => x.classList.remove("chg-on"));
+    g.forEach((x) => x.classList.add("chg-on")); setChgI(k); toView(g[0], false);
+  };
+  const changedIdx = changedRefs.map((r) => toc.findIndex((t) => t.ref === r)).filter((i) => i >= 0);
+  const stepChange = (dir: 1 | -1) => {
+    const k = chgI + dir;
+    if (chgN && k >= 1 && k <= chgN) { focusChange(k); return; }
+    if (chgN && chgI === 0) { focusChange(dir === 1 ? 1 : chgN); return; }
+    const here0 = toc.findIndex((t) => t.ref === active?.ref);
+    const target = dir === 1 ? changedIdx.find((i) => i > here0) : [...changedIdx].reverse().find((i) => i < here0);
+    if (target === undefined) return;
+    pending.current = dir === 1 ? "first" : "last"; void go(toc[target].ref);
   };
   const [mode, setMode] = useState<"toc" | "full">(initialQuery ? "full" : "toc");
   const [q, setQ] = useState(initialQuery);
@@ -91,6 +115,21 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
     if (first) toView(first, true);
   }, [q, mode, active?.ref, active?.html]);
 
+  // DOC-17 · after the chapter is on screen: its changes are counted, and the one asked for is shown
+  useEffect(() => {
+    const el = art.current; if (!el) return;
+    const bars = [...el.querySelectorAll<HTMLElement>(".revbar")].filter((b) => !b.parentElement?.closest(".revbar"));
+    const gs: HTMLElement[][] = [];
+    for (const b of bars) { const p = b.previousElementSibling; if (gs.length && p && gs[gs.length - 1].includes(p as HTMLElement)) gs[gs.length - 1].push(b); else gs.push([b]); }
+    groups.current = gs; setChgN(gs.length); setChgI(0);
+    const want = pending.current; pending.current = null;
+    if (!want || !gs.length) return;
+    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, "");
+    let k = want === "first" ? 1 : want === "last" ? gs.length : 0;
+    if (!k) { const key = norm(want); k = gs.findIndex((g) => norm(g.map((x) => x.textContent ?? "").join(" ")).startsWith(key.slice(0, 32))) + 1; if (!k) k = gs.findIndex((g) => norm(g.map((x) => x.textContent ?? "").join(" ")).includes(key.slice(0, 24))) + 1; }
+    if (k) setTimeout(() => focusChange(k), 80);
+  }, [q, mode, active?.ref, active?.html]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // reading progress + keyboard navigation
   useEffect(() => {
     const el = art.current?.parentElement; if (!el) return;
@@ -127,6 +166,16 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
         <span className="mini">{mode === "full" ? (busy ? "searching…" : hits ? `${hits.length} passage${hits.length === 1 ? "" : "s"}` : "type at least 2 letters") : `${filtered.length} / ${toc.length} chapters`}</span>
         {active && <span className="mini ml-auto">Chapter {idx + 1} / {toc.length}, {progress}% read</span>}
       </div>
+      {changedRefs.length > 0 && (() => { const here0 = idx; const before = changedIdx.some((i) => i < here0), after = changedIdx.some((i) => i > here0);
+        const canPrev = chgI > 1 || (chgN > 0 && chgI === 0) || before, canNext = (chgN > 0 && chgI < chgN) || after; const pos = changedRefs.indexOf(active?.ref ?? "");
+        return <div className="chgbar" role="group" aria-label="Changes of this revision">
+          <span className="chgbar-t"><i className="chgdot" />Changes of this revision</span>
+          <span className="mini">{chgN ? <>this chapter: {chgI ? <b>{chgI} / {chgN}</b> : <b>{chgN} change{chgN === 1 ? "" : "s"}</b>}{pos >= 0 ? `, chapter ${pos + 1} of ${changedRefs.length} revised` : ""}</> : `none in this chapter, ${changedRefs.length} chapter${changedRefs.length === 1 ? "" : "s"} revised`}</span>
+          <span className="ml-auto flex gap-2">
+            <button type="button" className="btn" disabled={!canPrev} onClick={() => stepChange(-1)}>‹ Previous change</button>
+            <button type="button" className="btn primary" disabled={!canNext} onClick={() => stepChange(1)}>{chgN && chgI === 0 ? "First change" : chgI >= chgN && after ? "Next chapter revised ›" : "Next change ›"}</button>
+          </span>
+        </div>; })()}
 
       <div className="flex gap-4 items-start">
         <aside className="card toc">
@@ -156,7 +205,7 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
                   <Link href={href(t.ref)} className={"tocch" + (active?.ref === t.ref ? " on" : "")}
                     onMouseEnter={() => { if (active?.ref !== t.ref) void load(t.ref); }}
                     onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (active?.ref === t.ref) { if (t.headings.length) toggle(t.ref); } else void go(t.ref); }}>
-                    <span className="badge" style={{ background: part.color }}>{t.ref}</span><span>{t.title}</span>
+                    <span className="badge" style={{ background: part.color }}>{t.ref}</span><span>{t.title}</span>{changedRefs.includes(t.ref) && <i className="chgdot" title="Revised in this revision" />}
                     {t.headings.length > 0 && <b className="fold" role="button" aria-label={shown.has(t.ref) ? "Hide the sub-chapters" : "Show the sub-chapters"} onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(t.ref); }}>{shown.has(t.ref) ? "▾" : "▸"}</b>}
                   </Link>
                   {(shown.has(t.ref) || !!ql) && t.headings.filter((h) => !ql || h.text.toLowerCase().includes(ql) || `${t.ref} ${t.title ?? ""}`.toLowerCase().includes(ql)).map((h) => (

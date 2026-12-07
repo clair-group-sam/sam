@@ -72,3 +72,20 @@ export function revbarPassages(html: string): string[] {
   for (const m of html.matchAll(/<div class="revbar">([\s\S]*?)<\/div>/g)) out.push(...blocksOf(m[1]));
   return out;
 }
+
+/** DOC-17 · the revised passages of a chapter as changes a reader can follow: passages that touch are one change, placed under the
+ *  sub-chapter they belong to. `key` is the start of the text, letters and figures only: the reader finds the passage with it. */
+export type RevGroup = { heading: string | null; lines: string[]; key: string };
+export const passageKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, "").slice(0, 48);
+export function revbarGroups(html: string): RevGroup[] {
+  const out: RevGroup[] = []; let heading: string | null = null; let lastEnd = -1;
+  const re = /<h([2-4])\b[^>]*>([\s\S]*?)<\/h\1>|<div class="revbar">([\s\S]*?)<\/div>/g; let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    if (m[1]) { heading = blocksOf(m[2]).join(" ").slice(0, 160) || heading; lastEnd = -1; continue; }
+    const lines = blocksOf(m[3] ?? ""); if (!lines.length) continue;
+    const touching = lastEnd >= 0 && !html.slice(lastEnd, m.index).replace(/<[^>]+>/g, "").trim();
+    if (touching && out.length) out[out.length - 1].lines.push(...lines); else out.push({ heading, lines, key: passageKey(lines.join(" ")) });
+    lastEnd = re.lastIndex;
+  }
+  return out;
+}
