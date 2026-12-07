@@ -170,12 +170,12 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
         const tot = rows.reduce((o, r) => ({ l1: o.l1 + r.l1, l2: o.l2 + r.l2, obs: o.obs + r.obs }), { l1: 0, l2: 0, obs: 0 });
         return <section className="card mb-4"><div className="ch"><span className="eyebrow">Annual overview, audits done</span><span className="mini">{rows.length} audits, {tot.l1} level 1, {tot.l2} level 2, {tot.obs} observations</span></div><div className="cb" style={{ padding: 0 }}>
           <table className="tbl"><thead><tr><th>Audit</th><th>Done</th><th>Level 1</th><th>Level 2</th><th>Obs.</th><th>Open</th><th>Closure</th></tr></thead><tbody>{rows.map(({ a, l1, l2, obs, open, onTime, centrik }) => <tr key={a.id}><td><Link href={`/comp/audits/${a.id}`}><b className="mono">{a.number}</b> {a.title}</Link>{centrik && <div className="mini">Centrik: {centrik.slice(0, 120)}</div>}</td><td className="mono mini">{fr(a.done_on)}</td><td className={l1 ? "late" : ""}>{l1 || ""}</td><td>{l2 || ""}</td><td>{obs || ""}</td><td className={open ? "late" : ""}>{open || ""}</td><td><span className={"pill " + (onTime === "late" ? "red" : onTime === "on time" ? "green" : "")}>{onTime === "—" ? "no finding" : onTime.toUpperCase()}</span></td></tr>)}</tbody></table></div></section>; })()}
-      {events.length > 0 && <section className="card"><div className="ch"><span className="eyebrow">History</span></div><div className="cb" style={{ padding: 0 }}>
+      {events.length > 0 && <details className="card">{/* 07/12 · closed by default */}<summary className="ch" style={{ cursor: "pointer" }}><span className="eyebrow">History</span><span className="mini">{events.length} event{events.length === 1 ? "" : "s"}</span></summary><div className="cb" style={{ padding: 0 }}>
         <table className="tbl"><thead><tr><th>When (UTC)</th><th>Audit</th><th>What</th><th>Who</th></tr></thead><tbody>{events.map((e) => {
           const a = audits.find((y) => y.id === e.audit_id);
           return <tr key={e.id}><td className="mono mini">{frdt(e.at)}</td><td className="mono">{a?.number}</td>
             <td>{e.kind === "replanned" ? `Moved ${e.from_month ? monthLong(e.from_month) : ""} → ${e.to_month ? monthLong(e.to_month) : ""}` : e.kind === "planned" ? `Planned ${e.to_month ? monthLong(e.to_month) : ""}` : e.kind === "cancelled" ? "Cancelled" : e.kind === "status" ? `Status → ${STATUS_LABEL[e.status ?? ""] ?? e.status}` : e.kind}{e.reason && <div className="mini">{e.reason}</div>}</td><td>{name(e.by)}</td></tr>;
-        })}</tbody></table></div></section>}
+        })}</tbody></table></div></details>}
       <p className="mini mt-3"><span className="entdot" style={{ background: ENT_COLOR[p.entity] ?? "var(--field)" }} />{p.entity}, the audits are conducted in Compliance › Audits (PRO-CM-02); a finding raised in an audit points to it.</p>
     </>
   );

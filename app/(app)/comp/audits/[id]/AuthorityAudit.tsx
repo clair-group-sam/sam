@@ -44,7 +44,7 @@ export function AuthorityAudit({ a, findings, desk, name }: { a: AA; findings: A
             return <tr key={f.id} className="rowlink">
               <td className="mono mini">{f.authority_ref ?? "—"}</td>
               <td><Link className="stretch" href={`/comp/find/${f.id}`}><b className="mono">{f.number}</b> {f.title}</Link>{f.requirement && <div className="mini mono">{f.requirement.slice(0, 90)}{f.requirement.length > 90 ? "…" : ""}</div>}</td>
-              <td>{LEVEL_LABEL[f.level] ?? f.level}</td>
+              <td><span className={"lvdot l" + f.level} title={LEVEL_LABEL[f.level] ?? f.level}>{f.level === "obs" ? "O" : f.level}</span></td>
               <td className="mini">{f.owner_person ? name(f.owner_person) : f.owner_role ?? "—"}</td>
               <td><DueChip due={d} done={["closed", "cancelled"].includes(f.status)} t0={t0} />{f.extension && <div className="mini">{EXT_LABEL[f.extension]}</div>}</td>
               <td><Dec v={f.authority_rca} /></td><td><Dec v={f.authority_pac} /></td><td><Dec v={f.authority_proof} /></td>

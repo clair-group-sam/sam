@@ -1314,3 +1314,7 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
 
 /* DOC-19 · in the PDF the revision bar is black, as the authority knows it from Web Manuals */
 .pm-body li.revbar{border-left:2.2pt solid #000}
+
+/* 07/12 · finding level as a coloured number (level 1 red, 2 amber, 3 / observation grey-blue) */
+.lvdot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:700;color:#fff;background:var(--slate5)}
+.lvdot.l1{background:var(--state-red)}.lvdot.l2{background:var(--amber-ink)}.lvdot.l3{background:var(--slate5)}.lvdot.lobs{background:var(--cyan6)}

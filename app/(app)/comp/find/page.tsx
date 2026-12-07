@@ -55,7 +55,7 @@ export default async function Findings({ searchParams }: { searchParams: Promise
                     <td><Link className="stretch" href={`/comp/find/${f.id}`}><b className="mono">{f.number}</b> {f.title}</Link><div className="mini"><span className="entdot" style={{ background: ENT_COLOR[f.entity] ?? "var(--field)" }} />{f.entity}, {SOURCE_LABEL[f.source] ?? f.source}{f.authority ? `, ${f.authority}` : ""}{f.audit_ref ? `, ${f.audit_ref}` : ""}</div></td>
                     <td className="mini">{TYPE_LABEL[f.finding_type ?? guessType(f)]?.split(" (")[0]}{!f.finding_type && <span title="proposed by S.A.M."> ·?</span>}</td>
                     <td className="mono mini" style={{ maxWidth: 180 }}>{f.requirement ?? "—"}</td>
-                    <td>{LEVEL_LABEL[f.level] ?? f.level}</td>
+                    <td><span className={"lvdot l" + f.level} title={LEVEL_LABEL[f.level] ?? f.level}>{f.level === "obs" ? "O" : f.level}</span></td>
                     <td>{f.owner_role ?? "person"}</td>
                     <td><DueChip due={f.due} done={!OPEN_STATUSES.includes(f.status)} t0={t0} /></td>
                     <td><span className={"pill " + (STATUS_TONE[f.status] ?? "")}>{STATUS_LABEL[f.status] ?? f.status}</span>{f.current_round > 1 && <div className="mini">round {f.current_round}</div>}</td>
