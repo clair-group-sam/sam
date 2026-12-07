@@ -78,13 +78,11 @@ export async function applyReading(fd: FormData) {
   redirect(`/proj/auth/sync/${id}?msg=${encodeURIComponent(`${r.created} file(s) opened, ${r.updated} updated`)}`);
 }
 
-/** Who may read the portals from S.A.M.: the CMM, the deputy CMM, and the people named in Settings › Parameters (portal_readers). */
+/** Who may link S.A.M. with the civil aviation portals (read, and prepare our answers): the Compliance Monitoring Manager and his deputy only
+ *  (Guillaume 07/12; « DCMM » / « CMM_DEP » reduce to CMM). The former list Settings › Parameters › portal_readers no longer applies. */
 export async function mayReadPortals(): Promise<boolean> {
   const s = await getSession(); if (!s) return false;
-  if (s.roles.some((r) => ["CMM", "SUPERADMIN"].includes(basePost(r)))) return true;
-  const { data } = await supabaseAdmin().from("app_params").select("value").eq("key", "portal_readers").maybeSingle();
-  const allowed = String((data as { value?: string } | null)?.value ?? "").toLowerCase().split(/[,;\s]+/).filter(Boolean);
-  return !!s.email && allowed.includes(s.email.toLowerCase());
+  return s.roles.some((r) => basePost(r) === "CMM");
 }
 /** Called by the « Read the portals » button with what the S.A.M. Reader extension read in the person's own session. */
 export async function receivePortalReading(payload: { portal: string; label?: string; account?: string | null; lines: unknown[] }[]): Promise<{ ok: boolean; error?: string; id?: string; created?: number; updated?: number; same?: number; info?: number; exceptions?: { kind: string; ref: string; text: string; href: string | null }[] }> {
