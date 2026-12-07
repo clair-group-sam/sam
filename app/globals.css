@@ -1179,3 +1179,67 @@ details.certsub{border-top:1px solid var(--line)}details.certsub>summary{list-st
 details.certsub>summary::before{content:"";flex:none;width:6px;height:6px;border-right:2px solid var(--slate6);border-bottom:2px solid var(--slate6);transform:rotate(-45deg);transition:transform .12s}details.certsub[open]>summary::before{transform:rotate(45deg)}
 details.certsub>summary:hover{background:var(--blue05)}details.certsub .cname{font-weight:650;font-size:14px}details.certsub.l2>summary{padding-left:52px}details.certsub.l2 .cname{font-size:13px}
 details.certsub .tbl{margin:0 0 6px}
+
+/* ───────────── GFX · graphic pass of 07/12/2026 (claude/test-graphisme-2026-12-07.md) ───────────── */
+/* GFX-04 / GFX-15 · "larger text" zooms the page but not the viewport units: the frame was 10 to 22 % taller than the window,
+   the bottom of the rail and of every page fell under the screen and the whole frame could slide up. The frame is the window, zoom included. */
+html{--z:1}html[data-size="large"]{--z:1.1}html[data-size="xlarge"]{--z:1.22}
+.shellrow.h-screen{height:calc(100vh / var(--z));height:calc(100dvh / var(--z))}
+/* GFX-02 / GFX-05 · the top bar folds by its own width (container query, so the zoom and the open menus are counted):
+   search as a magnifier first, then the entity buttons as a list. Nothing overlaps: every block keeps its size, the entity name gives way. */
+.topbar{container:topbar / inline-size}
+.topbar>.relative,.topbar>.btn,.topbar>.entswitch,.topbar>.entsel{flex:0 0 auto}
+.topbar .btn,.topbar .searchbtn{white-space:nowrap;flex:0 0 auto}
+.topbar .searchbox{min-width:220px}
+.topbar .searchbox input:focus-visible{outline:0}
+.entsel{display:none;border:0;border-radius:var(--r);background-color:rgba(0,0,0,.22);color:var(--on-dark);font:600 13px/1.2 inherit;padding:8px 6px;cursor:pointer;max-width:130px}
+.entsel option{color:#08202f;background:#fff}
+.entsel:disabled{opacity:.5;cursor:default}
+@container topbar (max-width:1100px){
+  .topsearch{justify-content:flex-end}
+  .searchbtn .stxt,.searchbtn kbd{display:none}.searchbtn{padding:9px 10px}
+  .topbar .searchbox{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);width:auto;max-width:none;z-index:6}
+  .topbar .searchbox kbd{display:none}
+}
+@container topbar (max-width:960px){
+  .topbar .entswitch{display:none}.entsel{display:block}
+}
+/* GFX-11 · dark theme: the search is no longer the only white block of the screen */
+html[data-theme="dark"] .topbar .searchbtn,html[data-theme="dark"] .topbar .searchbox{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22);color:#fff;box-shadow:none}
+html[data-theme="dark"] .topbar .searchbtn kbd,html[data-theme="dark"] .topbar .searchbox kbd{background:rgba(255,255,255,.16);color:#fff}
+html[data-theme="dark"] .topbar .searchbox input{background:transparent;color:#fff}
+html[data-theme="dark"] .topbar .searchbox input::placeholder{color:rgba(255,255,255,.75)}
+@container topbar (max-width:1100px){html[data-theme="dark"] .topbar .searchbox{background:#16242f}}
+/* GFX-12 · the lists of the profile menu took the white ink of the bar: white on white in the light theme */
+.topbar .menu{color:var(--navy)}
+.topbar .menu select.inp{color:var(--navy)}
+/* GFX-07 / GFX-09 · page header: the title keeps a readable width and the actions go under it when both do not fit;
+   a long list among the actions is capped, groups of buttons and marks wrap instead of leaving the page */
+.pagehead{flex-wrap:wrap}
+.pagehead .ph-main{min-width:min(100%,460px)}
+.pagehead .ph-right{max-width:100%;flex-shrink:1}
+.pagehead .ph-right select.inp{width:auto;max-width:320px;margin-top:0}
+.pagehead .ph-right>.flex,.pagehead .ph-right form.flex{flex-wrap:wrap;max-width:100%;justify-content:flex-end}
+.chips{flex-wrap:wrap}
+.card .ch{flex-wrap:wrap;gap:6px 12px}
+.card .ch>span,.card .ch>div{min-width:0;flex-wrap:wrap}
+/* GFX-06 · a table wider than its card scrolls inside the card instead of being cut at the edge of the page
+   (wide screens keep the card as it is: nothing overflows there, and menus opened from a line stay free) */
+@media (max-width:1500px){
+  main .card:has(table){overflow-x:auto}
+}
+/* GFX-08 · figure cards: a long label or a date wraps inside its card */
+.metric{min-width:0}
+.metric .eyebrow,.metric .mini,.metric .val{overflow-wrap:anywhere}
+.metric .val{line-height:1.15}
+/* GFX-10 · manual reader and revision editor on a narrow page: the contents go above the chapter instead of squeezing it */
+@media (max-width:1150px){
+  main .flex:has(> aside.toc){flex-direction:column;align-items:stretch}
+  main aside.toc{width:100%;max-height:240px}
+  .edhead{flex-wrap:wrap}
+}
+/* GFX-13 · editor: the chapter number had no ground of its own (white on white in the light theme) */
+.edhead .badge{background:#1d4258;color:#fff}
+/* GFX-14 · overview: the grey marks (not measurable) read dark on grey, 2:1 before */
+.ovdot.grey{color:#08202f}
+html[data-theme="dark"] .ovdot.grey{color:#fff}

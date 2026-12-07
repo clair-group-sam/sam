@@ -93,7 +93,8 @@ export default function Shell({ session, children }: Props) {
   // FB-027 · on an iPad / narrow window with no saved choice, start compact (icons only) so the page keeps its width
   // Under 1100 px (iPad) the menus always collapse, whatever was saved: the page needs the width more than the labels do.
   useEffect(() => {
-    const apply = () => { try { const v = localStorage.getItem("sam_compact"); setCompact(window.innerWidth < 1100 || (v === null ? window.innerWidth < 1200 : v === "1")); } catch {} };
+    // GFX-06 (07/12) · the limit is 1200 px of layout, lock or not: "larger text" zooms the page, so the window width is divided by the zoom
+    const apply = () => { try { const v = localStorage.getItem("sam_compact"); const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; setCompact(window.innerWidth / z < 1200 || v === "1"); } catch {} };
     apply(); window.addEventListener("resize", apply); return () => window.removeEventListener("resize", apply);
   }, []);
   const toggleCompact = () => setCompact((v) => { const n = !v; try { localStorage.setItem("sam_compact", n ? "1" : "0"); } catch {} return n; });
@@ -174,7 +175,7 @@ export default function Shell({ session, children }: Props) {
       {subs.length > 0 && !compact && <SubMenu cls="sub" />}
       </div>
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         <TopBar session={session} ent={ent} mode={eMode} crumb={[curMod ? modLabel(role, curMod) : mod, curSub ? subLabel(role, mod, curSub) : sub]} />
         {ent === "ALL" && eMode === "group" && <div className="groupband"><b>{session.group ? "Group view" : "All your entities"}</b>: lists show every entity in your scope ({session.entities.join(", ")}). Pick an entity at the top to work on its documents, projects and files.</div>}
         {entAuto && <div className="groupband"><b>{ENT[ent]?.name ?? ent} ({ent})</b>: this page works one entity at a time, so the group view gives way to your home entity here. Pick another entity at the top if needed; the overviews and lists stay in group view.</div>}
@@ -287,18 +288,26 @@ function TopBar({ session, ent, mode, crumb }: { session: Session; ent: string; 
           })}
         </nav>
       )}
+      {/* GFX-02 (07/12) · when the bar is short the entity buttons give way to a list (CSS, by the width of the bar) */}
+      {(choices.length > 1 || session.group) && (
+        <select className="entsel" aria-label="Entity you work in" value={going ? going.ent : cur} disabled={idle || !!going}
+          title={idle ? "This page does not depend on the entity" : undefined} onChange={(e) => { if (e.target.value !== cur) pick(e.target.value); }}>
+          {!list.includes(cur) && <option value={cur}>{cur === "ALL" ? allLabel : cur}</option>}
+          {list.map((e) => <option key={e} value={e}>{e === "ALL" ? allLabel : e}</option>)}
+        </select>
+      )}
       <div className="topsearch">
       {searchOpen ? (
         <form className="searchbox" action="/home/search" method="get" role="search" title="Search S.A.M.: manuals, rules, reports, hazards, findings, audits, projects, people" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !searchRef.current?.value) setSearchOpen(false); }}>
           <Icon name="search" size={14} /><input ref={searchRef} name="q" placeholder="Search S.A.M." aria-label="Search S.A.M." /><kbd>Ctrl K</kbd>
         </form>
       ) : (
-        <button type="button" className="searchbtn" onClick={() => setSearchOpen(true)} title="Search S.A.M. (Ctrl K)"><Icon name="search" size={14} /> Search <kbd>Ctrl K</kbd></button>
+        <button type="button" className="searchbtn" onClick={() => setSearchOpen(true)} title="Search S.A.M. (Ctrl K)"><Icon name="search" size={14} /><span className="stxt">Search</span><kbd>Ctrl K</kbd></button>
       )}
       </div>
       {session.role !== "user" && (
         <div className="relative">
-          <button type="button" className="btn primary" onClick={() => setCreate((v) => !v)} aria-expanded={create}><Icon name="plus" size={14} /> Create</button>
+          <button type="button" className="btn primary" onClick={() => setCreate((v) => !v)} aria-expanded={create}><Icon name="plus" size={14} /><span>Create</span></button>
           {create && (
             <div className="menu" style={{ width: 300 }} onMouseLeave={() => setCreate(false)}>
               {CREATE.map((c) => c.href ? (

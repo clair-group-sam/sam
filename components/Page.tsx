@@ -2,7 +2,7 @@ export function PageHeader({ eyebrow, title, sub, right, tag, stacked }: { eyebr
   // stacked: the actions sit under the title (long titles, many actions) instead of beside it
   return (
     <div className={"pagehead flex items-start gap-4 mb-5" + (stacked ? " stacked" : "")}>
-      <div className="flex-1 min-w-0" style={{ minWidth: 280 }}>
+      <div className="ph-main flex-1 min-w-0">
         {/* DA v3 (06/11): no small line above the title; the menu already says where you are. `eyebrow` is kept for the tab title only. */}
         <h1 className="text-[28px] leading-tight font-bold tracking-tight" data-section={eyebrow}>{title}</h1>
         {tag && <div className="mt-1.5">{tag}</div>}
