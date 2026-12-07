@@ -1295,3 +1295,8 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
   main .inp{min-width:0;max-width:100%}
   .findbar .ml-auto{margin-left:0}
 }
+@media (max-width:640px){
+  .grid-cols-6,.grid-cols-7,.grid-cols-8{grid-template-columns:minmax(0,1fr) !important}
+  .grid-cols-6:has(> .metric),.grid-cols-6:has(> a > .metric),.grid-cols-7:has(> .metric),.grid-cols-8:has(> .metric){grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+  main .grid>[style*="grid-column"]{grid-column:1 / -1 !important}
+}
