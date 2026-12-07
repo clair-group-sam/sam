@@ -24,6 +24,8 @@ const Legend = ({ parts }: { parts: Part[] }) => <div className="ovleg">{parts.f
 function Row({ href, label, value, sub, parts, tone }: { href: string; label: string; value: string | number; sub?: string; parts?: Part[]; tone?: Tone }) {
   return <Link href={href} className={"ovrow " + (tone ?? "")}><div className="ovtop"><span className="ovl">{label}</span><span className="ovv">{value}</span></div>{parts && <><Bar parts={parts} /><Legend parts={parts} /></>}{sub && <div className="ovs">{sub}</div>}</Link>;
 }
+const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const cyc = (d: string) => `${MO[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 export default async function ComplianceOverview() {
   const s = await getSession(); if (!s) redirect("/login");
   const scope = s.entity === "ALL" ? (s.group ? ENTS4 : s.entities) : [s.entity];
@@ -64,10 +66,13 @@ export default async function ComplianceOverview() {
     if (cov && cov.modulesWithout.length + cov.gaps.length) alerts.push({ tone: "amber", text: `${cov.modulesWithout.length + cov.gaps.length} area${cov.modulesWithout.length + cov.gaps.length > 1 ? "s" : ""} of the programme without an audit`, href: p ? `/comp/prog/${p.id}` : "/comp/prog" });
     const reports = ea.filter((a) => a.status === "report").length;
     if (reports) alerts.push({ tone: "amber", text: `${reports} audit report${reports > 1 ? "s" : ""} to close`, href: "/comp/audits" });
-    const ch = checks.filter((c) => c.entity === e).map((c) => daysTo(nextDueOf(c), t0));
-    const chPast = ch.filter((d) => d !== null && d < 0).length, chSoon = ch.filter((d) => d !== null && d >= 0 && d <= 30).length, chNone = ch.filter((d) => d === null).length, chOk = ch.length - chPast - chSoon - chNone;
+    // 07/12 · Surveillance is read on the cycle in force: a check done before the cycle started counts as not done in this cycle
+    const inCyc = (d: string | null | undefined) => !!d && (!p || (d.slice(0, 10) >= p.starts_on && d.slice(0, 10) <= p.ends_on));
+    const ch = checks.filter((c) => c.entity === e).map((c) => ({ d: daysTo(nextDueOf(c), t0), done: inCyc(c.last_done_on) }));
+    const chPast = ch.filter((x) => x.d !== null && x.d < 0).length, chSoon = ch.filter((x) => x.d !== null && x.d >= 0 && x.d <= 30).length, chNone = ch.filter((x) => !(x.d !== null && x.d <= 30) && !x.done).length, chOk = ch.length - chPast - chSoon - chNone;
     if (chPast) alerts.push({ tone: "red", text: `${chPast} compliance check${chPast > 1 ? "s" : ""} past due`, href: "/comp/checks" });
-    const sc = subs.filter((x) => x.entity === e).map((x) => controlOf(x, audits, t0).status);
+    const cycA = p ? audits.filter((a) => a.planned_month >= p.starts_on.slice(0, 7) + "-01" && a.planned_month <= p.ends_on) : audits;
+    const sc = subs.filter((x) => x.entity === e).map((x) => controlOf(x, cycA, t0).status);
     const scOk = sc.filter((x) => x === "under_control").length, scPlanned = sc.filter((x) => x === "control_planned").length, /* FB-145 · a planned control is not a control done */ scDue = sc.filter((x) => x === "control_due").length, scBad = sc.filter((x) => x === "control_overdue" || x === "contract_expired").length, scNever = sc.filter((x) => x === "not_controlled").length;
     if (scBad) alerts.push({ tone: "red", text: `${scBad} subcontractor${scBad > 1 ? "s" : ""}: control overdue or contract expired`, href: "/comp/subs" });
     // — Findings
@@ -110,11 +115,11 @@ export default async function ComplianceOverview() {
                 {c.alerts.length ? <div className="ovchips">{c.alerts.map((a, i) => <Link key={i} href={a.href} className={"ovchip " + a.tone}>{a.text}</Link>)}</div> : <p className="mini" style={{ color: "var(--green-ink)" }}><Icon name="check" size={13} /> Nothing pressing.</p>}
               </div>
               <div className="ovcols">
-                <div className="ovcol"><div className="ovh"><Icon name="search" size={16} /> Surveillance <span className="mini">are we checking?</span></div>
+                <div className="ovcol"><div className="ovh"><Icon name="search" size={16} /> Surveillance <span className="mini">{p ? `cycle ${cyc(p.starts_on)} – ${cyc(p.ends_on)}` : "are we checking?"}</span></div>
                   <Link href={p ? `/comp/prog/${p.id}` : "/comp/prog"} className="ovrow"><div className="ovtop"><span className="ovl">Audit programme</span><span className="ovv">{p ? `${done} / ${tot}` : "—"}</span></div>
                     {p ? <><div className="ovprog"><i style={{ width: `${tot ? Math.round((100 * done) / tot) : 0}%` }} /><b style={{ left: `${c.elapsed}%` }} title={`${c.elapsed} % of the cycle elapsed`} /></div><div className="ovs">{done} audit{done === 1 ? "" : "s"} done, {todo} to do · the mark = {c.elapsed} % of the cycle elapsed{(() => { if (!p) return ""; const pa = c.ea.filter((a) => a.programme_id === p.id && a.status !== "cancelled"); const before = pa.filter((a) => a.planned_month < p.starts_on.slice(0, 7) + "-01").length, after = pa.filter((a) => a.planned_month > p.ends_on.slice(0, 7) + "-01").length; return before + after ? ` · not counted: ${[before && `${before} from the previous cycle`, after && `${after} already planned in the next one`].filter(Boolean).join(", ")}` : ""; })()}</div></> : <div className="ovs">no programme in force</div>}</Link>
-                  <Row href="/comp/checks" label="Compliance checks" value={c.ch.n} parts={[{ n: c.ch.ok, tone: "green", label: "up to date" }, { n: c.ch.soon, tone: "amber", label: "due ≤ 30 d" }, { n: c.ch.past, tone: "red", label: "past due" }, { n: c.ch.none, tone: "grey", label: "never done" }]} />
-                  <Row href="/comp/subs" label="Subcontractors" value={c.sc.n} parts={[{ n: c.sc.ok, tone: "green", label: "under control" }, { n: c.sc.planned, tone: "blue", label: "control planned" }, { n: c.sc.due, tone: "amber", label: "control due" }, { n: c.sc.bad, tone: "red", label: "overdue / expired" }, { n: c.sc.never, tone: "grey", label: "never controlled" }]} />
+                  <Row href="/comp/checks" label="Compliance checks" value={c.ch.n} parts={[{ n: c.ch.ok, tone: "green", label: "up to date" }, { n: c.ch.soon, tone: "amber", label: "due ≤ 30 d" }, { n: c.ch.past, tone: "red", label: "past due" }, { n: c.ch.none, tone: "grey", label: "not done this cycle" }]} />
+                  <Row href="/comp/subs" label="Subcontractors" value={c.sc.n} parts={[{ n: c.sc.ok, tone: "green", label: "under control" }, { n: c.sc.planned, tone: "blue", label: "control planned" }, { n: c.sc.due, tone: "amber", label: "control due" }, { n: c.sc.bad, tone: "red", label: "overdue / expired" }, { n: c.sc.never, tone: "grey", label: "not controlled this cycle" }]} />
                 </div>
                 <div className="ovcol"><div className="ovh"><Icon name="clip" size={16} /> Findings <span className="mini">what is open?</span></div>
                   {(() => { const I = c.fo.filter((f) => f.source !== "authority"), A = c.fo.filter((f) => f.source === "authority"); const st = A.map((f) => authorityStep(f).label); const lateI = I.filter((f) => f.due && f.due < t0).length, lateA = A.filter((f) => f.due && f.due < t0).length; return <>

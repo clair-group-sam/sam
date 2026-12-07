@@ -4,10 +4,11 @@ import { DueChip } from "@/components/DueChip";
 import { redirect } from "next/navigation";
 import { getSession, basePost } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { Metric, PageHeader } from "@/components/Page";
+import { PageHeader } from "@/components/Page";
 import { ENT_COLOR } from "@/lib/nav";
 import { CMM_TURN, guessType, TYPE_LABEL, LEVEL_LABEL, NP_TURN, OPEN_STATUSES, progress, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, type Change, type Finding } from "@/lib/findings";
 import type { Action } from "@/lib/actions-shared";
+import { authorityStep } from "@/lib/authority-audit";
 
 type Sp = { tab?: string; src?: string; view?: string };
 /** Compliance › Findings: every audit / authority finding, who holds it, what S.A.M. waits for. */
@@ -71,12 +72,24 @@ export default async function Findings({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader eyebrow="Compliance, Findings" title="Findings" sub="Authority and internal audit findings: the nominated person analyses and plans, S.A.M. pre-reads, Compliance decides, the plan is followed to closure." right={compliance ? <Link className="btn primary" href="/comp/find/new">+ Raise a finding</Link> : undefined} />
-      <div className="grid grid-cols-4 gap-4 mb-5">
-        <Metric label={src === "authority" ? "Open, authority" : "Open, internal"} value={open.length} hint={`${open.filter((f) => f.level === "1").length} level 1 · ${every.filter((f) => OPEN_STATUSES.includes(f.status)).length} open in all (${every.filter((f) => OPEN_STATUSES.includes(f.status) && f.source === "authority").length} authority, ${every.filter((f) => OPEN_STATUSES.includes(f.status) && f.source !== "authority").length} internal)`} />
-        <Metric label="Waiting for an answer" value={open.filter((f) => NP_TURN.includes(f.status)).length} tone={open.some((f) => NP_TURN.includes(f.status) && f.due && f.due < t0) ? "red" : undefined} hint={`${open.filter((f) => NP_TURN.includes(f.status) && f.due && f.due < t0).length} past due`} />
-        <Metric label="To review (Compliance)" value={open.filter((f) => CMM_TURN.includes(f.status)).length} />
-        <Metric label="Plan in progress" value={open.filter((f) => f.status === "accepted").length} hint={`${open.filter((f) => f.status === "accepted" && prog(f).label.startsWith("Work done")).length} with the work done`} />
-      </div>
+      {(() => { // 07/12 (Guillaume) · an overview of every finding first, internal and civil aviation side by side, in the spirit of the Compliance overview
+        const P = ({ parts }: { parts: { n: number; tone: string; label: string }[] }) => { const t = parts.reduce((a, x) => a + x.n, 0); return <><div className="ovbar" aria-hidden="true">{t ? parts.filter((x) => x.n).map((x, k) => <i key={k} className={x.tone} style={{ flex: x.n }} />) : <i className="grey" style={{ flex: 1 }} />}</div><div className="ovleg">{parts.filter((x) => x.n).map((x, k) => <span key={k}><b className={x.tone} />{x.n} {x.label}</span>)}</div></>; };
+        const I = every.filter((f) => f.source !== "authority"), A = every.filter((f) => f.source === "authority");
+        const oI = I.filter((f) => OPEN_STATUSES.includes(f.status)), oA = A.filter((f) => OPEN_STATUSES.includes(f.status));
+        const st = oA.map((f) => authorityStep(f as never).label);
+        const late = (l: Finding[]) => l.filter((f) => f.due && f.due < t0).length, l1 = (l: Finding[]) => l.filter((f) => f.level === "1").length;
+        const Box = ({ k, title, sub, list, openL, parts }: { k: string; title: string; sub: string; list: Finding[]; openL: Finding[]; parts: { n: number; tone: string; label: string }[] }) => (
+          <Link href={`/comp/find?src=${k}&tab=open`} className={"ovrow" + (src === k ? " on" : "") + (late(openL) ? " red" : "")} style={src === k ? { outline: "2px solid var(--accent, var(--ink))", outlineOffset: -2 } : undefined}>
+            <div className="ovtop"><span className="ovl">{title}</span><span className="ovv">{openL.length} <span className="mini">open / {list.length}</span></span></div>
+            <P parts={parts} />
+            <div className="ovs">{sub}{l1(openL) ? ` · ${l1(openL)} level 1` : ""}{late(openL) ? ` · ${late(openL)} past due` : ""} · {list.length - openL.length} closed</div>
+          </Link>);
+        return <section className="card mb-5"><div className="ch"><b>All findings</b><span className="mini">{oI.length + oA.length} open of {every.length}, click a family to see its list</span></div>
+          <div className="cb"><div className="grid grid-cols-2 gap-4">
+            <Box k="internal" title="Internal findings" sub="audits, checks, subcontractors" list={I} openL={oI} parts={[{ n: oI.filter((f) => NP_TURN.includes(f.status)).length, tone: "amber", label: "waiting for the analysis" }, { n: oI.filter((f) => CMM_TURN.includes(f.status)).length, tone: "blue", label: "with Compliance" }, { n: oI.filter((f) => f.status === "accepted").length, tone: "green", label: "plan in progress" }]} />
+            <Box k="authority" title="Civil aviation findings" sub="raised by the authority" list={A} openL={oA} parts={[{ n: st.filter((x) => x === "Answer to send").length, tone: "amber", label: "answer to send" }, { n: st.filter((x) => x.startsWith("Sent")).length, tone: "blue", label: "awaiting the authority" }, { n: st.filter((x) => x.startsWith("Refused") || x === "Proof refused").length, tone: "red", label: "refused, to rework" }, { n: st.filter((x) => x.startsWith("Accepted") || x.startsWith("Proof accepted")).length, tone: "green", label: "accepted, plan / proof under way" }]} />
+          </div></div></section>;
+      })()}
       <div className="seg mb-3" style={{ display: "inline-flex" }}>
         <Link href="/comp/find?src=internal" className={src === "internal" ? "on" : ""}>Internal findings <span className="mini">{every.filter((f) => f.source !== "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nInt}</span></Link>
         <Link href="/comp/find?src=authority" className={src === "authority" ? "on" : ""}>Authority findings <span className="mini">{every.filter((f) => f.source === "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nAuth}</span></Link>
