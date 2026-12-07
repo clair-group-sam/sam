@@ -62,7 +62,7 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
                 <td className="mini">{x.function ?? "—"}</td>
                 <td className="mini">{x.external_org ? `External (${x.external_org})` : "Internal"}</td>
                 <td className="mini">{fr(x.training_date)}</td>
-                <td><span className={"pill " + (ACC_TONE[x.status] ?? "")}>{ACC_STATUS[x.status]}</span></td>
+                <td><span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span></td>
                 <td className="mini">{x.expiry_note ?? (x.expiry ? fr(x.expiry) : "—")}</td>
                 <td className="mini">{x.decided_on ? `${fr(x.decided_on)}${x.decided_by ? `, ${x.decided_by}` : ""}` : "—"}{x.status === "active" && <div><span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span>{!/^NIL/i.test(x.expiry_note ?? "") && <> {n} audit{n === 1 ? "" : "s"} done for {e} in {f.validityMonths} months{ng > n ? `, ${ng} in the group` : ""}</>}</div>}</td>
                 <td>{g.length ? <><span className="pill red">Incomplete</span><div className="mini" style={{ color: "var(--red-ink)" }}>{g.join(", ")}</div></> : x.status === "active" ? <span className="pill green">{docsOf(x).length} doc{docsOf(x).length === 1 ? "" : "s"}</span> : <span className="mini">{docsOf(x).length} doc{docsOf(x).length === 1 ? "" : "s"}</span>}</td></tr>; };
