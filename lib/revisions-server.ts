@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { stripRevbars } from "@/lib/revbars";
 import type { Revision, Section } from "@/lib/docs";
 import { randomUUID } from "crypto";
 import { EDITING, UNDER_REVIEW, nextRev } from "@/lib/revisions";
@@ -32,7 +33,9 @@ export async function openDraft(db: SupabaseClient, manualId: string, who: { per
   const { data: created, error } = await db.from("revisions").insert({ manual_id: manualId, issue: base.issue, rev: newRev, step: "draft", authority_route: base.authority_route, summary: summary ?? "", created_by: who.personId, step_changed_by: who.personId, based_on: base.id }).select("id").single();
   if (error || !created) throw new Error(error?.message ?? "not created");
   const { data: secs } = await db.from("revision_sections").select("ord,ref,title,body,deleted_at").eq("revision_id", base.id).order("ord");
-  const rows = ((secs ?? []) as (Section & { deleted_at?: string | null })[]).filter((x) => !x.deleted_at).map((x, n) => ({ revision_id: created.id, ord: n + 1, ref: x.ref, base_ref: x.ref, title: x.title, changed: false, body: { ...x.body, uid: (x.body as { uid?: string }).uid ?? randomUUID(), base_norm: null, base_html: x.body.html ?? "" } }));
+  // DOC-18 · the new revision starts without the bars of the previous one: they marked its changes, not the ones to come
+  const clean = (h: string | undefined) => (h === undefined ? h : stripRevbars(h));
+  const rows = ((secs ?? []) as (Section & { deleted_at?: string | null })[]).filter((x) => !x.deleted_at).map((x, n) => ({ revision_id: created.id, ord: n + 1, ref: x.ref, base_ref: x.ref, title: x.title, changed: false, body: { ...x.body, html: clean(x.body.html), uid: (x.body as { uid?: string }).uid ?? randomUUID(), base_norm: null, base_html: clean(x.body.html) ?? "" } }));
   for (let i = 0; i < rows.length; i += 20) await db.from("revision_sections").insert(rows.slice(i, i + 20));
   const { data: m } = await db.from("manuals").select("entity,code").eq("id", manualId).single();
   await db.from("audit_log").insert({ actor: who.personId, entity: (m as { entity: string }).entity, object_type: "revision", object_id: created.id, action: "revision_started", after: { code: (m as { code: string }).code, rev: newRev, based_on: base.rev, parallel: !!underReview, sections: rows.length } });

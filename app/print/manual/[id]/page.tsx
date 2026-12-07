@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { withRevbars } from "@/lib/revbars";
 import { fr as frd } from "@/lib/dates";
 import { canDownloadPdf, getSession } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -96,6 +97,9 @@ export default async function PrintManual({ params, searchParams }: { params: Pr
     return out;
   };
   const shift = (h: string) => h.replace(/<(\/?)h([1-6])(\s|>)/gi, (_m, sl: string, n: string, tail: string) => `<${sl}h${Math.min(6, Number(n) + 2)}${tail}`);
+  // DOC-18 · a revision written from another one: a bar along what differs from it, as the authority asks to see the changes
+  const barred = !!(current as { based_on?: string | null }).based_on;
+  const bar = (x: { body: { html?: string; text?: string; base_html?: string | null } }) => { const h = x.body.html ?? `<p>${(x.body.text ?? "").replace(/</g, "&lt;")}</p>`; return barred ? withRevbars(h, x.body.base_html) : h; };
   const fix = (h: string) => numberParas(shift(renderCharts(h)))
     .replace(/src="\/api\/files\/manuals\/([^"?#]+)"/g, (all, k: string) => { const u = signed.get(decodeURIComponent(k)); return u ? `src="${u}"` : all; })
     .replace(/\sloading="lazy"/g, "");
@@ -195,7 +199,7 @@ export default async function PrintManual({ params, searchParams }: { params: Pr
                 // one sheet per original page: the plate (logo, title, page, date, issue / revision) heads each sheet and repeats if the page runs over
                 const st = startOf(x); const pad = (n: number) => String(n).padStart(2, "0");
                 const first = { pg: cover ? "" : st?.pg ?? x.body.pages?.[0] ?? "", date: st?.date || (current.published_at ? frd(current.published_at) : ""), rev: st?.rev || `${pad(current.issue)} / ${current.rev}` };
-                const html = linkify(fix(x.body.html ?? `<p>${(x.body.text ?? "").replace(/</g, "&lt;")}</p>`), toc);
+                const html = linkify(fix(bar(x)), toc);
                 const sheets: { pg: string; date: string; rev: string; html: string }[] = []; let cur = { ...first, html: "" }; let last = 0;
                 const re = /<div class="pgmark" data-pg="([^"]*)" data-date="([^"]*)" data-rev="([^"]*)"><\/div>/g; let mm: RegExpExecArray | null;
                 while ((mm = re.exec(html))) { cur.html = html.slice(last, mm.index); sheets.push(cur); cur = { pg: mm[1], date: mm[2] || first.date, rev: mm[3] || first.rev, html: "" }; last = mm.index + mm[0].length; }
@@ -219,7 +223,7 @@ export default async function PrintManual({ params, searchParams }: { params: Pr
               <h2 className={"pm-cht" + (cover ? " vh" : "")}>{/^\d+(\.\d+)*\s/.test(x.title ?? "") ? null : <span>{x.ref}</span>} {x.title}{x.changed && <i className="pm-revtag">revised</i>}</h2>
               {stampedHere
                 ? <p className="pm-small">Replaced by the list of effective pages stamped by {ent?.auth ?? "the authority"} ({lepPages.length} page{lepPages.length === 1 ? "" : "s"}).</p>
-                : <div className="pm-body" dangerouslySetInnerHTML={{ __html: linkify(fix(x.body.html ?? `<p>${(x.body.text ?? "").replace(/</g, "&lt;")}</p>`), toc) }} />}
+                : <div className="pm-body" dangerouslySetInnerHTML={{ __html: linkify(fix(bar(x)), toc) }} />}
               </>)}
             </article>
             {stampedHere && lepPages.map((l) => <section key={l.path} className="pm-scan">{retSigned.get(l.path) && <img src={retSigned.get(l.path)} alt="" />}</section>)}

@@ -92,7 +92,7 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
   const parts = partsOf(sections.map((x) => x.ref));
   const toc: TocItem[] = sections.map((x) => ({ id: x.id, ref: x.ref, title: x.title, part: partOf(x.ref), headings: (x.id === active?.id ? activeStructured?.headings : x.body.headings) ?? [] }));
   // DOC-16 · the chapter made ready to read (links, charts): the same code serves the chapters opened afterwards without reloading the page
-  const activeHtml = active && activeStructured ? await chapterHtml(supabaseAdmin, { manualId: manual.id, revId: current?.id ?? null, sections: sections.map((x) => ({ id: x.id, ref: x.ref, uid: [...selfUids].find(([, r]) => r === x.ref)?.[0] ?? null, headings: x.body.headings ?? [] })), active: active as unknown as ChapterRow, structured: activeStructured }) : "";
+  const activeHtml = active && activeStructured ? await chapterHtml(supabaseAdmin, { manualId: manual.id, revId: current?.id ?? null, sections: sections.map((x) => ({ id: x.id, ref: x.ref, uid: [...selfUids].find(([, r]) => r === x.ref)?.[0] ?? null, headings: x.body.headings ?? [] })), active: active as unknown as ChapterRow, structured: activeStructured, bars: !!(current as (Revision & { based_on?: string | null }) | null)?.based_on }) : "";
   const stepIdx = current ? STEPS.indexOf(current.step) : -1;
   const canAudience = isCmm(s) || ownsManual(s, manual.owner_role);
 
@@ -109,6 +109,8 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
     const { data: mk } = await sb.from("revision_sections").select("ref").eq("revision_id", current.id).eq("changed", true).is("deleted_at", null).like("body->>html", '%class="revbar"%');
     const marked = new Set(((mk ?? []) as { ref: string }[]).map((x) => x.ref));
     changedRefs = sections.filter((x) => marked.has(x.ref) && !quiet(x)).map((x) => x.ref);
+    // a revision written in S.A.M. stores no bar (they are drawn when the chapter is shown): its changed chapters are the ones to walk
+    if (!changedRefs.length && (current as Revision & { based_on?: string | null }).based_on) changedRefs = sections.filter((x) => x.changed && !quiet(x)).map((x) => x.ref);
   }
   if (tab === "changed" && current) {
     const basedOn = (current as Revision & { based_on?: string | null }).based_on ?? null;
@@ -248,7 +250,7 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
                 <div className="min-w-0">
                   {changes.map((c) => (
                     <div key={c.id} id={`c-${c.id}`} className="wchg">
-                      <div className="wchg-h"><span className="mono">{c.ref}</span> <b>{c.title}</b>{c.note && <span className="pill amber">{c.note}</span>}<Link className="mini underline ml-auto" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}${c.groups.length ? "&chg=first" : ""}`}>Open the chapter ›</Link></div>
+                      <div className="wchg-h"><span className="mono">{c.ref}</span> <b>{c.title}</b>{c.note && <span className="pill amber">{c.note}</span>}<Link className="mini underline ml-auto" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}${c.groups.length || c.rows ? "&chg=first" : ""}`}>Open the chapter ›</Link></div>
                       {c.rows ? <DiffTable rows={c.rows} left={baseRevLabel} right={`Rev ${current?.rev}`} />
                         : c.groups.length ? <div className="wchg-pass">{c.groups.map((g, gi) => (
                             <div key={gi} className="chgitem">

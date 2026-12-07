@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
   const active = one as (ChapterRow & { deleted_at: string | null }) | null;
   if (!active || !metas.some((x) => x.id === active.id)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const sections: ChapterMeta[] = metas.map((x) => ({ id: x.id, ref: x.ref, uid: x.uid, headings: x.headings ?? [] }));
-  const html = await chapterHtml(supabaseAdmin, { manualId, revId, sections, active });
+  const { data: rv } = await sb.from("revisions").select("based_on").eq("id", revId).maybeSingle();
+  const html = await chapterHtml(supabaseAdmin, { manualId, revId, sections, active, bars: !!(rv as { based_on?: string | null } | null)?.based_on });
   return NextResponse.json({ ref: active.ref, title: active.title, html, pages: active.body.pages?.length ?? 0, firstPage: active.body.pages?.[0] ?? "", start: active.body.page_start ?? null, cover: /^(cover|couverture|page de garde)$/i.test((active.title ?? "").trim()) }, { headers: { "cache-control": "private, no-store" } });
 }
