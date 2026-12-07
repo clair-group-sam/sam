@@ -307,7 +307,7 @@ body:has(.pm){background:var(--gray1)}
 .pm-body th{background:var(--gray1)}
 .pm-body tr{break-inside:avoid}
 .pm-body a{color:inherit;text-decoration:none}
-.pm-body .revbar{border-left:2.2pt solid var(--navy-ink);margin-left:-5mm;padding-left:calc(5mm - 2.2pt)}
+.pm-body .revbar{border-left:2.2pt solid #000;margin-left:-5mm;padding-left:calc(5mm - 2.2pt)}
 @media print{
   body:has(.pm){background:var(--white)}
   .pm{max-width:none;padding:0;margin:0}
@@ -1311,3 +1311,6 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
    markers are not shown: the revision bar of S.A.M. stands for them. */
 .reader .wm-diff-add,.reader .revhl,.pm-body .wm-diff-add,.pm-body .revhl,.wdiff .revhl{background:#ccccff;color:#0d2a3f;border-radius:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .reader .wm-diff-add-marker,.reader .wm-diff-delete-marker,.pm-body .wm-diff-add-marker,.pm-body .wm-diff-delete-marker{display:none}
+
+/* DOC-19 · in the PDF the revision bar is black, as the authority knows it from Web Manuals */
+.pm-body li.revbar{border-left:2.2pt solid #000}
