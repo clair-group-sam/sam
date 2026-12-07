@@ -1197,7 +1197,7 @@ html{--z:1}html[data-size="large"]{--z:1.1}html[data-size="xlarge"]{--z:1.22}
 .entsel:disabled{opacity:.5;cursor:default}
 @container topbar (max-width:1060px){
   .topsearch{justify-content:flex-end}
-  .searchbtn .stxt,.searchbtn kbd{display:none}.searchbtn{padding:9px 10px}
+  .searchbtn .stxt,.searchbtn kbd{display:none}.topbar .searchbtn{padding:9px 10px;min-height:36px}
   .topbar .searchbox{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);width:auto;max-width:none;z-index:6}
   .topbar .searchbox kbd{display:none}
 }
