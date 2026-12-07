@@ -11,7 +11,7 @@ export type AuditorDoc = { id: string; auditor_id: string; name: string; kind: s
 export type Subcontractor = { id: string; entity: string; code: string | null; name: string; service: string | null; domain: string | null; approval_ref: string | null; contract_ref: string | null; contract_from: string | null; contract_until: string | null; access_clause: boolean | null; is_clause: boolean | null; every_months: number; contact: string | null; status_note: string | null; active: boolean; imported_from: string | null };
 
 export const AUDITOR_STATUS: Record<string, string> = { in_qualification: "In qualification", approved: "Approved", suspended: "Suspended", withdrawn: "Withdrawn" };
-export const AUDITOR_DOMAINS = ["Management system", "OPS", "Ground Ops", "Training", "CAMO", "CAE", "ATO", "FSTD", "Safety", "Part-IS", "Security", "DGR"];
+export const AUDITOR_DOMAINS = ["Management system", "OPS", "Ground Ops", "Training", "CAMO", "Part-145", "CAE", "ATO", "FSTD", "Subcontractors", "Safety", "Part-IS", "Security", "DGR"];
 /** PRO-CM-04 qualification path, seeded on each new auditor. */
 export const QUALIFICATION_ITEMS = ["Auditor training (ISO 19011 / EASA auditing course)", "Regulatory knowledge of the domains authorised", "Practical experience — 2 audits as observer, 2 as co-auditor", "Independence declared from the audited departments", "Recurrent training ≤ 36 months", "Approved by the Accountable Manager"];
 export const CHECK_RESULT_LABEL: Record<string, string> = { conforming: "Conforming", partial: "Partially conforming", non_conforming: "Not conforming" };

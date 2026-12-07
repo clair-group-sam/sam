@@ -1,109 +1,155 @@
 import { fr } from "@/lib/dates";
-import { fr as frd } from "@/lib/dates";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession, basePost } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { Metric, PageHeader } from "@/components/Page";
-import { ENT_COLOR, ENTS4 } from "@/lib/nav";
-import { AUDITOR_DOMAINS, AUDITOR_STATUS, auditorRoster, daysTo, type Auditor, type AuditorDoc, type AuditorItem, auditorByPost, domainInScope, holdsReviewPost } from "@/lib/compliance-registers";
+import { ENT, ENT_COLOR, ENTS4 } from "@/lib/nav";
+import { AUDITOR_DOMAINS, auditorRoster, daysTo, sameAuditor, splitAuditor, type Auditor, type AuditorDoc, auditorByPost, holdsReviewPost } from "@/lib/compliance-registers";
+import { ACC_STATUS, ACC_TONE, accreditationGaps, accreditationState, formOf, type Accreditation } from "@/lib/auditor-forms";
 import { today } from "@/lib/authority";
-import { removeDoc, saveAuditor, saveItem, setStatus, uploadDoc } from "./actions";
-import { Icon } from "@/lib/icons";
+import { addAccreditation, removeDoc, saveAccreditation, saveAuditor, uploadDoc } from "./actions";
 
-type Sp = { a?: string };
-/* COMP-05 · Internal auditors (ENR-CM-09 / PRO-CM-04): who may audit what, the qualification path, the approval and its validity, the certificates. */
+type Sp = { a?: string; acc?: string };
+/* COMP-05 · Internal auditors, as in our manuals (07/12, Guillaume): per entity the ENR-CM-09 « List of qualified auditors (and investigators) »
+ * of Web Manuals, line for line; each auditor's file is the PRO-CM-04 accreditation checklist with its evidence. The CMM grants the
+ * accreditation for a field and a period (AJD / ASJ: 1 year, ASF: 2 years — one audit cycle); renewal needs an audit in the period. */
+const MSM_REF: Record<string, string> = { ASJMT: "MSM §2.3.1", ASJFR: "MSM §2.2.1", ASFFR: "MSM §2.2.1", ASTFR: "CAE §B.2" };
 export default async function Auditors({ searchParams }: { searchParams: Promise<Sp> }) {
   const s = await getSession(); if (!s) redirect("/login");
   const sp = await searchParams;
   const scope = s.entity === "ALL" ? (s.group ? null : s.entities) : [s.entity];
-  const db = supabaseAdmin(); const desk = s.role === "cmm" || s.roles.map(basePost).includes("CMM"); const am = s.role === "am" || s.roles.map(basePost).includes("AM"); const t0 = today();
-  const [{ data: ad }, { data: ppl }, { data: aud }] = await Promise.all([
+  const db = supabaseAdmin(); const desk = s.role === "cmm" || s.roles.map(basePost).includes("CMM"); const t0 = today();
+  const ents = scope ?? ENTS4;
+  const [{ data: ad }, { data: ppl }, { data: aud }, { data: acd }, { data: dcs }, { data: its }] = await Promise.all([
     db.from("auditors").select("*").order("created_at"),
     db.from("people").select("id,display_name,roles,home_entity").limit(800),
     db.from("audits").select("id,number,entity,kind,status,planned_month,done_on,lead_auditor,auditors,external_auditor").neq("status", "cancelled").limit(5000),
+    db.from("auditor_accreditations").select("*").in("entity", ents),
+    db.from("auditor_docs").select("*").order("at"),
+    db.from("auditor_items").select("auditor_id,done").limit(5000),
   ]);
-  const [{ data: its }, { data: dcs }] = await Promise.all([db.from("auditor_items").select("auditor_id,done").limit(5000), db.from("auditor_docs").select("auditor_id").limit(5000)]);
-  const people = (ppl ?? []) as { id: string; display_name: string; roles: string[]; home_entity: string | null }[]; const name = (id: string | null) => people.find((p) => p.id === id)?.display_name ?? "—";
-  const all = ((ad ?? []) as Auditor[]).filter((a) => !scope || a.entities.some((e) => scope.includes(e)) || !a.entities.length);
-  // 10/11 · everyone named in an audit of the scope shows here; a red line until the file is complete (Guillaume)
+  const people = (ppl ?? []) as { id: string; display_name: string; roles: string[]; home_entity: string | null }[];
+  const pname = (id: string | null) => people.find((p) => p.id === id)?.display_name ?? null;
+  const auditors = (ad ?? []) as Auditor[]; const auditorOf = (id: string) => auditors.find((a) => a.id === id) ?? null;
+  const nameOf = (a: Auditor | null) => a ? (a.name ?? pname(a.person_id) ?? "—") : "—";
+  const accs = (acd ?? []) as Accreditation[];
+  const docs = (dcs ?? []) as (AuditorDoc & { url: string | null; entity: string | null })[];
   type AuRow = { id: string; number: string; entity: string; kind: string; status: string; planned_month: string; done_on: string | null; lead_auditor: string | null; auditors: string[]; external_auditor: string | null };
-  const scopedAudits = ((aud ?? []) as AuRow[]).filter((x) => !scope || scope.includes(x.entity));
-  const roster = auditorRoster(all, people, scopedAudits, (its ?? []) as { auditor_id: string; done: boolean }[], (dcs ?? []) as { auditor_id: string }[], t0);
-  // one entity at a time (UX-04): the working entity shows its own entities, domains and audits; Group shows them all
-  const posts = await auditorByPost(db, scope ?? ENTS4);
-  const postOf = (r: (typeof roster)[number]) => (scope ?? ENTS4).map((e) => ({ e, code: holdsReviewPost(posts, e, r.auditor?.person_id ?? (r.key.startsWith("p:") ? r.key.slice(2) : null), r.name) })).filter((x) => x.code) as { e: string; code: string }[];
-  // an auditor by post needs no register file for the entity of the post: nothing is "missing" when that entity is the whole scope
-  for (const r of roster) if (scope && scope.length === 1 && postOf(r).length) r.missing = [];
-  const incomplete = roster.filter((r) => r.missing.length);
-  const open = all.find((a) => a.id === sp.a) ?? null;
-  const [{ data: items }, { data: docs }] = open ? await Promise.all([db.from("auditor_items").select("*").eq("auditor_id", open.id).order("ord"), db.from("auditor_docs").select("*").eq("auditor_id", open.id).order("at")]) : [{ data: [] }, { data: [] }];
-  const expiring = (a: Auditor) => { const d = daysTo(a.valid_until, t0); return d !== null && d <= 90; };
-  const tone = (a: Auditor) => a.status === "approved" ? (expiring(a) ? "amber" : "green") : a.status === "in_qualification" ? "" : "red";
-  const ents = scope ?? ENTS4;
+  const audits = ((aud ?? []) as AuRow[]).filter((x) => ents.includes(x.entity));
+  /** Audits of the entity this auditor took part in (lead, team, or named as external auditor), in the last `months`. */
+  const auditsBy = (a: Auditor | null, entity: string, months: number) => {
+    if (!a) return [] as AuRow[]; const from = new Date(t0 + "T00:00:00Z"); from.setUTCMonth(from.getUTCMonth() - months); const f0 = from.toISOString().slice(0, 10);
+    const names = [a.name, pname(a.person_id), ...(a.aliases ?? [])].filter(Boolean) as string[];
+    return audits.filter((x) => x.entity === entity && x.kind !== "authority" && (x.done_on ?? x.planned_month) >= f0 && (x.lead_auditor === a.person_id || (!!a.person_id && x.auditors.includes(a.person_id)) || (!!x.external_auditor && x.external_auditor.split(/\s*[/,&+]\s*/).some((p) => names.some((n) => sameAuditor(n, splitAuditor(p).name))))));
+  };
+  // people named in our audits with no file at all (10/11 rule): still listed, in red, with « Create the file »
+  const roster = auditorRoster(auditors.filter((a) => !scope || a.entities.some((e) => scope.includes(e)) || !a.entities.length), people, audits, (its ?? []) as { auditor_id: string; done: boolean }[], docs as { auditor_id: string }[], t0);
+  const posts = await auditorByPost(db, ents);
+  const noFile = roster.filter((r) => !r.auditor && !ents.some((e) => holdsReviewPost(posts, e, r.key.startsWith("p:") ? r.key.slice(2) : null, r.name)));
+  const docsOf = (acc: Accreditation) => docs.filter((d) => d.auditor_id === acc.auditor_id && (!d.entity || d.entity === acc.entity));
+  const rowsFor = (e: string, kind: "auditor" | "investigator") => accs.filter((x) => x.entity === e && x.kind === kind).sort((x, y) => (x.status === "withdrawn" ? 1 : 0) - (y.status === "withdrawn" ? 1 : 0) || nameOf(auditorOf(x.auditor_id)).localeCompare(nameOf(auditorOf(y.auditor_id))));
+  const live = accs.filter((x) => x.kind === "auditor" && x.status !== "withdrawn");
+  const stateOf = (x: Accreditation) => accreditationState(x, auditsBy(auditorOf(x.auditor_id), x.entity, formOf(x.entity).validityMonths).length, t0);
+  const gaps = live.map((x) => ({ x, g: accreditationGaps(x, docsOf(x).length) })).filter((r) => r.g.length && r.x.status === "active");
+  const open = accs.find((x) => x.id === sp.acc) ?? (sp.a ? accs.find((x) => x.auditor_id === sp.a && x.kind === "auditor") : null) ?? null;
+  const openAud = open ? auditorOf(open.auditor_id) : null;
   return (
     <>
-      <PageHeader eyebrow="Compliance, Internal auditors" title="Internal auditors" sub="Approved auditors per entity, qualification path (PRO-CM-04), independence from the audited departments, approval by the Accountable Manager and its validity, certificates. The audit programme warns when a lead auditor is not approved for the entity or the domain."
+      <PageHeader eyebrow="Compliance, Internal auditors" title="Internal auditors"
+        tag={<span className="flex gap-2" style={{ flexWrap: "wrap" }}>{ents.map((e) => <span key={e} className="pill" title={`${formOf(e).list} · ${formOf(e).procedure} · ${formOf(e).wm}`}><span className="entdot" style={{ background: ENT_COLOR[e] ?? "var(--field)" }} /><b>ENR-CM-09</b> · PRO-CM-04 · {MSM_REF[e] ?? "MSM"}{ents.length > 1 ? ` · ${e}` : ""}</span>)}</span>}
+        sub="The list of qualified auditors and investigators (ENR-CM-09) as published in Web Manuals, and each auditor's accreditation checklist (PRO-CM-04) with its evidence. The CMM grants the accreditation for a field and a period; an audit led by someone off the list, or outside his field, is flagged on the audit."
         right={desk ? <details className="inlineedit" style={{ position: "relative" }}><summary className="btn">+ Auditor</summary>
           <form action={saveAuditor} className="card cb grid gap-2" style={{ position: "absolute", right: 0, top: 36, width: 460, zIndex: 5 }}>
             <label><span className="mini">Person (staff)</span><select name="person" className="inp" defaultValue=""><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>
             <label><span className="mini">or external auditor, name</span><input name="name" className="inp" placeholder="L. Rudelle" /></label>
-            <div className="mini">Entities {ENTS4.map((e) => <label key={e} style={{ marginRight: 8 }}><input type="checkbox" name="entities" value={e} defaultChecked={ents.includes(e)} /> {e}</label>)}</div>
-            <div className="mini">Domains {AUDITOR_DOMAINS.map((d) => <label key={d} style={{ marginRight: 8, display: "inline-block" }}><input type="checkbox" name="domains" value={d} /> {d}</label>)}</div>
-            <label><span className="mini">Cannot audit (own departments), one per line</span><textarea name="exclusions" className="inp" rows={2} placeholder="Training, FSTD" /></label>
-            <div className="grid grid-cols-2 gap-2"><label className="mini"><input type="checkbox" name="lead" value="1" /> May lead audits</label><input name="external" className="inp" placeholder="External company (if not staff)" /></div>
-            <div className="flex justify-end"><button className="btn primary">Add to the register</button></div></form></details> : undefined} />
-      {incomplete.length > 0 && <section className="card mb-4" style={{ borderColor: "var(--state-red)" }}><div className="cb" style={{ color: "var(--red-ink)" }}>
-        <b>{incomplete.length} auditor file{incomplete.length > 1 ? "s" : ""} not complete</b>, {incomplete.filter((r) => !r.auditor).length ? `${incomplete.filter((r) => !r.auditor).length} named in audits with no file at all, ` : ""}an audit led by one of them cannot count as qualified (PRO-CM-04).
-        <div className="mini mt-1">{incomplete.map((r) => `${r.name}: ${r.missing.join(", ")}`).join(" · ")}</div></div></section>}
-      <div className="grid grid-cols-4 gap-4 mb-5">
-        <Metric label="Approved" value={all.filter((a) => a.status === "approved" && !expiring(a)).length} tone="green" hint="valid approval" />
-        <Metric label="Attention" value={all.filter((a) => a.status === "approved" && expiring(a)).length} hint="approval ends ≤ 90 days" tone={all.some((a) => a.status === "approved" && expiring(a)) ? "amber" : undefined} />
-        <Metric label="In qualification" value={all.filter((a) => a.status === "in_qualification").length} hint="observer / co-auditor path" />
-        <Metric label="Lead auditors" value={all.filter((a) => a.lead && a.status === "approved").length} />
-      </div>
-      <section className="card mb-4"><div className="cb" style={{ padding: 0 }}>{!roster.length ? <p className="p-4 mini">No auditor in the register and none named in an audit yet.</p> : (
-        <table className="tbl"><thead><tr><th>Auditor</th><th>Entities</th><th>Domains, cannot audit</th><th>Approval</th><th>Audits</th><th>File</th></tr></thead><tbody>{roster.map((r) => { const a = r.auditor; const last = r.audits.map((x) => x.done_on ?? "").sort().pop(); const ents = [...new Set(r.audits.map((x) => x.entity))];
-          return <tr key={r.key} style={r.missing.length ? { background: "var(--terra-s)" } : undefined}>
-            <td>{a ? <Link href={`/comp/auditors?a=${a.id}#auditor`}><b>{r.name}</b></Link> : <b>{r.name}</b>}{a?.lead && <span className="pill" style={{ marginLeft: 6 }}>Lead</span>}{(a?.external ?? r.company) && <div className="mini">{a?.external ?? r.company}</div>}{!a?.person_id && a && <div className="mini">external, not in People</div>}</td>
-            <td>{(a ? a.entities : ents).filter((e) => !scope || scope.includes(e)).map((e) => <span key={e}><span className="entdot" style={{ background: ENT_COLOR[e] ?? "var(--field)" }} />{e} </span>)}{postOf(r).map((x) => <div key={x.e} className="mini"><span className="pill green">{x.code} of {x.e}</span> auditor by post</div>)}</td>
-            <td className="mini">{a ? (a.domains.filter((d) => domainInScope(d, scope)).join(", ") || "—") : "—"}{a && a.exclusions.length > 0 && <div style={{ color: "var(--amber-ink)" }}>Not: {a.exclusions.join(", ")}</div>}</td>
-            <td className="mini">{a?.approved_on ? `${frd(a.approved_on)} → ${frd(a.valid_until)}` : "—"}{a?.approved_by && <div>by {name(a.approved_by)}</div>}</td>
-            <td className="mini">{r.audits.length}{last ? `, last ${last}` : ""}{r.audits.length > 0 && <div className="mono">{r.audits.slice(0, 3).map((x) => x.number).join(", ")}{r.audits.length > 3 ? "…" : ""}</div>}</td>
-            <td>{r.missing.length ? <><span className="pill red">{a ? "File incomplete" : "No file"}</span><div className="mini" style={{ color: "var(--red-ink)" }}>{r.missing.join(", ")}</div>
-              {!a && desk && <form action={saveAuditor} className="mt-1">{r.key.startsWith("p:") ? <input type="hidden" name="person" value={r.key.slice(2)} /> : <><input type="hidden" name="name" value={r.name} /><input type="hidden" name="external" value={r.company ?? ""} /></>}{ents.map((e) => <input key={e} type="hidden" name="entities" value={e} />)}<input type="hidden" name="lead" value="1" /><button className="btn sm primary">Create the file</button></form>}</>
-              : !a ? <span className="pill green">By post</span> : <span className={"pill " + tone(a!)}>{AUDITOR_STATUS[a!.status]}{a!.status === "approved" && expiring(a!) ? `, ends ${a!.valid_until}` : ""}</span>}</td></tr>; })}</tbody></table>)}</div></section>
+            <div className="mini">On the list of {ENTS4.map((e) => <label key={e} style={{ marginRight: 8 }}><input type="checkbox" name="entities" value={e} defaultChecked={ents.length === 1 && ents.includes(e)} /> {e}</label>)}</div>
+            <input name="external" className="inp" placeholder="External company (Bizav, Aero Services EI…) if not staff" />
+            <input type="hidden" name="lead" value="1" />
+            <div className="flex justify-end"><button className="btn primary">Open the accreditation file</button></div></form></details> : undefined} />
 
-      {open && <div id="auditor" className="grid gap-4" style={{ gridTemplateColumns: "1fr 1fr" }}>
-        <section className="card"><div className="ch"><span><b>{open.name ?? name(open.person_id)}</b>, <span className={"pill " + tone(open)}>{AUDITOR_STATUS[open.status]}</span></span>
-          <span className="flex gap-2">{(desk || am) && open.status !== "approved" && <details className="inlineedit" style={{ position: "relative" }}><summary className="btn primary sm">Approve</summary><form action={setStatus} className="card cb grid gap-2" style={{ position: "absolute", right: 0, top: 30, width: 360, zIndex: 5 }}><input type="hidden" name="id" value={open.id} /><input type="hidden" name="status" value="approved" />
-            <div className="grid grid-cols-2 gap-2"><label><span className="mini">Approved on</span><input type="date" name="approved_on" className="inp" defaultValue={t0} /></label><label><span className="mini">Valid until</span><input type="date" name="valid_until" className="inp" /></label></div>
-            <input name="note" className="inp" placeholder="AM letter reference / note" /><label className="mini"><input type="checkbox" name="force" value="1" /> Approve even if qualification items remain</label>
-            <div className="flex justify-end"><button className="btn primary sm">Record the approval</button></div></form></details>}
-            {(desk || am) && open.status === "approved" && <form action={setStatus} className="flex gap-1"><input type="hidden" name="id" value={open.id} /><input type="hidden" name="status" value="suspended" /><input name="note" className="inp" placeholder="Why" style={{ width: 160 }} required /><button className="btn sm">Suspend</button></form>}</span></div>
-          <div className="cb">
-            <div className="mini mb-2">PRO-CM-04 qualification path</div>
-            <table className="tbl"><tbody>{((items ?? []) as AuditorItem[]).map((it) => <tr key={it.id}><td style={{ width: 24 }}>{it.done ? <span className="pill green"><Icon name="check" size={12} /></span> : <span className="pill">open</span>}</td><td>{it.label}{(it.evidence || it.on_date) && <div className="mini">{it.evidence}{it.on_date ? `, ${it.on_date}` : ""}{it.valid_until ? ` → ${frd(it.valid_until)}` : ""}</div>}</td>
-              {desk && <td style={{ width: 60 }}><details className="inlineedit" style={{ position: "relative" }}><summary className="btn sm">Edit</summary><form action={saveItem} className="card cb grid gap-2" style={{ position: "absolute", right: 0, top: 30, width: 360, zIndex: 5 }}><input type="hidden" name="id" value={it.id} /><input type="hidden" name="auditor" value={open.id} />
-                <label className="mini"><input type="checkbox" name="done" value="1" defaultChecked={it.done} /> Done</label><input name="evidence" className="inp" defaultValue={it.evidence ?? ""} placeholder="Course, reference, who" /><div className="grid grid-cols-2 gap-2"><input type="date" name="on_date" className="inp" defaultValue={it.on_date ?? ""} /><input type="date" name="valid_until" className="inp" defaultValue={it.valid_until ?? ""} /></div><div className="flex justify-end"><button className="btn primary sm">Save</button></div></form></details></td>}</tr>)}</tbody></table>
-            {desk && <details className="mt-3"><summary className="mini">Scope and settings</summary><form action={saveAuditor} className="grid gap-2 mt-2"><input type="hidden" name="id" value={open.id} />
-              <div className="mini">Entities {ENTS4.map((e) => <label key={e} style={{ marginRight: 8 }}><input type="checkbox" name="entities" value={e} defaultChecked={open.entities.includes(e)} /> {e}</label>)}</div>
-              <div className="mini">Domains {AUDITOR_DOMAINS.map((d) => <label key={d} style={{ marginRight: 8, display: "inline-block" }}><input type="checkbox" name="domains" value={d} defaultChecked={open.domains.includes(d)} /> {d}</label>)}</div>
-              <textarea name="exclusions" className="inp" rows={2} defaultValue={open.exclusions.join("\n")} placeholder="Cannot audit (own departments)" />
-              <div className="grid grid-cols-2 gap-2"><label className="mini"><input type="checkbox" name="lead" value="1" defaultChecked={open.lead} /> May lead audits</label><input name="external" className="inp" defaultValue={open.external ?? ""} placeholder="External company" /></div>
-              <input name="aliases" className="inp" defaultValue={(open.aliases ?? []).join(", ")} placeholder="Also written in audits as… (initials, short name), comma separated" />{!open.person_id && <input name="name" className="inp" defaultValue={open.name ?? ""} placeholder="Name" />}
-              <textarea name="note" className="inp" rows={2} defaultValue={open.note ?? ""} placeholder="Note" /><div className="flex justify-end"><button className="btn primary sm">Save</button></div></form></details>}
-            {open.note && !desk && <p className="mini mt-2" style={{ whiteSpace: "pre-wrap" }}>{open.note}</p>}
+      {(gaps.length > 0 || noFile.length > 0) && <section className="card mb-4" style={{ borderColor: "var(--state-red)" }}><div className="cb" style={{ color: "var(--red-ink)" }}>
+        <b>{gaps.length + noFile.length} auditor file{gaps.length + noFile.length > 1 ? "s" : ""} not complete</b>, an audit led by one of them cannot count as qualified (PRO-CM-04).
+        <div className="mini mt-1">{[...gaps.map((r) => `${nameOf(auditorOf(r.x.auditor_id))} (${r.x.entity}): ${r.g.join(", ")}`), ...noFile.map((r) => `${r.name}: named in audits, no file`)].join(" · ")}</div></div></section>}
+
+      <div className="grid grid-cols-4 gap-4 mb-5">
+        <Metric label="Qualified auditors" value={live.filter((x) => x.status === "active").length} tone="green" hint={ents.length > 1 ? "lines on the ENR-CM-09 lists" : `on ENR-CM-09 ${ents[0]}`} />
+        <Metric label="Renewal due" value={live.filter((x) => x.status === "active" && stateOf(x).tone !== "green").length} hint={`accreditation ending ≤ 60 d or lapsed (${ents.map((e) => `${e} ${formOf(e).validityMonths} months`).join(", ")})`} tone={live.some((x) => x.status === "active" && stateOf(x).tone === "red") ? "red" : live.some((x) => x.status === "active" && stateOf(x).tone === "amber") ? "amber" : undefined} />
+        <Metric label="In qualification" value={live.filter((x) => x.status === "in_qualification").length} hint="checklist in progress" tone={live.some((x) => x.status === "in_qualification") ? "amber" : undefined} />
+        <Metric label="Investigators" value={accs.filter((x) => x.kind === "investigator" && x.status === "active").length} hint="ENR-CM-09 §1.2" />
+      </div>
+
+      {ents.map((e) => { const f = formOf(e); const A = rowsFor(e, "auditor"), I = rowsFor(e, "investigator"); const listRef = A.find((x) => x.list_ref)?.list_ref ?? I.find((x) => x.list_ref)?.list_ref; return (
+        <section key={e} className="card mb-4">
+          <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}><span><span className="entdot" style={{ background: ENT_COLOR[e] ?? "var(--field)" }} /><b>{f.list}</b> <span className="mini">· {ENT[e]?.name ?? e}</span></span><span className="mini">{listRef ? `as published: ${listRef}` : "not published in Web Manuals yet"} · {f.wm}</span></div>
+          <div className="cb" style={{ padding: 0 }}>
+            <div className="mini" style={{ padding: "8px 14px 0", fontWeight: 700 }}>1.1 List of qualified auditors</div>
+            {!A.length ? <p className="p-4 mini">No auditor on this list yet.</p> : <table className="tbl"><thead><tr><th>Auditor</th><th>Domain</th><th>Function</th><th>Internal / External</th><th>Date of training</th><th>Status</th><th>Date of expiry</th><th>Accreditation</th><th>File</th></tr></thead><tbody>{A.map((x) => {
+              const au = auditorOf(x.auditor_id); const st = stateOf(x); const g = x.status === "active" ? accreditationGaps(x, docsOf(x).length) : []; const n = auditsBy(au, e, f.validityMonths).length;
+              return <tr key={x.id} className="rowlink" style={x.status === "withdrawn" ? { opacity: 0.55 } : g.length ? { background: "var(--terra-s)" } : undefined}>
+                <td><Link className="stretch" href={`/comp/auditors?acc=${x.id}#auditor`}><b>{nameOf(au)}</b></Link>{x.note && x.status === "withdrawn" && <div className="mini">{x.note}</div>}</td>
+                <td className="mini">{x.domains.join(", ") || "—"}{x.limitation && <div style={{ color: "var(--amber-ink)" }}>{x.limitation}</div>}</td>
+                <td className="mini">{x.function ?? "—"}</td>
+                <td className="mini">{x.external_org ? `External (${x.external_org})` : "Internal"}</td>
+                <td className="mini">{fr(x.training_date)}</td>
+                <td><span className={"pill " + (ACC_TONE[x.status] ?? "")}>{ACC_STATUS[x.status]}</span></td>
+                <td className="mini">{x.expiry_note ?? (x.expiry ? fr(x.expiry) : "—")}</td>
+                <td className="mini">{x.decided_on ? `${fr(x.decided_on)}${x.decided_by ? `, ${x.decided_by}` : ""}` : "—"}{x.status === "active" && <div><span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span> {n} audit{n === 1 ? "" : "s"} / {f.validityMonths} m</div>}</td>
+                <td>{g.length ? <><span className="pill red">Incomplete</span><div className="mini" style={{ color: "var(--red-ink)" }}>{g.join(", ")}</div></> : x.status === "active" ? <span className="pill green">{docsOf(x).length} doc{docsOf(x).length === 1 ? "" : "s"}</span> : <span className="mini">{docsOf(x).length} doc{docsOf(x).length === 1 ? "" : "s"}</span>}</td></tr>; })}</tbody></table>}
+            <p className="mini" style={{ padding: "4px 14px 10px" }}>Note: the auditor must be independent of the activity being audited.</p>
+            {I.length > 0 && <><div className="mini" style={{ padding: "8px 14px 0", fontWeight: 700, borderTop: "1px solid var(--line)" }}>1.2 List of qualified internal investigators</div>
+              <table className="tbl"><thead><tr><th>Investigator</th><th>Domain</th><th>Function</th><th>Internal / External</th><th>Date of training</th><th>Status</th><th>Date of expiry</th></tr></thead><tbody>{I.map((x) => <tr key={x.id}><td><b>{nameOf(auditorOf(x.auditor_id))}</b></td><td className="mini">{x.domains.join(", ")}</td><td className="mini">{x.function ?? "—"}</td><td className="mini">{x.external_org ? `External (${x.external_org})` : "Internal"}</td><td className="mini">{fr(x.training_date)}</td><td><span className={"pill " + (ACC_TONE[x.status] ?? "")}>{ACC_STATUS[x.status]}</span></td><td className="mini">{x.expiry_note ?? fr(x.expiry)}</td></tr>)}</tbody></table>
+              <p className="mini" style={{ padding: "4px 14px 10px" }}>Note: when updating this file, do not forget to update ENR-CM-01.</p></>}
+          </div>
+        </section>); })}
+
+      {noFile.length > 0 && <section className="card mb-4"><div className="ch"><span className="eyebrow">Named in our audits, not on any list</span></div><div className="cb" style={{ padding: 0 }}><table className="tbl"><tbody>{noFile.map((r) => { const es = [...new Set(r.audits.map((x) => x.entity))]; return <tr key={r.key} style={{ background: "var(--terra-s)" }}><td><b>{r.name}</b>{r.company && <div className="mini">{r.company}</div>}</td><td className="mini mono">{r.audits.slice(0, 4).map((x) => x.number).join(", ")}</td><td>{desk && <form action={saveAuditor}>{r.key.startsWith("p:") ? <input type="hidden" name="person" value={r.key.slice(2)} /> : <><input type="hidden" name="name" value={r.name} /><input type="hidden" name="external" value={r.company ?? ""} /></>}{es.map((x) => <input key={x} type="hidden" name="entities" value={x} />)}<input type="hidden" name="lead" value="1" /><button className="btn sm primary">Open the accreditation file</button></form>}</td></tr>; })}</tbody></table></div></section>}
+
+      {open && openAud && (() => { const f = formOf(open.entity); const c = open.checklist ?? {}; const D = docsOf(open); const st = stateOf(open); const g = open.kind === "auditor" ? accreditationGaps(open, D.length) : []; const n = auditsBy(openAud, open.entity, f.validityMonths); const met = (v?: string) => v === "yes" ? <span className="pill green">Yes</span> : v === "no" ? <span className="pill red">No</span> : v === "na" ? <span className="pill">N/A</span> : <span className="pill amber">to fill</span>;
+        return <div id="auditor" className="grid gap-4" style={{ gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)" }}>
+          <section className="card"><div className="ch" style={{ flexWrap: "wrap", gap: 8 }}><span><b>{nameOf(openAud)}</b> · {f.title} · <span className="mini">{f.procedure}, {open.entity}</span></span><span className="flex gap-2 items-center"><span className={"pill " + (ACC_TONE[open.status] ?? "")}>{ACC_STATUS[open.status]}</span>{open.status === "active" && <span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span>}</span></div>
+            <div className="cb grid gap-3">
+              {g.length > 0 && <p className="mini" style={{ color: "var(--red-ink)" }}><b>File incomplete:</b> {g.join(", ")}.</p>}
+              {f.thirdParty && (open.external_org || c.third_party?.name) && <div><div className="eyebrow mb-1">Third party</div><table className="tbl"><tbody>
+                <tr><td>Name of third party</td><td><b>{c.third_party?.name ?? open.external_org}</b></td></tr><tr><td>Contract / documented arrangement</td><td>{c.third_party?.contract ?? <span className="pill amber">to verify</span>}</td></tr><tr><td>Third party / auditor impartiality</td><td>{c.third_party?.impartiality ?? <span className="pill amber">to verify</span>}</td></tr></tbody></table></div>}
+              <div><div className="eyebrow mb-1">{open.entity === "ASFFR" ? "Critères PRO-CM-04" : "Training and experience"}</div><table className="tbl"><thead><tr><th>Criterion</th><th>Met</th><th>Evidence (auditor file)</th><th>Remark</th></tr></thead><tbody>{f.criteria.map((k) => { const v = c.criteria?.[k.key]; return <tr key={k.key}><td>{k.label}{k.ref && <div className="mini">{k.ref}</div>}</td><td>{met(v?.met)}</td><td className="mini">{v?.evidence ?? "—"}</td><td className="mini">{v?.remark ?? ""}</td></tr>; })}</tbody></table></div>
+              <div><div className="eyebrow mb-1">{open.entity === "ASFFR" ? "Périmètre d'audit (modules ENR-ATO-01)" : "Knowledge of the area audited and scope"}</div><table className="tbl"><thead><tr><th>Field</th>{open.entity !== "ASFFR" && <th>Knowledge</th>}<th>Accredited</th><th>Note</th></tr></thead><tbody>{f.fields.map((d) => <tr key={d}><td><b>{d}</b></td>{open.entity !== "ASFFR" && <td>{c.knowledge?.[d] === "yes" ? "X" : c.knowledge?.[d] ?? ""}</td>}<td>{c.scope?.[d] === "yes" ? <span className="pill green">Yes</span> : c.scope?.[d] === "no" ? <span className="pill">No</span> : "—"}</td><td className="mini">{c.scope_note?.[d] ?? ""}</td></tr>)}</tbody></table></div>
+              <div className="grid grid-cols-3 gap-2 mini"><div>Decision<div style={{ fontSize: 15 }}>{open.decision === "yes" ? <span className="pill green">Accredited</span> : open.decision === "no" ? <span className="pill red">Not accredited</span> : <span className="pill amber">pending</span>}</div></div><div>Date<div style={{ fontSize: 15 }}>{fr(open.decided_on)}</div></div><div>Accredited by<div style={{ fontSize: 15 }}>{open.decided_by ?? "—"}</div></div></div>
+              {(c.limitations || open.limitation) && <p className="mini"><b>Limitations (ENR-CM-09):</b> {c.limitations ?? open.limitation}</p>}
+              <p className="mini">Follow-up ({f.procedure} §5): {f.auditsPerPeriod}. Audits in the last {f.validityMonths} months: {n.length ? n.map((x) => x.number).join(", ") : "none"}.{open.note ? ` ${open.note}` : ""}</p>
+              {open.source_url && <p className="mini"><a href={open.source_url} target="_blank" rel="noreferrer">Checklist on SharePoint ↗</a></p>}
+              {desk && <details className="mt-1"><summary className="btn sm">Edit the checklist and the ENR-CM-09 line</summary>
+                <form action={saveAccreditation} className="grid gap-3 mt-3"><input type="hidden" name="id" value={open.id} />
+                  <div className="grid grid-cols-3 gap-2">
+                    <label><span className="mini">Function</span><input name="function" className="inp" defaultValue={open.function ?? ""} /></label>
+                    <label><span className="mini">External company (blank = internal)</span><input name="external_org" className="inp" defaultValue={open.external_org ?? ""} /></label>
+                    <label><span className="mini">Date of training</span><input type="date" name="training_date" className="inp" defaultValue={open.training_date ?? ""} /></label>
+                    <label><span className="mini">Status</span><select name="status" className="inp" defaultValue={open.status}>{Object.entries(ACC_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                    <label><span className="mini">Date of expiry</span><input type="date" name="expiry" className="inp" defaultValue={open.expiry ?? ""} /></label>
+                    <label><span className="mini">or as written (NIL (Postholder), NA…)</span><input name="expiry_note" className="inp" defaultValue={open.expiry_note ?? ""} /></label>
+                    <label className="col-span-2"><span className="mini">Limitation shown on ENR-CM-09</span><input name="limitation" className="inp" defaultValue={open.limitation ?? ""} placeholder="No management system" /></label>
+                    <label><span className="mini">ENR-CM-09 edition</span><input name="list_ref" className="inp" defaultValue={open.list_ref ?? ""} placeholder="Iss 01 Rev 05 (…)" /></label>
+                  </div>
+                  {f.thirdParty && <div className="grid grid-cols-3 gap-2"><label><span className="mini">Third party</span><input name="tp_name" className="inp" defaultValue={c.third_party?.name ?? open.external_org ?? ""} /></label><label><span className="mini">Contract / documented arrangement</span><input name="tp_contract" className="inp" defaultValue={c.third_party?.contract ?? ""} placeholder="Verified" /></label><label><span className="mini">Third party / auditor impartiality</span><input name="tp_impartiality" className="inp" defaultValue={c.third_party?.impartiality ?? ""} placeholder="Verified" /></label></div>}
+                  <table className="tbl"><tbody>{f.criteria.map((k) => { const v = c.criteria?.[k.key]; return <tr key={k.key}><td className="mini" style={{ width: "34%" }}>{k.label}</td><td><select name={`c_${k.key}_met`} className="inp" defaultValue={v?.met ?? ""} style={{ marginTop: 0 }}><option value="">—</option><option value="yes">Yes</option><option value="no">No</option><option value="na">N/A</option></select></td><td><input name={`c_${k.key}_ev`} className="inp" defaultValue={v?.evidence ?? ""} placeholder="Evidence (course, date, document)" style={{ marginTop: 0 }} /></td><td><input name={`c_${k.key}_rm`} className="inp" defaultValue={v?.remark ?? ""} placeholder="Remark" style={{ marginTop: 0 }} /></td></tr>; })}</tbody></table>
+                  <table className="tbl"><tbody>{f.fields.map((d) => <tr key={d}><td><b>{d}</b></td>{open.entity !== "ASFFR" && <td className="mini"><label><input type="checkbox" name={`k_${d}`} value="1" defaultChecked={c.knowledge?.[d] === "yes"} /> knowledge</label></td>}<td><select name={`s_${d}`} className="inp" defaultValue={c.scope?.[d] ?? ""} style={{ marginTop: 0 }}><option value="">—</option><option value="yes">Accredited</option><option value="no">Not accredited</option></select></td><td><input name={`n_${d}`} className="inp" defaultValue={c.scope_note?.[d] ?? ""} placeholder="Note" style={{ marginTop: 0 }} /></td></tr>)}</tbody></table>
+                  <label><span className="mini">Limitations</span><input name="limitations" className="inp" defaultValue={c.limitations ?? ""} /></label>
+                  <div className="grid grid-cols-3 gap-2"><label><span className="mini">Decision (CMM)</span><select name="decision" className="inp" defaultValue={open.decision ?? ""}><option value="">pending</option><option value="yes">Accredited</option><option value="no">Not accredited</option></select></label><label><span className="mini">Date</span><input type="date" name="decided_on" className="inp" defaultValue={open.decided_on ?? ""} /></label><label><span className="mini">Accredited by</span><input name="decided_by" className="inp" defaultValue={open.decided_by ?? ""} placeholder={`${s.name} (CMM)`} /></label></div>
+                  <label><span className="mini">Note</span><textarea name="note" className="inp" rows={2} defaultValue={open.note ?? ""} /></label>
+                  <div className="flex justify-end"><button className="btn primary">Save the accreditation</button></div></form></details>}
+              {desk && <details><summary className="mini">Add {nameOf(openAud)} to another entity's list</summary><form action={addAccreditation} className="flex gap-2 mt-2"><input type="hidden" name="auditor" value={openAud.id} /><select name="entity" className="inp" style={{ marginTop: 0 }}>{ENTS4.map((e) => <option key={e} value={e}>{e}</option>)}</select><select name="kind" className="inp" style={{ marginTop: 0 }}><option value="auditor">as auditor</option><option value="investigator">as investigator</option></select><button className="btn sm">Add</button></form></details>}
+            </div></section>
+          <section className="card"><div className="ch"><span className="eyebrow">Auditor file, {D.length} document{D.length === 1 ? "" : "s"}</span><span className="mini">{open.entity}</span></div><div className="cb">
+            <table className="tbl"><tbody>{D.map((d) => { const dd = daysTo(d.valid_until, t0); return <tr key={d.id}><td>{d.url ? <a href={d.url} target="_blank" rel="noreferrer"><b>{d.name}</b> ↗</a> : d.path ? <a href={`/api/files/${d.path}`} target="_blank" rel="noreferrer"><b>{d.name}</b></a> : <b>{d.name}</b>}<div className="mini">{d.kind ?? ""}{d.issued_on ? `, ${fr(d.issued_on)}` : ""}{d.url ? ", SharePoint" : ""}</div></td><td className={dd !== null && dd < 0 ? "late" : "mini"}>{d.valid_until ? `valid until ${fr(d.valid_until)}` : ""}{dd !== null && dd <= 90 && <div className="mini">{dd < 0 ? "expired" : `${dd} d`}</div>}</td>{desk && <td><form action={removeDoc}><input type="hidden" name="id" value={d.id} /><button className="btn sm">Remove</button></form></td>}</tr>; })}{!D.length && <tr><td className="mini">No document yet.</td></tr>}</tbody></table>
+            {desk && <form action={uploadDoc} className="grid gap-2 mt-3" style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}><input type="hidden" name="auditor" value={openAud.id} /><input type="hidden" name="entity" value={open.entity} />
+              <div className="grid grid-cols-3 gap-2"><input name="name" className="inp col-span-2" placeholder="Auditor training certificate (SOFEMA, 30/11/2023)" /><select name="kind" className="inp" defaultValue="training"><option value="training">Training</option><option value="approval">Accreditation / acceptance</option><option value="independence">Independence</option><option value="other">CV / other</option></select></div>
+              <input name="url" className="inp" placeholder="Link to the document on SharePoint (https://…), or attach the file below" />
+              <div className="grid grid-cols-3 gap-2"><input type="date" name="issued_on" className="inp" title="Issued on" /><input type="date" name="valid_until" className="inp" title="Valid until" /><input type="file" name="file" className="mini" /></div>
+              <div className="flex justify-end"><button className="btn sm">Add to the file</button></div></form>}
+            <p className="mini mt-3">Certificates with a validity date are reminded through the Inbox at D-90 and D-30.</p>
+            <p className="mini">Domains the audits check: {AUDITOR_DOMAINS.filter((d) => openAud.domains.includes(d)).join(", ") || "—"}{openAud.exclusions.length ? `; not: ${openAud.exclusions.join("; ")}` : ""}.</p>
           </div></section>
-        <section className="card"><div className="ch"><span className="eyebrow">Certificates and evidence, {(docs ?? []).length}</span></div><div className="cb">
-          <table className="tbl"><tbody>{((docs ?? []) as AuditorDoc[]).map((d) => { const dd = daysTo(d.valid_until, t0); return <tr key={d.id}><td>{d.path ? <a href={`/api/files/${d.path}`} target="_blank" rel="noreferrer"><b>{d.name}</b></a> : <b>{d.name}</b>}<div className="mini">{d.kind ?? ""}{d.issued_on ? `, issued ${frd(d.issued_on)}` : ""}</div></td><td className={dd !== null && dd < 0 ? "late" : ""}>{fr(d.valid_until)}{dd !== null && dd <= 90 && <div className="mini">{dd < 0 ? "expired" : `${dd} d`}</div>}</td>{desk && <td><form action={removeDoc}><input type="hidden" name="id" value={d.id} /><button className="btn sm">Remove</button></form></td>}</tr>; })}{!(docs ?? []).length && <tr><td className="mini">No document yet.</td></tr>}</tbody></table>
-          {desk && <form action={uploadDoc} className="grid gap-2 mt-3" style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}><input type="hidden" name="auditor" value={open.id} />
-            <div className="grid grid-cols-3 gap-2"><input name="name" className="inp col-span-2" placeholder="Auditor training certificate. Sofema" /><select name="kind" className="inp" defaultValue="training"><option value="training">Training</option><option value="approval">AM approval</option><option value="independence">Independence declaration</option><option value="other">Other</option></select></div>
-            <div className="grid grid-cols-3 gap-2"><input type="date" name="issued_on" className="inp" /><input type="date" name="valid_until" className="inp" /><input type="file" name="file" className="mini" /></div>
-            <div className="flex justify-end"><button className="btn sm">Add</button></div></form>}
-          <p className="mini mt-3">Reminders at D-90 and D-30 come through the Inbox for the approval and the certificates with a validity date.</p>
-        </div></section>
-      </div>}
+        </div>; })()}
     </>
   );
 }
