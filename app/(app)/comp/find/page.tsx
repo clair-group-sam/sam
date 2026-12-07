@@ -9,6 +9,8 @@ import { ENT_COLOR } from "@/lib/nav";
 import { CMM_TURN, guessType, TYPE_LABEL, LEVEL_LABEL, NP_TURN, OPEN_STATUSES, progress, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, type Change, type Finding } from "@/lib/findings";
 import type { Action } from "@/lib/actions-shared";
 import { authorityStep } from "@/lib/authority-audit";
+import PortalReadButton from "@/components/PortalReadButton";
+import { mayReadPortals } from "@/app/(app)/proj/auth/sync/actions";
 
 type Sp = { tab?: string; src?: string; view?: string };
 /** Compliance › Findings: every audit / authority finding, who holds it, what S.A.M. waits for. */
@@ -89,6 +91,10 @@ export default async function Findings({ searchParams }: { searchParams: Promise
             <Box k="internal" title="Internal findings" sub="audits, checks, subcontractors" list={I} openL={oI} parts={[{ n: oI.filter((f) => NP_TURN.includes(f.status)).length, tone: "amber", label: "waiting for the analysis" }, { n: oI.filter((f) => CMM_TURN.includes(f.status)).length, tone: "blue", label: "with Compliance" }, { n: oI.filter((f) => f.status === "accepted").length, tone: "green", label: "plan in progress" }]} />
             <Box k="authority" title="Civil aviation findings" sub="raised by the authority" list={A} openL={oA} parts={[{ n: st.filter((x) => x === "Answer to send").length, tone: "amber", label: "answer to send" }, { n: st.filter((x) => x.startsWith("Sent")).length, tone: "blue", label: "awaiting the authority" }, { n: st.filter((x) => x.startsWith("Refused") || x === "Proof refused").length, tone: "red", label: "refused, to rework" }, { n: st.filter((x) => x.startsWith("Accepted") || x.startsWith("Proof accepted")).length, tone: "green", label: "accepted, plan / proof under way" }]} />
           </div></div></section>;
+      })()}
+      {src === "authority" && s.entity !== "ALL" && await mayReadPortals() && (() => { // 07/12 · sync with the civil aviation portal of the entity: ↓ read it into S.A.M., ↑ prepare our answers on it (never sent)
+        const P = s.entity === "ASJMT" ? { key: "tmcad", label: "TMCAD" } : { key: "meteor", label: "METEOR" };
+        return <PortalReadButton key={s.entity} portals={[P]} entity={s.entity} title={`Sync with ${P.label}`} cta={`↓ Import from ${P.label}`} extra={<button type="button" className="btn" disabled title="Fills our root cause, corrective actions and evidence on the portal as a draft; you send it yourself. Coming next.">↑ Prepare on {P.label}</button>} />;
       })()}
       <div className="seg mb-3" style={{ display: "inline-flex" }}>
         <Link href="/comp/find?src=internal" className={src === "internal" ? "on" : ""}>Internal findings <span className="mini">{every.filter((f) => f.source !== "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nInt}</span></Link>

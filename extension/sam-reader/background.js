@@ -17,14 +17,17 @@ chrome.runtime.onConnect.addListener((port) => {
     for (const key of req.portals || []) {
       const P = PORTALS[key]; if (!P) { results.push({ portal: key, error: "Unknown portal" }); continue; }
       say({ progress: `Opening ${P.label}…` });
-      let tab;
+      let tab = null;
       try {
         tab = await chrome.tabs.create({ url: P.url, active: !!P.visible }); await loaded(tab.id);
         say({ progress: `Reading ${P.label}…` });
         const [inj] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: P.reader, world: P.world || "ISOLATED" });
-        results.push({ portal: key, label: P.label, ...(inj?.result ?? { error: "Nothing read" }) });
+        const res = inj?.result ?? { error: "Nothing read" };
+        results.push({ portal: key, label: P.label, ...res });
+        // 07/12 · not signed in: the tab stays open and comes to the front, so the person signs in there and clicks again
+        if (res.signIn) { try { await chrome.tabs.update(tab.id, { active: true }); } catch { /* */ } tab = null; }
       } catch (e) { results.push({ portal: key, label: P.label, error: String(e && e.message || e) }); }
-      finally { if (tab) try { await chrome.tabs.remove(tab.id); } catch { /* already closed */ } if (P.visible && port.sender?.tab?.id) try { await chrome.tabs.update(port.sender.tab.id, { active: true }); } catch { /* S.A.M. tab gone */ } }
+      finally { if (tab) { try { await chrome.tabs.remove(tab.id); } catch { /* already closed */ } if (P.visible && port.sender?.tab?.id) try { await chrome.tabs.update(port.sender.tab.id, { active: true }); } catch { /* S.A.M. tab gone */ } } }
     }
     say({ done: true, results }); try { port.disconnect(); } catch { /* */ }
   });
