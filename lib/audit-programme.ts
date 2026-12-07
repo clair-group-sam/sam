@@ -56,8 +56,8 @@ export function coverage(p: Programme, mods: AuditModule[], all: Audit[], t0: st
   const active = mods.filter((m) => m.active);
   const reqs = p.requirements.map((req) => ({ req, modules: active.filter((m) => audited.has(m.id) && m.requirements.some((r) => r.toLowerCase() === req.toLowerCase())).map((m) => m.code) }));
   return {
-    done: audits.filter((a) => a.kind !== "checks" && DONE.includes(a.status)).length, // 07/12 · the compliance checks are counted on their own row, not as audits
-    planned: audits.filter((a) => a.kind !== "checks" && ["planned", "in_progress", "report"].includes(a.status)).length,
+    done: audits.filter((a) => !["checks", "authority"].includes(a.kind) && DONE.includes(a.status)).length, // 07/12 · internal audits only: the checks have their own row, the authority its register
+    planned: audits.filter((a) => !["checks", "authority"].includes(a.kind) && ["planned", "in_progress", "report"].includes(a.status)).length,
     replanned: audits.filter((a) => a.replanned > 0 && a.status !== "cancelled").length,
     cancelled: audits.filter((a) => a.status === "cancelled").length,
     late: audits.filter((a) => a.status === "planned" && addMonths(a.planned_month, 1) <= t0).length,
