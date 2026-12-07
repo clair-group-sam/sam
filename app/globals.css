@@ -1259,3 +1259,5 @@ html[data-theme="dark"] .agrid a.au,html[data-theme="dark"] .aglegend .au{color:
 html[data-theme="dark"] .agrid a.au.closed,html[data-theme="dark"] .aglegend .au.closed,html[data-theme="dark"] .agrid a.au.authority,html[data-theme="dark"] .aglegend .au.authority{color:#fff}
 html[data-theme="dark"] .plate.tone-b,html[data-theme="dark"] .tone-b .plate{color:#fff}
 html[data-theme="dark"] .viz-root{background:#f9f9f7;border-radius:var(--r)}
+html[data-theme="dark"] .matrix td.k-on_target{color:var(--green-ink)}html[data-theme="dark"] .matrix td.k-alert{color:var(--amber-ink)}html[data-theme="dark"] .matrix td.k-off_target{color:var(--red-ink)}
+html[data-theme="dark"] .duechip.late{color:#08202f}
