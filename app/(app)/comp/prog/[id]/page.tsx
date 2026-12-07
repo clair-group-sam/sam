@@ -146,7 +146,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
             <div className="grid grid-cols-4 gap-2"><select name="domain" className="inp" defaultValue={p.domains[0] ?? ""}><option value="">—</option>{(PROG_REF[p.entity]?.domains ?? []).map((d) => <option key={d}>{d}</option>)}</select><input name="requirements" className="inp mono col-span-2" placeholder="Requirements, separated by ;" /><button className="btn sm">+ Module</button></div></form>}
         </div></section>
 
-        <section className="card"><div className="ch"><span className="eyebrow">Programme</span></div><div className="cb">
+        <details className="card">{/* 07/12 · folded by default */}<summary className="ch" style={{ cursor: "pointer" }}><span className="eyebrow">Programme</span><span className="mini">{p.reference ?? ""}</span></summary><div className="cb">
           {desk ? <form action={saveProgramme} className="grid gap-2"><input type="hidden" name="id" value={p.id} />
             <label><span className="mini">Title</span><input name="title" className="inp" defaultValue={p.title} /></label>
             <div className="grid grid-cols-3 gap-2"><label><span className="mini">Reference</span><input name="reference" className="inp mono" defaultValue={p.reference ?? ""} /></label><label><span className="mini">Cycle (months)</span><input name="cycle_months" type="number" min={6} max={36} className="inp" defaultValue={p.cycle_months} /></label><label><span className="mini">Starts</span><input name="starts_on" type="month" className="inp" defaultValue={p.starts_on.slice(0, 7)} /></label></div>
@@ -155,7 +155,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
             <div className="flex justify-end"><button className="btn primary sm">Save</button></div></form>
             : <div className="mini">{p.note ?? "—"}</div>}
           {p.approval_note && <p className="mini mt-2">Approval note: {p.approval_note}</p>}
-        </div></section>
+        </div></details>
       </div>
 
       {p.requirements.length > 0 && <section className="card mb-4"><div className="ch"><span className="eyebrow">Coverage, modules × requirements</span><span className="mini">counted only for modules with an audit in the cycle</span></div><div className="cb" style={{ overflow: "auto" }}>

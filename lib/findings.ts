@@ -30,7 +30,7 @@ export function stepOf(f: Pick<Finding, "status" | "draft_step">): number {
 }
 export const NP_TURN = ["open", "back"];
 export const CMM_TURN = ["review", "closure_requested"];
-export const LEVEL_LABEL: Record<string, string> = { "1": "Level 1", "2": "Level 2", "3": "Level 3", obs: "Observation" };
+export const LEVEL_LABEL: Record<string, string> = { "1": "Level 1", "2": "Level 2", obs: "Observation" }; // 07/12 · ARO.GEN.350: level 1, level 2, observation (no level 3)
 export const SOURCE_LABEL: Record<string, string> = { authority: "Authority", internal_audit: "Internal audit", inspection: "Inspection", subcontractor: "Subcontractor", other: "Other" };
 export const CHANGE_LABEL: Record<string, string> = { pending: "Waiting for a revision", included: "In a draft", deferred: "Deferred to a later revision", awaiting_authority: "Published — awaiting the authority's return", published: "Effective — to verify", verified: "Verified", removed: "Removed" };
 /** FND-04 · what makes a manual change effective: the authority's approval / acknowledgement, or the publication (MSM §2.3). */

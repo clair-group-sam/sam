@@ -88,7 +88,7 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
         <div className="mini mt-1">{[...gaps.map((r) => `${nameOf(auditorOf(r.x.auditor_id))} (${r.x.entity}): ${r.g.join(", ")}`), ...noFile.map((r) => `${r.name}: named in audits, no file`)].join(" · ")}</div></div></section>}
 
       <div className="grid grid-cols-4 gap-4 mb-5">
-        <Metric label="Qualified auditors" value={live.filter((x) => x.status === "active").length} tone="green" hint={ents.length > 1 ? "lines on the ENR-CM-09 lists" : `on ENR-CM-09 ${ents[0]}`} />
+        <Metric label="Qualified auditors" value={live.filter((x) => x.status === "active").length} tone="green" hint={ents.length > 1 ? "lines on the lists" : undefined} />
         <Metric label="Renewal due" value={live.filter((x) => x.status === "active" && stateOf(x).tone !== "green").length} hint={`accreditation ending ≤ 60 d or lapsed (${ents.map((e) => `${e} ${formOf(e).validityMonths} months`).join(", ")})`} tone={live.some((x) => x.status === "active" && stateOf(x).tone === "red") ? "red" : live.some((x) => x.status === "active" && stateOf(x).tone === "amber") ? "amber" : undefined} />
         <Metric label="In qualification" value={live.filter((x) => x.status === "in_qualification").length} hint="checklist in progress" tone={live.some((x) => x.status === "in_qualification") ? "amber" : undefined} />
         <Metric label="Investigators" value={accs.filter((x) => x.kind === "investigator" && x.status === "active").length} hint="ENR-CM-09 §1.2" />
