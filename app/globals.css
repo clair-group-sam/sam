@@ -1305,3 +1305,9 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
 .reader .revbar + .revbar:before{content:none}
 .reader li.revbar{margin-left:-16px;padding-left:13px}
 .pm-body li.revbar{margin-left:-5mm;padding-left:calc(5mm - 2.2pt)}
+
+/* DOC-19 · the words that are new in a revision, highlighted as Web Manuals does (lavender, on screen and in the PDF): the spans that
+   came with an imported manual (.wm-diff-add) and the ones S.A.M. draws for a revision written here (.revhl). Web Manuals' own margin
+   markers are not shown: the revision bar of S.A.M. stands for them. */
+.reader .wm-diff-add,.reader .revhl,.pm-body .wm-diff-add,.pm-body .revhl,.wdiff .revhl{background:#ccccff;color:#0d2a3f;border-radius:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.reader .wm-diff-add-marker,.reader .wm-diff-delete-marker,.pm-body .wm-diff-add-marker,.pm-body .wm-diff-delete-marker{display:none}
