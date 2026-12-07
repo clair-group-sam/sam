@@ -1285,3 +1285,13 @@ html[data-theme="dark"] .duechip.late{color:#08202f}
 .chgitem-b:hover .chgitem-go,.chgitem-b:focus .chgitem-go{opacity:1}
 @media (max-width:900px){.chgwrap{grid-template-columns:1fr}.chgnav{position:static;max-height:220px;border:1px solid var(--line);border-radius:var(--r);padding:8px}}
 main .tbl td{overflow-wrap:anywhere}
+/* GFX · last items of 07/12: reader bar and cartouche, phone tiles and form rows, dark marks of the contents */
+.pl-title h2{overflow-wrap:anywhere;min-width:0}
+.findbar{flex-wrap:wrap}.findbar input{min-width:0}
+html[data-theme="dark"] .pl-title h2 i{color:var(--cyan-ink)}
+html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
+@media (max-width:640px){
+  main .grid>*{min-width:0}
+  main .inp{min-width:0;max-width:100%}
+  .findbar .ml-auto{margin-left:0}
+}
