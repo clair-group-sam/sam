@@ -68,7 +68,7 @@ export function cleanHtml(h: string, imgSrc: (id: string) => string): string {
   s = s.replace(/\s(style|class|id|width|height|border|cellpadding|cellspacing|align|valign|bgcolor|data-[\w-]+)="[^"]*"/g, (m, attr: string) => (attr === "colspan" || attr === "rowspan" || m === ' class="revbar"' || m === ' data-samtc="1"' || /^ data-samfs="[123]"$/.test(m) || /^ data-samol="[a-z]+"$/.test(m) ? m : ""));
   s = s.replace(/ data-samol="([a-z]+)"/g, ' class="ol-$1"'); // the type attribute cannot tell a from A in a style rule
   s = s.replace(/<(\w+)(\s[^>]*data-sam(?:tc|fs)="\d"[^>]*)>/g, (_m, tag: string, at: string) => { const fs = /samfs="(\d)"/.exec(at)?.[1]; return `<${tag}${at.replace(/ data-sam(?:tc|fs)="\d"/g, "")} class="${[/samtc/.test(at) ? "tc" : "", fs ? "fs" + fs : ""].filter(Boolean).join(" ")}">`; });
-  for (let i = 0; i < 6; i++) { const before = s; s = s.replace(/<span>\s*<\/span>/g, "").replace(/<span>((?:(?!<span>)[\s\S])*?)<\/span>/g, "$1"); if (s === before) break; }
+  for (let i = 0; i < 6; i++) { const before = s; s = s.replace(/<span>\s*<\/span>/g, "").replace(/<span>((?:(?!<span\b)[\s\S])*?)<\/span>/g, "$1") /* 07/12 · never across another span: a bare span took the closing tag of the Web Manuals marker inside it, and the marker then wrapped the words that followed */; if (s === before) break; }
   s = s.replace(/<p>(\s|&nbsp;)*<\/p>/g, "").replace(/<div>\s*<\/div>/g, "");
   s = s.replace(/<p(?: class="[a-z0-9 ]+")?>\s*(<img[^>]*>)\s*<\/p>/g, '<figure>$1</figure>');
   s = s.replace(/<(table|tbody|tr|td|th)\s*>/g, "<$1>");
