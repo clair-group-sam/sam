@@ -79,13 +79,32 @@ export type RevGroup = { heading: string | null; lines: string[]; key: string };
 export const passageKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, "").slice(0, 48);
 export function revbarGroups(html: string): RevGroup[] {
   const out: RevGroup[] = []; let heading: string | null = null; let lastEnd = -1;
-  const re = /<h([2-4])\b[^>]*>([\s\S]*?)<\/h\1>|<div class="revbar">([\s\S]*?)<\/div>/g; let m: RegExpExecArray | null;
+  const headText = (h: string) => blocksOf(h).join(" ").slice(0, 160);
+  const push = (h: string | null, inner: string, touching: boolean) => {
+    let lines = blocksOf(inner).filter((l) => /[A-Za-z0-9\u00c0-\u024f]/.test(l) && l !== "[figure]");
+    if (!lines.length && /<img\b/i.test(inner)) lines = ["Figure revised"];
+    if (!lines.length) return false;
+    const last = out[out.length - 1];
+    if (touching && last && last.heading === h) last.lines.push(...lines); else out.push({ heading: h, lines, key: lines[0] === "Figure revised" ? "" : passageKey(lines.join(" ")) });
+    return true;
+  };
+  const re = /<div class="revbar">|<h([2-4])\b[^>]*>([\s\S]*?)<\/h\1>/g; let m: RegExpExecArray | null;
   while ((m = re.exec(html))) {
-    if (m[1]) { heading = blocksOf(m[2]).join(" ").slice(0, 160) || heading; lastEnd = -1; continue; }
-    const lines = blocksOf(m[3] ?? ""); if (!lines.length) continue;
-    const touching = lastEnd >= 0 && !html.slice(lastEnd, m.index).replace(/<[^>]+>/g, "").trim();
-    if (touching && out.length) out[out.length - 1].lines.push(...lines); else out.push({ heading, lines, key: passageKey(lines.join(" ")) });
-    lastEnd = re.lastIndex;
+    if (m[1]) { heading = headText(m[2]) || heading; lastEnd = -1; continue; }
+    // the revision bar is a <div> that holds other <div>s: its end is the </div> that closes it, not the first one met
+    const start = re.lastIndex; const tag = /<div\b|<\/div>/g; tag.lastIndex = start; let depth = 1; let end = html.length; let t: RegExpExecArray | null;
+    while ((t = tag.exec(html))) { depth += t[0] === "</div>" ? -1 : 1; if (!depth) { end = t.index; break; } }
+    const inner = html.slice(start, end);
+    let touching = lastEnd >= 0 && !html.slice(lastEnd, m.index).replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "").trim();
+    // a bar that runs over several sub-chapters is read sub-chapter by sub-chapter
+    const hr = /<h([2-4])\b[^>]*>([\s\S]*?)<\/h\1>/g; let pos = 0; let h: RegExpExecArray | null;
+    while ((h = hr.exec(inner))) {
+      if (push(heading, inner.slice(pos, h.index), touching)) touching = true;
+      heading = headText(h[2]) || heading; pos = hr.lastIndex; touching = false;
+      if (push(heading, h[0], false)) touching = true;   // the title itself is part of what was revised
+    }
+    push(heading, inner.slice(pos), touching);
+    re.lastIndex = Math.min(html.length, end + 6); lastEnd = re.lastIndex;
   }
   return out;
 }

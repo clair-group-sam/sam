@@ -51,6 +51,7 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
     art.current?.querySelectorAll(".chg-on").forEach((x) => x.classList.remove("chg-on"));
     g.forEach((x) => x.classList.add("chg-on")); setChgI(k); toView(g[0], false);
   };
+  const hops = useRef(0); const stepRef = useRef<(dir: 1 | -1) => void>(() => undefined);
   const changedIdx = changedRefs.map((r) => toc.findIndex((t) => t.ref === r)).filter((i) => i >= 0);
   const stepChange = (dir: 1 | -1) => {
     const k = chgI + dir;
@@ -61,6 +62,7 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
     if (target === undefined) return;
     pending.current = dir === 1 ? "first" : "last"; void go(toc[target].ref);
   };
+  stepRef.current = stepChange;
   const [mode, setMode] = useState<"toc" | "full">(initialQuery ? "full" : "toc");
   const [q, setQ] = useState(initialQuery);
   const [hits, setHits] = useState<Hit[] | null>(null);
@@ -118,11 +120,15 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
   // DOC-17 · after the chapter is on screen: its changes are counted, and the one asked for is shown
   useEffect(() => {
     const el = art.current; if (!el) return;
-    const bars = [...el.querySelectorAll<HTMLElement>(".revbar")].filter((b) => !b.parentElement?.closest(".revbar"));
+    // a bar around nothing (a marker left by the publisher with no text and no figure) is not a change to read
+    const bars = [...el.querySelectorAll<HTMLElement>(".revbar")].filter((b) => !b.parentElement?.closest(".revbar") && (/[A-Za-z0-9\u00c0-\u024f]/.test(b.textContent ?? "") || !!b.querySelector("img,svg,figure")));
     const gs: HTMLElement[][] = [];
     for (const b of bars) { const p = b.previousElementSibling; if (gs.length && p && gs[gs.length - 1].includes(p as HTMLElement)) gs[gs.length - 1].push(b); else gs.push([b]); }
     groups.current = gs; setChgN(gs.length); setChgI(0);
     const want = pending.current; pending.current = null;
+    // arrived here by "next change" and the chapter has none to show: carry on to the following one (a few hops at most)
+    if ((want === "first" || want === "last") && !gs.length && hops.current < 12) { hops.current++; const dir = want === "first" ? 1 : -1; setTimeout(() => stepRef.current(dir), 0); return; }
+    hops.current = 0;
     if (!want || !gs.length) return;
     const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, "");
     let k = want === "first" ? 1 : want === "last" ? gs.length : 0;

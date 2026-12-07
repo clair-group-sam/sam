@@ -253,7 +253,7 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
                         : c.groups.length ? <div className="wchg-pass">{c.groups.map((g, gi) => (
                             <div key={gi} className="chgitem">
                               {g.heading && (gi === 0 || c.groups[gi - 1].heading !== g.heading) && <div className="chgitem-h">{g.heading}</div>}
-                              <Link className="chgitem-b" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}&chg=${encodeURIComponent(g.key)}`} title="Open the text at this passage">
+                              <Link className="chgitem-b" href={`/docs/manual/${manual.id}?rev=${current?.id}&sec=${encodeURIComponent(c.ref)}&chg=${encodeURIComponent(g.key || "first")}`} title="Open the text at this passage">
                                 {g.lines.slice(0, 4).map((t, i) => <p key={i}>{t}</p>)}
                                 {g.lines.length > 4 && <p className="mini">and {g.lines.length - 4} more line{g.lines.length - 4 === 1 ? "" : "s"} in this passage</p>}
                                 <span className="chgitem-go">read in the text ›</span>
