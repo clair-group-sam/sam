@@ -156,7 +156,12 @@ async function readMeteor() {
     for (const r of rows) {
       const c = [...r.cells].map((td) => (td.children.length > 1 ? [...td.children].map(txt).filter(Boolean).join(", ") : txt(td))); if (c.length < 6) continue;
       const [num, title, level, limit, state, act] = c;
-      if (/observation/i.test(level) || /class[ée]e|non suivie/i.test(state)) { observations++; continue; }
+      // 08/12 · observations are imported too (S.A.M. handles them internally; no answer is written back on METEOR): open while the
+      // METEOR state is « En cours », closed history once « Sans suite » / « Clôturé »
+      if (/observation/i.test(level) || /class[ée]e|non suivie/i.test(state)) { observations++;
+        const done = /^(sans suite|cl[oô]tur|clos|ferm)/i.test(state);
+        lines.push({ entity, kind: "finding", closed: done, number: `#${num}`, title, level: "Observation", status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: done ? undefined : "us", observation: true });
+        continue; }
       if (/^(sans suite|cl[oô]tur|clos|ferm)/i.test(state)) { lines.push({ entity, kind: "finding", closed: true, number: `#${num}`, title, level, status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}` }); continue; }
       lines.push({ entity, kind: "finding", number: `#${num}`, title, level, due: iso(limit), status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: /attente de correction|à traiter|réponse attendue|refus/i.test(state) ? "us" : "authority" });
     }

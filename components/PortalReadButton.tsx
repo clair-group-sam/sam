@@ -26,8 +26,8 @@ export default function PortalReadButton({ portals, entity = null, title = "Auth
         reqId.current = ""; const n: string[] = [];
         for (const r of m.results) { if (r.signIn) n.push(`${r.label ?? r.portal}: not signed in. The portal is open in a Chrome tab: enter your credentials there, then click again.`); else if (r.error) n.push(`${r.label ?? r.portal}: ${r.error}`); for (const sk of r.skipped ?? []) n.push(sk);
           if (r.portal === "meteor" && r.entity && entity && r.entity !== entity) { n.push(`METEOR is signed in with the ${ACCOUNT[r.entity] ?? r.entity} account, which belongs to ${r.entity}: nothing was applied. Sign in on METEOR with the ${ACCOUNT[entity] ?? entity} account and click again, or choose ${r.entity} in the top bar.`); r.lines = []; }
-          else if (r.portal === "meteor" && r.entity && entity) n.push(`METEOR read with the ${ACCOUNT[r.entity] ?? r.entity} account (${r.lines?.length ?? 0} open lines, ${r.observations ?? 0} observations not followed).`);
-          else if (r.portal === "meteor" && r.entity) n.push(`METEOR read with the ${r.entity === "ASFFR" ? "ASTONFLY" : "ASTONJET"} account (${r.lines?.length ?? 0} open lines, ${r.observations ?? 0} observations not followed). METEOR allows one account at a time: sign in with the ${r.entity === "ASFFR" ? "ASTONJET" : "ASTONFLY"} account and click again to read the other entity.`); }
+          else if (r.portal === "meteor" && r.entity && entity) n.push(`METEOR read with the ${ACCOUNT[r.entity] ?? r.entity} account (${r.lines?.length ?? 0} open lines, ${r.observations ?? 0} observations).`);
+          else if (r.portal === "meteor" && r.entity) n.push(`METEOR read with the ${r.entity === "ASFFR" ? "ASTONFLY" : "ASTONJET"} account (${r.lines?.length ?? 0} open lines, ${r.observations ?? 0} observations). METEOR allows one account at a time: sign in with the ${r.entity === "ASFFR" ? "ASTONJET" : "ASTONFLY"} account and click again to read the other entity.`); }
         setNotes(n);
         const ok = m.results.filter((r) => Array.isArray(r.lines) && r.lines.length);
         if (!ok.length) { setBusy(null); return; }
