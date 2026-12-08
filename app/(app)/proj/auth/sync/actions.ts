@@ -143,12 +143,21 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
   const { nextFindingNumber, syncFindingTasks } = await import("@/lib/findings"); const { fr: frd } = await import("@/lib/dates");
   const authOf = (l: { url: string | null }) => (/meteor|dsac/i.test(`${reading.source} ${l.url ?? ""}`) ? "DSAC" : /tmcad|centrik|totalaoc/i.test(`${reading.source} ${l.url ?? ""}`) ? "TM-CAD" : null);
   const out = { ok: true, opened: 0, closed: 0, history: 0, failed: [] as string[] };
+  // where the portal says the answer stands → the authority's decisions in S.A.M. (Civil aviation findings: answer to send / sent / accepted / refused)
+  const decisions = (l: { status: string; turn: string | null; level: string | null }): Record<string, string> => {
+    const t = l.status.toLowerCase(); if (/obs/i.test(l.level ?? "")) return {};
+    if (/pac accept|délai recalé/.test(t)) return { authority_rca: "yes", authority_pac: "yes", authority_proof: "awaiting" };
+    if (/mise en oeuvre non satisfaisante|mise en œuvre non satisfaisante/.test(t)) return { authority_rca: "yes", authority_pac: "yes", authority_proof: "no" };
+    if (/attente de compl|refus/.test(t)) return { authority_rca: "no", authority_pac: "no" };
+    if (/a valider|à valider|responded|submitted|awaiting/.test(t) || l.turn === "authority") return { authority_rca: "awaiting", authority_pac: "awaiting" };
+    return {}; };
   const now = new Date().toISOString();
   for (const l of lines) {
     const { data: ex } = await db.from("findings").select("id,status").eq("entity", l.entity).eq("authority_ref", l.number).limit(1);
     const f = (ex ?? [])[0] as { id: string; status: string } | undefined;
     const closedNote = `Closed by ${authOf(l) ?? "the authority"} (“${l.status}” read on the portal on ${frd(reading.read_on)})`;
     if (f) {
+      if (!l.closed && !["closed", "cancelled"].includes(f.status)) { const d = decisions(l); if (Object.keys(d).length) await db.from("findings").update({ ...d, portal_status: l.status, portal_read_on: reading.read_on }).eq("id", f.id); }
       if (l.closed && !["closed", "cancelled"].includes(f.status)) {
         const patch = { status: "closed", closed_at: now, closed_by: s.person?.id ?? null, closed_note: closedNote, effective_closed_on: reading.read_on, portal_status: l.status, portal_read_on: reading.read_on, updated_at: now };
         const { data, error } = await db.from("findings").update(patch).eq("id", f.id).select("*").single();
@@ -160,7 +169,7 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
     }
     const lv = /obs/i.test(l.level ?? "") ? "obs" : (/([12])/.exec(l.level ?? "") ?? [])[1] ?? "2";
     const row = { entity: l.entity, number: await nextFindingNumber(db, l.entity), source: "authority", authority: authOf(l), authority_ref: l.number, audit_ref: l.origin, level: lv, requirement: l.requirement, title: (l.title || l.number).slice(0, 300), description: l.description,
-      owner_role: "CMM", notified: l.notified ?? reading.read_on, due: l.due, status: l.closed ? "closed" : "open", portal_status: l.status, portal_read_on: reading.read_on, imported_from: `portal reading ${reading.read_on}`, created_by: s.person?.id ?? null,
+      owner_role: "CMM", notified: l.notified ?? reading.read_on, due: l.due, status: l.closed ? "closed" : "open", ...(l.closed ? {} : decisions(l)), portal_status: l.status, portal_read_on: reading.read_on, imported_from: `portal reading ${reading.read_on}`, created_by: s.person?.id ?? null,
       ...(l.closed ? { closed_at: now, closed_by: s.person?.id ?? null, closed_note: closedNote, effective_closed_on: reading.read_on } : {}) };
     const { data, error } = await db.from("findings").insert(row).select("*").single();
     if (error || !data) { out.failed.push(`${l.number}: ${error?.message ?? "not created"}`); continue; }

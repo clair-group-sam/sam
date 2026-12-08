@@ -171,6 +171,7 @@ async function readMeteor() {
       if (!(await go(`#constatation/${num}`, at("description")))) { skipped.push(`${l.number}: detail not read`); continue; }
       await sleep(900);
       const d = got(at("description")) || {}; const ac = got(at("actionsCorrectives")) || {}; const ex = got(at("echangeAnalyse"));
+      { const hdr = (document.body.innerText.match(/ASTON\w*\s*-\s*[^\n]*\([^)]*\)[^\n]*/i) || [""])[0]; const tail = /\)\s*-\s*(.+)$/.exec(hdr); if (tail && !l.status.includes(tail[1].trim())) { l.status = `${l.status} · ${tail[1].trim()}`; if (/valider/i.test(tail[1])) l.turn = "authority"; } }
       l.description = plain(d.constatation).slice(0, 4000) || null;
       l.requirement = [(Array.isArray(d.referenceListDto) ? d.referenceListDto.map((r) => r.label).join(", ") : ""), plain(d.detailRefReglementaire)].filter(Boolean).join(" ").slice(0, 300) || null;
       l.notified = iso(d.dateNotification); if (d.acteLibelle) l.origin = String(d.acteLibelle).trim();
