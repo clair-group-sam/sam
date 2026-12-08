@@ -191,12 +191,15 @@ async function readMeteor() {
       try {
         const T = document.body.innerText;
         const cm = /\nAnalyse des causes\n([\s\S]*?)\n(?:MODIFIER L.ANALYSE DES CAUSES|RÉPONDRE|Actions correctives\n)/.exec(T);
-        if (cm && cm[1].trim()) l.answer_root_cause = cm[1].trim().slice(0, 7000);
+        const cause = cm ? cm[1].replace(/MODIFIER L.ANALYSE DES CAUSES|RÉPONDRE/g, "").trim() : ""; // an empty analysis shows only its buttons
+        if (cause) l.answer_root_cause = cause.slice(0, 7000);
         const acts = [...document.querySelectorAll('a[href*="/actionCorrective/"]')].map((a) => { const tr = a.closest("tr"); const c = tr ? [...tr.cells].map((x) => txt(x)) : []; return { href: a.getAttribute("href"), date: c[1] || "", done: c[2] || "", state: c[3] || "" }; });
         const plan = [], proofs = [];
         for (let i = 0; i < acts.length; i++) {
           const A = acts[i]; location.hash = A.href.replace(/^#?/, "#");
-          for (let k = 0; k < 24 && !/\nHistorique\n/.test(document.body.innerText); k++) await sleep(250);
+          // the page of THIS action, with its values drawn (« action i/n » in the title, a date under « Date de mise en oeuvre max »)
+          const drawn = () => { const P = document.body.innerText; return new RegExp(`action ${i + 1}\\/${acts.length}`, "i").test(P) && /Date de mise en oeuvre max\n\d{2}\/\d{2}\/\d{4}/.test(P) && /\nHistorique\n/.test(P); };
+          for (let k = 0; k < 40 && !drawn(); k++) await sleep(250);
           await sleep(300);
           const P = document.body.innerText;
           const desc = (/\nDescription\n(?:MODIFIER\n)?[\s\S]*?\nDescription\n([\s\S]*?)\nExplications \/ commentaires\n/.exec(P) || /\nDescription\n([\s\S]*?)\nExplications \/ commentaires\n/.exec(P) || [])[1]?.trim() || "";
