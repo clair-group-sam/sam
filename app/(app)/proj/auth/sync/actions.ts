@@ -129,3 +129,45 @@ export async function answerForPortal(findingId: string): Promise<{ ok: boolean;
   const immediate = (r?.immediate ?? F.draft_immediate ?? "").trim();
   return { ok: true, portal: F.entity === "ASJMT" ? "tmcad" : "meteor", ref, entity: F.entity, number: F.number, cause, immediate, actions };
 }
+
+/** 08/12 · Compliance › Findings › « ↓ Import from METEOR / TMCAD »: after the reading, every finding of the portal is brought into S.A.M. at
+ *  once — the open ones S.A.M. does not hold are opened (text, level, reference, dates as the authority wrote them), the ones the authority has
+ *  closed are closed in S.A.M. (or kept as closed history when S.A.M. never held them). Sending our answers back stays one finding at a time. */
+export async function importAllFindings(readingId: string): Promise<{ ok: boolean; error?: string; opened: number; closed: number; history: number; failed: string[] }> {
+  const s = await getSession(); if (!s) return { ok: false, error: "Not signed in", opened: 0, closed: 0, history: 0, failed: [] };
+  if (!(await mayReadPortals())) return { ok: false, error: "Reserved to the CMM and his deputy.", opened: 0, closed: 0, history: 0, failed: [] };
+  const db = supabaseAdmin();
+  const { data: rd } = await db.from("portal_readings").select("read_on,source,lines").eq("id", readingId).maybeSingle();
+  const reading = rd as { read_on: string; source: string | null; lines: unknown } | null; if (!reading) return { ok: false, error: "Reading not found", opened: 0, closed: 0, history: 0, failed: [] };
+  const lines = parseLines(reading.lines).filter((l) => l.kind === "finding" && (s.group || s.entities.includes(l.entity)));
+  const { nextFindingNumber, syncFindingTasks } = await import("@/lib/findings"); const { fr: frd } = await import("@/lib/dates");
+  const authOf = (l: { url: string | null }) => (/meteor|dsac/i.test(`${reading.source} ${l.url ?? ""}`) ? "DSAC" : /tmcad|centrik|totalaoc/i.test(`${reading.source} ${l.url ?? ""}`) ? "TM-CAD" : null);
+  const out = { ok: true, opened: 0, closed: 0, history: 0, failed: [] as string[] };
+  const now = new Date().toISOString();
+  for (const l of lines) {
+    const { data: ex } = await db.from("findings").select("id,status").eq("entity", l.entity).eq("authority_ref", l.number).limit(1);
+    const f = (ex ?? [])[0] as { id: string; status: string } | undefined;
+    const closedNote = `Closed by ${authOf(l) ?? "the authority"} (“${l.status}” read on the portal on ${frd(reading.read_on)})`;
+    if (f) {
+      if (l.closed && !["closed", "cancelled"].includes(f.status)) {
+        const patch = { status: "closed", closed_at: now, closed_by: s.person?.id ?? null, closed_note: closedNote, effective_closed_on: reading.read_on, portal_status: l.status, portal_read_on: reading.read_on, updated_at: now };
+        const { data, error } = await db.from("findings").update(patch).eq("id", f.id).select("*").single();
+        if (error || !data) { out.failed.push(`${l.number}: ${error?.message ?? "not closed"}`); continue; }
+        await syncFindingTasks(db, data as never); out.closed++;
+        await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: l.entity, object_type: "finding", object_id: f.id, action: "finding_close", after: { ...patch, via: "portal_import_all", reading: readingId } });
+      }
+      continue;
+    }
+    const lv = /obs/i.test(l.level ?? "") ? "obs" : (/([12])/.exec(l.level ?? "") ?? [])[1] ?? "2";
+    const row = { entity: l.entity, number: await nextFindingNumber(db, l.entity), source: "authority", authority: authOf(l), authority_ref: l.number, audit_ref: l.origin, level: lv, requirement: l.requirement, title: (l.title || l.number).slice(0, 300), description: l.description,
+      owner_role: "CMM", notified: l.notified ?? reading.read_on, due: l.due, status: l.closed ? "closed" : "open", portal_status: l.status, portal_read_on: reading.read_on, imported_from: `portal reading ${reading.read_on}`, created_by: s.person?.id ?? null,
+      ...(l.closed ? { closed_at: now, closed_by: s.person?.id ?? null, closed_note: closedNote, effective_closed_on: reading.read_on } : {}) };
+    const { data, error } = await db.from("findings").insert(row).select("*").single();
+    if (error || !data) { out.failed.push(`${l.number}: ${error?.message ?? "not created"}`); continue; }
+    if (!l.closed) await syncFindingTasks(db, data as never);
+    if (l.closed) out.history++; else out.opened++;
+    await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: l.entity, object_type: "finding", object_id: (data as { id: string }).id, action: "finding_created", after: { ...row, via: "portal_import_all", reading: readingId } });
+  }
+  revalidatePath("/comp/find"); revalidatePath("/home/tasks");
+  return out;
+}

@@ -243,7 +243,7 @@ async function prepareMeteor(a) {
     const txt = document.createElement("div"); txt.style.flex = "1"; txt.textContent = `${i + 1}. ${st.kind === "cause" ? "Analyse des causes" : "Action : " + st.label.slice(0, 110)}${st.kind === "action" && st.x.date ? ` (${fr(st.x.date)}, ${st.x.done ? "mise en œuvre" : "à mettre en œuvre"})` : ""}`;
     const b = document.createElement("button"); b.style.cssText = "background:#12a5e5;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap";
     if (st.done) { b.textContent = "already on METEOR"; b.disabled = true; b.style.background = "#4a5f71"; }
-    else { b.textContent = "Fill"; b.onclick = async () => { b.textContent = "…"; const err = await fill(st); b.textContent = err ? "retry" : "filled: check and save"; b.style.background = err ? "#e20612" : "#0a7a3c"; if (err) txt.title = err; }; }
+    else { b.textContent = st.kind === "cause" && causeNow ? "Replace METEOR's text" : "Fill"; if (st.kind === "cause" && causeNow) txt.textContent += " (METEOR already holds a different text: Fill replaces it, Annuler keeps it)"; b.onclick = async () => { b.textContent = "…"; const err = await fill(st); b.textContent = err ? "retry" : "filled: check and save"; b.style.background = err ? "#e20612" : "#0a7a3c"; if (err) txt.title = err; }; }
     row.append(txt, b); L.appendChild(row);
   });
   if (!steps.length) L.textContent = "Nothing to fill.";

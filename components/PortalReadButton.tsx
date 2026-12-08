@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { receivePortalReading } from "@/app/(app)/proj/auth/sync/actions";
+import { importAllFindings, receivePortalReading } from "@/app/(app)/proj/auth/sync/actions";
 
 /* PRJ-05 · « Read the portals »: asks the S.A.M. Reader extension to open the authority portals in the person's own Chrome session,
  * read them (read-only) and hand the lines back; S.A.M. applies what mirrors the portal and shows only the exceptions. */
@@ -11,7 +11,7 @@ type Summary = Awaited<ReturnType<typeof receivePortalReading>>;
 const ACCOUNT: Record<string, string> = { ASFFR: "ASTONFLY", ASJFR: "ASTONJET" };
 /** `entity`: the entity chosen in the top bar; null in the Group view. Only its portals are asked for, and a METEOR session signed in with the other entity's account is not applied. */
 /** 07/12 · also on Compliance › Findings (civil aviation): `title`, `cta` and `extra` (the second button) change the card, the reading is the same. */
-export default function PortalReadButton({ portals, entity = null, title = "Authority portals", cta = "Read the portals", extra }: { portals: { key: string; label: string }[]; entity?: string | null; title?: string; cta?: string; extra?: ReactNode }) {
+export default function PortalReadButton({ portals, entity = null, title = "Authority portals", cta = "Read the portals", extra, importAll = false }: { portals: { key: string; label: string }[]; entity?: string | null; title?: string; cta?: string; extra?: ReactNode; importAll?: boolean }) {
   const router = useRouter(); const [ext, setExt] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null); const [sum, setSum] = useState<Summary | null>(null); const [notes, setNotes] = useState<string[]>([]);
   const reqId = useRef("");
@@ -33,7 +33,12 @@ export default function PortalReadButton({ portals, entity = null, title = "Auth
         if (!ok.length) { setBusy(null); return; }
         setBusy("Updating S.A.M.…");
         const s = await receivePortalReading(ok.map((r) => ({ portal: r.portal, label: r.label, account: r.account ?? null, lines: r.lines! })));
-        setSum(s); setBusy(null); router.refresh();
+        setSum(s);
+        if (importAll && s.ok && s.id) { // 08/12 · Findings page: every finding of the portal into S.A.M. at once
+          setBusy("Importing every finding…"); const r = await importAllFindings(s.id);
+          n.push(r.ok ? `Findings imported: ${r.opened} opened, ${r.closed} closed as on the portal, ${r.history} kept as closed history${r.failed.length ? `; not imported: ${r.failed.join("; ")}` : ""}.` : `Findings not imported: ${r.error}`); setNotes([...n]);
+        }
+        setBusy(null); router.refresh();
       }
     };
     window.addEventListener("message", on); return () => window.removeEventListener("message", on);
