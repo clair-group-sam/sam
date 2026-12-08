@@ -180,3 +180,67 @@ async function readMeteor() {
   location.hash = "#";
   return { account: head, entity, lines, observations, skipped, closed: typeof closedCount === "number" ? closedCount : 0 };
 }
+
+// 08/12 · « ↑ Prepare on METEOR »: runs in the METEOR tab (page world), on #constatation/<ref>. It shows a S.A.M. panel listing our answer
+// (root cause, then each corrective action not yet on the portal). Each « Fill » opens the portal's own form (Modifier l'analyse des causes,
+// Ajouter une action) and types our text in it. It NEVER clicks Sauvegarder, Répondre or Envoyer: the person checks and saves on METEOR.
+async function prepareMeteor(a) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 20 && !/DECONNEXION/i.test(document.body.innerText) && !document.querySelector('input[type="password"]'); i++) await sleep(500);
+  if (document.querySelector('input[type="password"]') || !/DECONNEXION/i.test(document.body.innerText)) return { signIn: true };
+  const head = (document.body.innerText.match(/[^\n]*-\s*[^\n]*DECONNEXION/i) || [""])[0];
+  const acct = /ASTONFLY/i.test(head) ? "ASFFR" : /ASTONJET/i.test(head) ? "ASJFR" : null;
+  if (a.entity && acct && acct !== a.entity) return { error: `METEOR is signed in with the ${acct === "ASFFR" ? "ASTONFLY" : "ASTONJET"} account; ${a.number} belongs to ${a.entity}. Sign in with the right account and click again.` };
+  const want = `#constatation/${a.ref}`; if (location.hash !== want) { location.hash = want; }
+  for (let i = 0; i < 30 && !document.querySelector("button.button-edit"); i++) await sleep(500);
+  if (!document.querySelector("button.button-edit")) return { error: `Constatation #${a.ref} did not open (or its cause analysis cannot be changed any more).` };
+  const setVal = (el, v) => { const P = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(P, "value").set.call(el, v); for (const ev of ["input", "change", "keyup", "blur"]) el.dispatchEvent(new Event(ev, { bubbles: true })); };
+  const btn = (re, root = document) => [...root.querySelectorAll("button")].find((b) => b.offsetParent && re.test(String(b.innerText || "").trim()));
+  const fr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
+  // what the portal already shows
+  const portalActions = [...document.querySelectorAll('a[href*="/actionCorrective/"]')].map((x) => norm(x.textContent).slice(0, 60));
+  const causeNow = norm((document.querySelector('[id*="analyse" i]') || {}).value || "");
+  const steps = [];
+  if (a.cause) steps.push({ kind: "cause", label: "Analyse des causes", done: causeNow && causeNow === norm(a.cause) });
+  let already = 0;
+  for (const x of a.actions || []) { const on = portalActions.some((p) => p && norm(x.description).slice(0, 60).startsWith(p.slice(0, 40))); if (on) already++; steps.push({ kind: "action", label: x.description, x, done: on }); }
+  const fill = async (st) => {
+    if (st.kind === "cause") {
+      const b = btn(/modifier l.analyse des causes/i); if (b) { b.scrollIntoView({ block: "center" }); b.click(); }
+      let ta; for (let i = 0; i < 20 && !(ta = document.getElementById("consAnalyseDisplay.analyse")); i++) await sleep(250);
+      if (!ta) return "the cause form did not open";
+      setVal(ta, a.cause); ta.scrollIntoView({ block: "center" }); ta.focus(); return null;
+    }
+    // the « Ajouter » that follows the « Actions correctives » heading (the other one adds an organisation user)
+    const h = [...document.querySelectorAll("h1,h2,h3,h4,h5,.title,legend")].find((z) => /^actions correctives$/i.test(String(z.innerText || "").trim()));
+    const adds = [...document.querySelectorAll("button")].filter((z) => z.offsetParent && /^ajouter$/i.test(String(z.innerText || "").trim()));
+    const b = (h && adds.find((z) => h.compareDocumentPosition(z) & Node.DOCUMENT_POSITION_FOLLOWING)) || adds[0];
+    if (!b) return "the « Ajouter » button was not found"; b.click();
+    let d; for (let i = 0; i < 20 && !(d = document.getElementById("actionCorrectiveCreation.description")); i++) await sleep(250);
+    if (!d) return "the new action form did not open";
+    const date = document.getElementById("actionCorrectiveCreation.date"); if (date && st.x.date) setVal(date, fr(st.x.date));
+    const radios = [...document.querySelectorAll('input[type="radio"]')].filter((r) => r.offsetParent && r.labels && r.labels[0]);
+    const r = radios.find((z) => new RegExp(`^${st.x.done ? "oui" : "non"}$`, "i").test(z.labels[0].innerText.trim())); if (r) r.click();
+    setVal(d, st.x.description); const c = document.getElementById("actionCorrectiveCreation.explications"); if (c && st.x.comments) setVal(c, st.x.comments);
+    d.focus(); return null;
+  };
+  // the panel
+  document.getElementById("sam-prepare")?.remove();
+  const P = document.createElement("div"); P.id = "sam-prepare";
+  P.style.cssText = "position:fixed;left:70px;bottom:16px;z-index:2147483646;width:420px;max-height:70vh;overflow:auto;background:#0d2a3f;color:#fff;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35);font:13px/1.4 system-ui,sans-serif;padding:12px 14px";
+  P.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>S.A.M. · ${a.number} → #${a.ref}</b><button id="sam-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">×</button></div>
+    <div style="opacity:.85;margin-bottom:8px">« Fill » opens the METEOR form and types our answer. Check it, then click <b>SAUVEGARDER</b> on METEOR yourself. S.A.M. never saves, replies or sends.</div><div id="sam-steps"></div>`;
+  document.body.appendChild(P); P.querySelector("#sam-x").onclick = () => P.remove();
+  const L = P.querySelector("#sam-steps");
+  steps.forEach((st, i) => {
+    const row = document.createElement("div"); row.style.cssText = "border-top:1px solid rgba(255,255,255,.15);padding:7px 0;display:flex;gap:8px;align-items:flex-start";
+    const txt = document.createElement("div"); txt.style.flex = "1"; txt.textContent = `${i + 1}. ${st.kind === "cause" ? "Analyse des causes" : "Action : " + st.label.slice(0, 110)}${st.kind === "action" && st.x.date ? ` (${fr(st.x.date)}, ${st.x.done ? "mise en œuvre" : "à mettre en œuvre"})` : ""}`;
+    const b = document.createElement("button"); b.style.cssText = "background:#12a5e5;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap";
+    if (st.done) { b.textContent = "already on METEOR"; b.disabled = true; b.style.background = "#4a5f71"; }
+    else { b.textContent = "Fill"; b.onclick = async () => { b.textContent = "…"; const err = await fill(st); b.textContent = err ? "retry" : "filled: check and save"; b.style.background = err ? "#e20612" : "#0a7a3c"; if (err) txt.title = err; }; }
+    row.append(txt, b); L.appendChild(row);
+  });
+  if (!steps.length) L.textContent = "Nothing to fill.";
+  return { steps: steps.filter((s) => !s.done).length, already };
+}

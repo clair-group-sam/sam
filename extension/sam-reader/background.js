@@ -32,3 +32,26 @@ chrome.runtime.onConnect.addListener((port) => {
     say({ done: true, results }); try { port.disconnect(); } catch { /* */ }
   });
 });
+
+// 08/12 · « ↑ Prepare »: opens (or reuses) the portal tab, goes to the finding and shows the S.A.M. panel there. The tab stays open: the
+// person checks and saves on the portal. Nothing is saved, replied or sent by the extension.
+const PREPARE = { meteor: { label: "METEOR (DSAC)", host: "meteor-app.dsac.aviation-civile.gouv.fr", url: (ref) => `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${ref}`, fn: prepareMeteor } };
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "sam-prepare") return;
+  let alive = true; port.onDisconnect.addListener(() => { alive = false; });
+  const say = (m) => { if (alive) try { port.postMessage(m); } catch { /* */ } };
+  port.onMessage.addListener(async (a) => {
+    const P = PREPARE[a.portal];
+    if (!P) { say({ done: true, result: { error: a.portal === "tmcad" ? "TMCAD (Centrik) preparation comes next: sign in on tmcad.centrik.net so it can be written." : "Unknown portal" } }); return; }
+    try {
+      say({ progress: `Opening ${P.label}…` });
+      const [old] = await chrome.tabs.query({ url: `https://${P.host}/*` });
+      const tab = old ? await chrome.tabs.update(old.id, { url: P.url(a.ref), active: true }) : await chrome.tabs.create({ url: P.url(a.ref), active: true });
+      if (tab.windowId) try { await chrome.windows.update(tab.windowId, { focused: true }); } catch { /* */ }
+      if (old) await new Promise((r) => setTimeout(r, 1500)); else await loaded(tab.id); // a hash change on an open tab fires no « complete »
+      say({ progress: "Showing our answer on the portal…" });
+      const [inj] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: P.fn, args: [a], world: "MAIN" });
+      say({ done: true, result: inj?.result ?? { error: "Nothing done" } });
+    } catch (e) { say({ done: true, result: { error: String(e && e.message || e) } }); }
+  });
+});

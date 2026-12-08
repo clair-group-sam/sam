@@ -9,3 +9,13 @@ window.addEventListener("message", (ev) => {
   port.onDisconnect.addListener(() => window.postMessage({ type: "SAM_READER", id: m.id, done: true, disconnected: true }, location.origin));
   port.postMessage({ portals: Array.isArray(m.portals) ? m.portals : ["tmcad"] });
 });
+
+// 08/12 · « ↑ Prepare on METEOR / TMCAD »: same bridge, its own channel
+window.addEventListener("message", (ev) => {
+  if (ev.source !== window || ev.origin !== location.origin) return;
+  const m = ev.data; if (!m || m.type !== "SAM_PREPARE_PORTAL" || !m.id || !m.payload) return;
+  const port = chrome.runtime.connect({ name: "sam-prepare" });
+  port.onMessage.addListener((msg) => window.postMessage({ type: "SAM_PREPARE", id: m.id, ...msg }, location.origin));
+  port.onDisconnect.addListener(() => window.postMessage({ type: "SAM_PREPARE", id: m.id, done: true, disconnected: true }, location.origin));
+  port.postMessage(m.payload);
+});

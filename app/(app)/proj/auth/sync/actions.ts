@@ -105,3 +105,26 @@ export async function receivePortalReading(payload: { portal: string; label?: st
     return { ok: true, id, ...r }; }
   catch (e) { return { ok: false, id, error: (e as Error).message }; }
 }
+
+/** 08/12 · « ↑ Prepare on METEOR / TMCAD »: what S.A.M. holds as our answer to an authority finding — the root cause of the last round
+ *  (else the draft) and the corrective actions linked to the finding. The S.A.M. Reader fills it on the portal; the person saves / sends there. */
+export async function answerForPortal(findingId: string): Promise<{ ok: boolean; error?: string; portal?: string; ref?: string; entity?: string; number?: string; cause?: string; actions?: { date: string | null; done: boolean; description: string; comments: string }[] }> {
+  const s = await getSession(); if (!s) return { ok: false, error: "Not signed in" };
+  if (!(await mayReadPortals())) return { ok: false, error: "Linking S.A.M. with the civil aviation portals is reserved to the CMM and his deputy." };
+  const db = supabaseAdmin();
+  const { data: f } = await db.from("findings").select("id,entity,number,source,authority_ref,draft_root_cause,draft_factors").eq("id", findingId).maybeSingle();
+  const F = f as { id: string; entity: string; number: string; source: string; authority_ref: string | null; draft_root_cause: string | null; draft_factors: string | null } | null;
+  if (!F || F.source !== "authority") return { ok: false, error: "Not an authority finding" };
+  if (!s.group && !s.entities.includes(F.entity)) return { ok: false, error: "Outside your scope" };
+  const ref = (F.authority_ref ?? "").replace(/[^0-9A-Za-z/-]/g, "");
+  if (!ref) return { ok: false, error: `${F.number} has no portal reference (the authority's number): read the portal first, or enter it on the finding.` };
+  const { data: rs } = await db.from("finding_rounds").select("n,root_cause,factors,decision").eq("finding_id", F.id).order("n", { ascending: false }).limit(5);
+  const R = ((rs ?? []) as { n: number; root_cause: string | null; factors: string | null; decision: string | null }[]);
+  const r = R.find((x) => x.decision === "accepted") ?? R[0];
+  const cause = [r?.root_cause ?? F.draft_root_cause, r?.factors ?? F.draft_factors].filter((x) => x && x.trim()).join("\n\n").trim();
+  const { data: as } = await db.from("safety_actions").select("title,description,due,status,done_at").eq("finding_id", F.id).neq("status", "cancelled").order("due", { ascending: true, nullsFirst: false });
+  const actions = ((as ?? []) as { title: string; description: string | null; due: string | null; status: string; done_at: string | null }[])
+    .map((a) => ({ date: (a.done_at ?? a.due ?? null)?.slice(0, 10) ?? null, done: a.status === "done" || !!a.done_at, description: a.title, comments: a.description ?? "" }));
+  if (!cause && !actions.length) return { ok: false, error: `${F.number}: no root cause and no corrective action in S.A.M. yet.` };
+  return { ok: true, portal: F.entity === "ASJMT" ? "tmcad" : "meteor", ref, entity: F.entity, number: F.number, cause, actions };
+}

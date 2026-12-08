@@ -10,6 +10,7 @@ import { CMM_TURN, guessType, TYPE_LABEL, LEVEL_LABEL, NP_TURN, OPEN_STATUSES, p
 import type { Action } from "@/lib/actions-shared";
 import { authorityStep } from "@/lib/authority-audit";
 import PortalReadButton from "@/components/PortalReadButton";
+import PortalPrepareButton from "@/components/PortalPrepareButton";
 import { mayReadPortals } from "@/app/(app)/proj/auth/sync/actions";
 
 type Sp = { tab?: string; src?: string; view?: string };
@@ -94,7 +95,7 @@ export default async function Findings({ searchParams }: { searchParams: Promise
       })()}
       {src === "authority" && s.entity !== "ALL" && await mayReadPortals() && (() => { // 07/12 · sync with the civil aviation portal of the entity: ↓ read it into S.A.M., ↑ prepare our answers on it (never sent)
         const P = s.entity === "ASJMT" ? { key: "tmcad", label: "TMCAD" } : { key: "meteor", label: "METEOR" };
-        return <PortalReadButton key={s.entity} portals={[P]} entity={s.entity} title={`Sync with ${P.label}`} cta={`↓ Import from ${P.label}`} extra={<button type="button" className="btn" disabled title="Fills our root cause, corrective actions and evidence on the portal as a draft; you send it yourself. Coming next.">↑ Prepare on {P.label}</button>} />;
+        return <PortalReadButton key={s.entity} portals={[P]} entity={s.entity} title={`Sync with ${P.label}`} cta={`↓ Import from ${P.label}`} extra={<PortalPrepareButton label={P.label} findings={every.filter((f) => f.source === "authority" && OPEN_STATUSES.includes(f.status) && f.entity === s.entity).map((f) => ({ id: f.id, number: f.number, ref: f.authority_ref ?? null, title: f.title }))} />} />;
       })()}
       <div className="seg mb-3" style={{ display: "inline-flex" }}>
         <Link href="/comp/find?src=internal" className={src === "internal" ? "on" : ""}>Internal findings <span className="mini">{every.filter((f) => f.source !== "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nInt}</span></Link>
