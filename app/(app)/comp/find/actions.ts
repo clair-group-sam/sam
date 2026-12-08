@@ -208,3 +208,13 @@ export async function setAuthorityDecision(fd: FormData) {
   await log(x.f, "finding_authority", s.person?.id ?? null, row);
   touch(x.f.id);
 }
+
+/** 08/12 · our answer to an authority finding, as in Centrik: root cause, corrective action plan, proof (Compliance writes; the import from the
+ *  portal fills them with what the authority holds). */
+export async function saveAnswer(fd: FormData) {
+  const x = await load(String(fd.get("id"))); const s = await me(); if (!isCompliance(s)) fail("Compliance department only.");
+  const row = { answer_root_cause: str(fd, "answer_root_cause"), answer_plan: str(fd, "answer_plan"), proof: str(fd, "proof"), updated_at: new Date().toISOString() };
+  await db().from("findings").update(row).eq("id", x.f.id);
+  await log(x.f, "finding_answer", s.person?.id ?? null, row);
+  touch(x.f.id);
+}

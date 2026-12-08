@@ -12,7 +12,7 @@ import EntityBand from "@/components/EntityBand";
 import NewActionForm from "@/components/NewActionForm";
 import { ACTION_STATUS } from "@/lib/actions-shared";
 import { CHANGE_LABEL, guessType, LEVEL_LABEL, loadFinding, TYPE_GUIDE, TYPE_LABEL, TYPES, needsAuthority, plan, progress, ROUTE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, stepOf, STEPS_PATH, type Assistant, type Point, type Round } from "@/lib/findings";
-import { addChange, checkPlan, decideClosure, gotoStep, openDossier, recordChangeAuthority, removeChange, requestClosure, reviewAnswer, saveRootCause, sendAnalysis, setAuthorityDecision, setFindingType, updateFinding, verifyChange } from "../actions";
+import { saveAnswer, addChange, checkPlan, decideClosure, gotoStep, openDossier, recordChangeAuthority, removeChange, requestClosure, reviewAnswer, saveRootCause, sendAnalysis, setAuthorityDecision, setFindingType, updateFinding, verifyChange } from "../actions";
 import { rulesCited } from "@/lib/regulation-items";
 import { RuleText } from "@/components/RuleText";
 import { authorityStep, DECISION_LABEL, DECISION_TONE, effectiveDue, EXT_LABEL } from "@/lib/authority-audit";
@@ -162,7 +162,6 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
             <div className="cb grid gap-2">
               <div className="grid grid-cols-4 gap-2 mini"><div>Reference<div className="mono" style={{ fontSize: 14 }}>{f.authority_ref ?? "—"}</div></div><div>Root cause<div><D v={f.authority_rca} /></div></div><div>Plan<div><D v={f.authority_pac} /></div></div><div>Proof<div><D v={f.authority_proof} /></div></div></div>
               <p className="mini">Deadline <DueChip due={d} done={["closed", "cancelled"].includes(f.status)} t0={t0} />{f.extension ? ` (${EXT_LABEL[f.extension]}, initially ${frd(f.due)})` : ""}{f.notified ? `, notified ${frd(f.notified)}` : ""}{f.finding_file ? <> · <a href={f.finding_file} target="_blank" rel="noreferrer">finding sheet ↗</a></> : null}</p>
-              {f.proof && <div><div className="eyebrow">Proof of implementation sent</div><p className="mini" style={{ whiteSpace: "pre-wrap" }}>{f.proof}</p></div>}
               {f.extension_reason && <p className="mini" style={{ whiteSpace: "pre-wrap" }}><b>Note:</b> {f.extension_reason}</p>}
               {compliance && <details><summary className="mini">Record the authority's answer</summary><form action={setAuthorityDecision} className="grid gap-2 grid-cols-2 mt-2"><input type="hidden" name="id" value={f.id} />
                 <label><span className="mini">Authority reference (METEOR…)</span><input name="authority_ref" className="inp mono" defaultValue={f.authority_ref ?? ""} /></label>
@@ -174,6 +173,21 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
                 <div className="col-span-2 flex justify-end"><button className="btn sm primary">Save</button></div></form></details>}
             </div>
           </section>); })()}
+
+          {f.source === "authority" && ( // 08/12 · our answer, as in Centrik: root cause, corrective action plan, proof
+          <section className="card">
+            <div className="ch"><span className="eyebrow">Our answer</span><span className="mini">{f.portal_read_on ? `as on ${f.authority === "TM-CAD" ? "TMCAD" : "METEOR"}, read ${frd(f.portal_read_on)}` : "written in S.A.M."}</span>
+              {compliance && !closedOrCancelled && <details className="inlineedit"><summary className="mini">Edit</summary>
+                <form action={saveAnswer} className="grid gap-2 mt-2" style={{ minWidth: 420 }}><input type="hidden" name="id" value={f.id} />
+                  <label><span className="mini">Root cause</span><textarea name="answer_root_cause" className="inp" rows={5} defaultValue={f.answer_root_cause ?? ""} /></label>
+                  <label><span className="mini">Corrective action plan (one action per numbered line: « 1. … — mise en œuvre : Oui (dd/mm/yyyy) »)</span><textarea name="answer_plan" className="inp" rows={6} defaultValue={f.answer_plan ?? ""} /></label>
+                  <label><span className="mini">Proof</span><textarea name="proof" className="inp" rows={3} defaultValue={f.proof ?? ""} /></label>
+                  <div className="flex justify-end"><button className="btn sm primary">Save</button></div></form></details>}</div>
+            <div className="cb grid gap-3">
+              {([["Root cause", f.answer_root_cause], ["Corrective action plan", f.answer_plan], ["Proof", f.proof]] as [string, string | null | undefined][]).map(([k, v]) => <div key={k}><div className="eyebrow">{k}</div>{v ? <p style={{ whiteSpace: "pre-wrap" }}>{v}</p> : <p className="mini">—</p>}</div>)}
+              {f.portal_exchange && <div><div className="eyebrow">Last exchange with the authority{f.portal_exchange_on ? `, ${frd(f.portal_exchange_on)}` : ""}</div><p className="mini" style={{ whiteSpace: "pre-wrap" }}>{f.portal_exchange}</p></div>}
+            </div>
+          </section>)}
 
           <section className="card">
             <div className="ch"><span className="eyebrow">Type of finding</span><span className="mini">{typeBySam ? "proposed by S.A.M. from the text, change it if wrong" : "set by hand"}</span></div>
@@ -194,7 +208,7 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
             </div>
           </section>
 
-          {writing ? (
+          {f.source !== "authority" && <>{writing ? (
             <>
               {/* ① root cause */}
               <section className={"card" + (ds === 1 ? " stepon" : "")}>
@@ -243,7 +257,7 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
           {rounds.filter((r) => r.decision === "sent_back").length > 0 && (
             <section className="card"><div className="ch"><span className="eyebrow">Previous rounds</span></div>
               <div className="cb grid gap-2">{rounds.filter((r) => r.decision).reverse().map((r) => <details key={r.id}><summary><b>Round {r.n}</b>, {name(r.answered_by)}, {frd(r.answered_at)}, {r.decision === "accepted" ? "accepted" : `sent back, ${r.points?.length ?? 0} point${(r.points?.length ?? 0) === 1 ? "" : "s"}`}</summary><div className="mini mt-2"><RcaText r={r} /></div>{r.decision === "sent_back" && <div className="mini mt-2"><Pts pts={r.points} /></div>}</details>)}</div></section>
-          )}
+          )}</>}
 
           <section className="card">
             <div className="ch"><span className="eyebrow">History</span></div>
@@ -252,7 +266,7 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
         </div>
 
         <div className="grid gap-4">
-          {compliance && f.status === "review" && current && (
+          {f.source !== "authority" && <>{compliance && f.status === "review" && current && (
             <section className="card review">
               <div className="ch"><span className="eyebrow">Compliance review — round {current.n}</span><span className="mini">S.A.M. pre-read: {current.assistant ? `${current.assistant.verdict.replace("_", " ")} · ${current.assistant.points.length} suggestion${current.assistant.points.length === 1 ? "" : "s"}${current.assistant.model === "rules" ? " (rules — Claude unavailable)" : ""}` : "not available"}</span></div>
               <div className="cb">
@@ -287,7 +301,7 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
                 <label><span className="mini">Closure note (evidence, reference of the authority's acceptance)</span><textarea name="note" className="inp" rows={2} /></label>
                 <div className="flex gap-2 justify-end"><button className="btn" name="what" value="reopen">Back to the plan</button><button className="btn primary" name="what" value="close">Close the finding</button></div></form></div>
             </section>
-          )}
+          )}</>}
 
           <section className="card">
             <div className="ch"><span className="eyebrow">Authority dossier</span><span className="mini">OM-FND, manual revision for finding closure</span></div>

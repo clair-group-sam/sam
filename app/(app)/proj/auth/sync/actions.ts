@@ -108,12 +108,12 @@ export async function receivePortalReading(payload: { portal: string; label?: st
 
 /** 08/12 · « ↑ Prepare on METEOR / TMCAD »: what S.A.M. holds as our answer to an authority finding — the root cause of the last round
  *  (else the draft) and the corrective actions linked to the finding. The S.A.M. Reader fills it on the portal; the person saves / sends there. */
-export async function answerForPortal(findingId: string): Promise<{ ok: boolean; error?: string; portal?: string; ref?: string; entity?: string; number?: string; cause?: string; immediate?: string; actions?: { date: string | null; done: boolean; description: string; comments: string }[] }> {
+export async function answerForPortal(findingId: string): Promise<{ ok: boolean; error?: string; portal?: string; ref?: string; entity?: string; number?: string; cause?: string; immediate?: string; planText?: string; actions?: { date: string | null; done: boolean; description: string; comments: string }[] }> {
   const s = await getSession(); if (!s) return { ok: false, error: "Not signed in" };
   if (!(await mayReadPortals())) return { ok: false, error: "Linking S.A.M. with the civil aviation portals is reserved to the CMM and his deputy." };
   const db = supabaseAdmin();
-  const { data: f } = await db.from("findings").select("id,entity,number,source,authority_ref,draft_root_cause,draft_factors,draft_immediate").eq("id", findingId).maybeSingle();
-  const F = f as { id: string; entity: string; number: string; source: string; authority_ref: string | null; draft_root_cause: string | null; draft_factors: string | null; draft_immediate: string | null } | null;
+  const { data: f } = await db.from("findings").select("id,entity,number,source,authority_ref,draft_root_cause,draft_factors,draft_immediate,answer_root_cause,answer_plan,proof").eq("id", findingId).maybeSingle();
+  const F = f as { id: string; entity: string; number: string; source: string; authority_ref: string | null; draft_root_cause: string | null; draft_factors: string | null; draft_immediate: string | null; answer_root_cause: string | null; answer_plan: string | null; proof: string | null } | null;
   if (!F || F.source !== "authority") return { ok: false, error: "Not an authority finding" };
   if (!s.group && !s.entities.includes(F.entity)) return { ok: false, error: "Outside your scope" };
   const ref = (F.authority_ref ?? "").replace(/[^0-9A-Za-z/-]/g, "");
@@ -121,13 +121,20 @@ export async function answerForPortal(findingId: string): Promise<{ ok: boolean;
   const { data: rs } = await db.from("finding_rounds").select("n,root_cause,factors,immediate,decision").eq("finding_id", F.id).order("n", { ascending: false }).limit(5);
   const R = ((rs ?? []) as { n: number; root_cause: string | null; factors: string | null; immediate: string | null; decision: string | null }[]);
   const r = R.find((x) => x.decision === "accepted") ?? R[0];
-  const cause = [r?.root_cause ?? F.draft_root_cause, r?.factors ?? F.draft_factors].filter((x) => x && x.trim()).join("\n\n").trim();
+  const cause = (F.answer_root_cause ?? "").trim() || [r?.root_cause ?? F.draft_root_cause, r?.factors ?? F.draft_factors].filter((x) => x && x.trim()).join("\n\n").trim();
   const { data: as } = await db.from("safety_actions").select("title,description,due,status,done_at").eq("finding_id", F.id).neq("status", "cancelled").order("due", { ascending: true, nullsFirst: false });
-  const actions = ((as ?? []) as { title: string; description: string | null; due: string | null; status: string; done_at: string | null }[])
+  // 08/12 · the corrective action plan is one text in S.A.M. (as in Centrik); METEOR wants one line per action: « 1. … », « 2. … »,
+  // with « mise en œuvre : Oui / Non (dd/mm/yyyy) » when the line says it
+  const fromPlan = (F.answer_plan ?? "").trim() ? F.answer_plan!.split(/\n(?=\s*\d+[.)]\s)/).map((t) => t.trim()).filter(Boolean).map((t) => {
+    const m = /mise en (?:œ|oe)uvre\s*:?\s*(oui|non)\s*\(?(\d{2})\/(\d{2})\/(\d{4})?/i.exec(t); const d = /(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+    const body = t.replace(/^\s*\d+[.)]\s*/, ""); const [first, ...rest] = body.split(/\n/);
+    return { date: m && m[4] ? `${m[4]}-${m[3]}-${m[2]}` : d ? `${d[3]}-${d[2]}-${d[1]}` : null, done: !!m && /oui/i.test(m[1]), description: first.replace(/\s*[—-]\s*mise en (œ|oe)uvre.*$/i, "").trim(), comments: rest.join("\n").trim() }; }) : null;
+  const actions0 = ((as ?? []) as { title: string; description: string | null; due: string | null; status: string; done_at: string | null }[])
     .map((a) => ({ date: (a.done_at ?? a.due ?? null)?.slice(0, 10) ?? null, done: a.status === "done" || !!a.done_at, description: a.title, comments: a.description ?? "" }));
+  const actions = fromPlan ?? actions0;
   if (!cause && !actions.length) return { ok: false, error: `${F.number}: no root cause and no corrective action in S.A.M. yet.` };
   const immediate = (r?.immediate ?? F.draft_immediate ?? "").trim();
-  return { ok: true, portal: F.entity === "ASJMT" ? "tmcad" : "meteor", ref, entity: F.entity, number: F.number, cause, immediate, actions };
+  return { ok: true, portal: F.entity === "ASJMT" ? "tmcad" : "meteor", ref, entity: F.entity, number: F.number, cause, immediate, actions, planText: (F.answer_plan ?? "").trim() || undefined };
 }
 
 /** 08/12 · Compliance › Findings › « ↓ Import from METEOR / TMCAD »: after the reading, every finding of the portal is brought into S.A.M. at
@@ -151,6 +158,9 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
     if (/attente de compl|refus/.test(t)) return { authority_rca: "no", authority_pac: "no" };
     if (/a valider|à valider|responded|submitted|awaiting/.test(t) || l.turn === "authority") return { authority_rca: "awaiting", authority_pac: "awaiting" };
     return {}; };
+  const answerOf = (l: { answerRootCause: string | null; answerPlan: string | null; answerProof: string | null; last: string | null; lastOn: string | null }): Record<string, string> => {
+    const o: Record<string, string> = {}; if (l.answerRootCause) o.answer_root_cause = l.answerRootCause; if (l.answerPlan) o.answer_plan = l.answerPlan; if (l.answerProof) o.proof = l.answerProof;
+    if (l.last) o.portal_exchange = l.last; if (l.lastOn) o.portal_exchange_on = l.lastOn; return o; };
   const now = new Date().toISOString();
   for (const l of lines) {
     const { data: ex } = await db.from("findings").select("id,status").eq("entity", l.entity).eq("authority_ref", l.number).limit(1);
@@ -158,6 +168,7 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
     const closedNote = `Closed by ${authOf(l) ?? "the authority"} (“${l.status}” read on the portal on ${frd(reading.read_on)})`;
     if (f) {
       if (!l.closed && !["closed", "cancelled"].includes(f.status)) { const d = decisions(l); if (Object.keys(d).length) await db.from("findings").update({ ...d, portal_status: l.status, portal_read_on: reading.read_on }).eq("id", f.id); }
+      { const ans = answerOf(l); if (Object.keys(ans).length) await db.from("findings").update(ans).eq("id", f.id); } // the portal's text wins when it has one
       if (l.closed && !["closed", "cancelled"].includes(f.status)) {
         const patch = { status: "closed", closed_at: now, closed_by: s.person?.id ?? null, closed_note: closedNote, effective_closed_on: reading.read_on, portal_status: l.status, portal_read_on: reading.read_on, updated_at: now };
         const { data, error } = await db.from("findings").update(patch).eq("id", f.id).select("*").single();
@@ -169,7 +180,7 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
     }
     const lv = /obs/i.test(l.level ?? "") ? "obs" : (/([12])/.exec(l.level ?? "") ?? [])[1] ?? "2";
     const row = { entity: l.entity, number: await nextFindingNumber(db, l.entity), source: "authority", authority: authOf(l), authority_ref: l.number, audit_ref: l.origin, level: lv, requirement: l.requirement, title: (l.title || l.number).slice(0, 300), description: l.description,
-      owner_role: "CMM", notified: l.notified ?? reading.read_on, due: l.due, status: l.closed ? "closed" : "open", ...(l.closed ? {} : decisions(l)), portal_status: l.status, portal_read_on: reading.read_on, imported_from: `portal reading ${reading.read_on}`, created_by: s.person?.id ?? null,
+      owner_role: "CMM", notified: l.notified ?? reading.read_on, due: l.due, status: l.closed ? "closed" : "open", ...(l.closed ? {} : decisions(l)), ...answerOf(l), portal_status: l.status, portal_read_on: reading.read_on, imported_from: `portal reading ${reading.read_on}`, created_by: s.person?.id ?? null,
       ...(l.closed ? { closed_at: now, closed_by: s.person?.id ?? null, closed_note: closedNote, effective_closed_on: reading.read_on } : {}) };
     const { data, error } = await db.from("findings").insert(row).select("*").single();
     if (error || !data) { out.failed.push(`${l.number}: ${error?.message ?? "not created"}`); continue; }

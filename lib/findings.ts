@@ -10,7 +10,7 @@ import { authorityStep } from "@/lib/authority-audit";
 export type Finding = { id: string; entity: string; number: string; source: string; authority: string | null; audit_ref: string | null; level: string; requirement: string | null; title: string; description: string | null;
   owner_role: string | null; owner_person: string | null; notified: string | null; due: string | null; status: string; current_round: number; plan_round: number; authority_file_id: string | null;
   finding_type?: string | null; finding_type_by?: string | null; imported_from?: string | null; audit_id?: string | null;
-  authority_ref?: string | null; authority_rca?: string | null; authority_pac?: string | null; authority_proof?: string | null; proof?: string | null; extension?: string | null; extension_reason?: string | null; finding_file?: string | null;
+  authority_ref?: string | null; authority_rca?: string | null; authority_pac?: string | null; authority_proof?: string | null; proof?: string | null; answer_root_cause?: string | null; answer_plan?: string | null; portal_exchange?: string | null; portal_exchange_on?: string | null; portal_status?: string | null; portal_read_on?: string | null; extension?: string | null; extension_reason?: string | null; finding_file?: string | null;
   draft_root_cause: string | null; draft_factors: string | null; draft_immediate: string | null; draft_comment: string | null; draft_step: number; rca_check: Assistant | null; plan_check: Assistant | null; effective_closed_on: string | null;
   closed_at: string | null; closed_by: string | null; closed_note: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type Point = { code: string; label: string; detail: string; part?: "rca" | "plan" };

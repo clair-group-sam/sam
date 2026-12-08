@@ -63,11 +63,11 @@ async function readTmcad() {
         if (c.length < 8) continue;
         const off = head.length - c.length; const at = (n) => head.indexOf(n) - off;   // data rows have no cell under the first (selector) header
         // closed by the authority: only the number and the title are kept, so that S.A.M. can say when it still holds the finding open
-        if (/^closed$/i.test(phase)) { const ca = r.querySelector('a[href*="FindingDetail.aspx"]'); lines.push({ entity: "ASJMT", kind: "finding", closed: true, number: c[at("audit") + 1] || "", title: c[at("audit") + 2] || "", status: "Closed", origin: c[at("audit")] || null, url: ca ? new URL(ca.getAttribute("href"), location.origin).href : null }); continue; }
+        const isClosed = /^closed$/i.test(phase); // 08/12 · closed findings are followed too: the whole answer comes back
         const a = r.querySelector('a[href*="FindingDetail.aspx"]'); const sev = c[at("severity")] || "";
         const l = { entity: "ASJMT", kind: "finding", number: c[at("audit") + 1] || "", title: c[at("audit") + 2] || "", level: (/\d/.exec(sev) || [""])[0] || sev, status: phase || "Open", origin: c[at("audit")] || null,
           notified: iso(c[at("date")]), due: iso(c[at("close by")]) || iso(c[at("respond by")]), url: a ? new URL(a.getAttribute("href"), location.origin).href : null,
-          turn: /closed by operator|responded|awaiting (authority|review|closure)|review/i.test(phase) ? "authority" : "us" };
+          turn: /closed by operator|responded|awaiting (authority|review|closure)|review/i.test(phase) ? "authority" : "us", ...(isClosed ? { closed: true, turn: undefined } : {}) };
         if (a) try {
           const f = await get(a.getAttribute("href")); f.querySelectorAll("script,style,select").forEach((e) => e.remove());
           const t = txt(f.querySelector('[id*="MainContent"]') || f.body);
@@ -75,6 +75,20 @@ async function readTmcad() {
           const cl = /Closure Due By\s+(\d{2}\/\d{2}\/\d{4})/.exec(t); if (cl) l.due = iso(cl[1]);
           const pl = /Action Plan Due By\s+(\d{2}\/\d{2}\/\d{4})/.exec(t); if (pl) l.next_task = `Action plan due ${pl[1]}, closure due ${cl ? cl[1] : "—"}`;
         } catch (e) { skipped.push(`${l.number}: finding detail not read (${e.message})`); }
+        // 08/12 · our answer, from the action plan page: root cause, corrective action plan (with the immediate action and the root cause correction)
+        if (a) try {
+          const id = (/FindingId=([0-9a-f-]+)/i.exec(a.getAttribute("href")) || [])[1];
+          const g = await get(`/Quality/Finding/FindingAct.aspx?FindingId=${id}`); g.querySelectorAll("script,style,select").forEach((e) => e.remove());
+          g.querySelectorAll("div,p,br,tr,li,h1,h2,h3,h4,h5,label,td,th,legend").forEach((e) => e.append("\n")); // a parsed page has no layout: lines from the blocks
+          const T = ((g.querySelector('[id*="MainContent"]') || g.body).textContent || "").split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+          const part = (from, to) => { const m = new RegExp(`${from}\\s*\\n([\\s\\S]*?)\\n\\s*(?:${to})`).exec(T); return m ? m[1].replace(/[\t ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim() : ""; };
+          const imm = part("Immediate Corrective Actions", "Root Cause Analysis"), rca = part("Root Cause Analysis", "Root Cause Correction|Corrective Action Plan"), cor = part("Root Cause Correction", "Corrective Action Plan"), pac = part("Corrective Action Plan", "Deadlines|Response Due By|Submission");
+          if (rca) l.answer_root_cause = rca.slice(0, 7000);
+          const plan = [imm && !/^no immediate/i.test(imm) ? `Immediate action: ${imm}` : "", cor ? `Root cause correction: ${cor}` : "", pac].filter(Boolean).join("\n\n");
+          if (plan) l.answer_plan = plan.slice(0, 8000);
+          const sub = /Submitted On\s*\n?\s*(\d{2}\/\d{2}\/\d{4})/.exec(T), acc = /Submission Accepted By\s*\n?\s*([^\n]+)/.exec(T);
+          if (sub) { l.last_exchange = `Action plan submitted ${sub[1]}${acc ? `, accepted by ${acc[1].trim()}` : ""}`; l.last_exchange_on = iso(sub[1]); }
+        } catch (e) { skipped.push(`${l.number}: action plan not read (${e.message})`); }
         lines.push(l); findings++;
       }
     }
@@ -166,13 +180,35 @@ async function readMeteor() {
       lines.push({ entity, kind: "finding", number: `#${num}`, title, level, due: iso(limit), status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: /attente de correction|à traiter|réponse attendue|refus/i.test(state) ? "us" : "authority" });
     }
     // 3. each constatation followed: the page loads its description, its corrective actions and the exchanges; the reader keeps the text
-    for (const l of lines.filter((x) => x.kind === "finding" && !x.closed)) {
+    for (const l of lines.filter((x) => x.kind === "finding" && !(x.closed && x.observation))) { // 08/12 · closed findings too: we bring the whole answer back
       const num = l.number.slice(1); const at = (p) => new RegExp(`/constatations/${num}/${p}`);
       if (!(await go(`#constatation/${num}`, at("description")))) { skipped.push(`${l.number}: detail not read`); continue; }
       await sleep(900);
       const d = got(at("description")) || {}; const ac = got(at("actionsCorrectives")) || {}; const ex = got(at("echangeAnalyse"));
       { const hdr = (document.body.innerText.match(/ASTON\w*\s*-\s*[^\n]*\([^)]*\)[^\n]*/i) || [""])[0]; const tail = /\)\s*-\s*(.+)$/.exec(hdr); if (tail && !l.status.includes(tail[1].trim())) { l.status = `${l.status} · ${tail[1].trim()}`; if (/valider/i.test(tail[1])) l.turn = "authority"; } }
       l.description = plain(d.constatation).slice(0, 4000) || null;
+      // 08/12 · our answer as METEOR holds it: the cause analysis, then each corrective action (its page: full text, comments, proofs)
+      try {
+        const T = document.body.innerText;
+        const cm = /\nAnalyse des causes\n([\s\S]*?)\n(?:MODIFIER L.ANALYSE DES CAUSES|RÉPONDRE|Actions correctives\n)/.exec(T);
+        if (cm && cm[1].trim()) l.answer_root_cause = cm[1].trim().slice(0, 7000);
+        const acts = [...document.querySelectorAll('a[href*="/actionCorrective/"]')].map((a) => { const tr = a.closest("tr"); const c = tr ? [...tr.cells].map((x) => txt(x)) : []; return { href: a.getAttribute("href"), date: c[1] || "", done: c[2] || "", state: c[3] || "" }; });
+        const plan = [], proofs = [];
+        for (let i = 0; i < acts.length; i++) {
+          const A = acts[i]; location.hash = A.href.replace(/^#?/, "#");
+          for (let k = 0; k < 24 && !/\nHistorique\n/.test(document.body.innerText); k++) await sleep(250);
+          await sleep(300);
+          const P = document.body.innerText;
+          const desc = (/\nDescription\n(?:MODIFIER\n)?[\s\S]*?\nDescription\n([\s\S]*?)\nExplications \/ commentaires\n/.exec(P) || /\nDescription\n([\s\S]*?)\nExplications \/ commentaires\n/.exec(P) || [])[1]?.trim() || "";
+          const com = (/\nExplications \/ commentaires\n([\s\S]*?)\nPreuves\n/.exec(P) || [])[1]?.trim() || "";
+          const prf = ((/\nPreuves\n([\s\S]*?)\nHistorique\n/.exec(P) || [])[1] || "").split("\n").map((x) => x.trim()).filter((x) => x && !/^ajouter$/i.test(x));
+          plan.push(`${i + 1}. ${desc || "(no description)"} — mise en œuvre : ${/oui/i.test(A.done) ? "Oui" : "Non"}${A.date ? ` (${A.date})` : ""}${A.state ? ` — ${A.state}` : ""}${com ? `\n   ${com.replace(/\n/g, "\n   ")}` : ""}`);
+          if (prf.length) proofs.push(`Action ${i + 1}: ${prf.join(", ")}`);
+        }
+        if (plan.length) l.answer_plan = plan.join("\n").slice(0, 8000);
+        if (proofs.length) l.answer_proof = proofs.join("\n").slice(0, 4000);
+        if (acts.length) { location.hash = `#constatation/${num}`; await sleep(600); }
+      } catch (e) { skipped.push(`${l.number}: answer not read (${e && e.message || e})`); }
       l.requirement = [(Array.isArray(d.referenceListDto) ? d.referenceListDto.map((r) => r.label).join(", ") : ""), plain(d.detailRefReglementaire)].filter(Boolean).join(" ").slice(0, 300) || null;
       l.notified = iso(d.dateNotification); if (d.acteLibelle) l.origin = String(d.acteLibelle).trim();
       if (Array.isArray(ac.actionList)) l.actions = ac.actionList.length;
@@ -281,7 +317,7 @@ async function prepareTmcad(a) {
   const fieldAfter = (re) => { const all = [...document.querySelectorAll("label, span, div, td, th, h3, h4, legend")].filter((e) => e.children.length === 0 && re.test(String(e.textContent || "").replace(/\s+/g, " ").trim()));
     for (const l of all) { const tas = [...document.querySelectorAll("textarea")].filter((t) => !t.disabled && t.offsetParent && (l.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING)); if (tas[0]) return tas[0]; } return null; };
   const fr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
-  const plan = (a.actions || []).map((x, i) => `${i + 1}. ${x.description}${x.date ? ` (${x.done ? "done" : "due"} ${fr(x.date)})` : ""}${x.comments ? `\n   ${x.comments}` : ""}`).join("\n");
+  const plan = a.planText || (a.actions || []).map((x, i) => `${i + 1}. ${x.description}${x.date ? ` (${x.done ? "done" : "due"} ${fr(x.date)})` : ""}${x.comments ? `\n   ${x.comments}` : ""}`).join("\n");
   const steps = [
     { label: "Immediate Corrective Actions", re: /^immediate corrective actions?\*?$/i, text: a.immediate || "" },
     { label: "Root Cause Analysis", re: /^root cause analysis\*?$/i, text: a.cause || "" },

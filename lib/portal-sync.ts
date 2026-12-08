@@ -10,7 +10,8 @@ const frd = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
  * A stage is never moved by a reading (the stage carries tasks and signatures): the portal's wording is stored beside it. */
 export type PortalLine = { key: string; entity: string; kind: "file" | "finding" | "info"; number: string; title: string; status: string; assessor: string | null; level: string | null; due: string | null; turn: "us" | "authority" | null; last: string | null; lastOn: string | null; next: string | null; who: string | null; url: string | null; submitted: string | null; hint: string | null;
   /** a finding as the authority wrote it (METEOR): text, regulatory reference, date notified, surveillance act */ description: string | null; requirement: string | null; notified: string | null; origin: string | null;
-  /** 24/11 · a finding the authority has closed: read only to say when S.A.M. still holds it open */ closed: boolean };
+  /** 24/11 · a finding the authority has closed: read only to say when S.A.M. still holds it open */ closed: boolean;
+  /** 08/12 · our answer as the portal holds it: root cause, corrective action plan (METEOR's action lines joined), proof */ answerRootCause: string | null; answerPlan: string | null; answerProof: string | null };
 const ENT: Record<string, string> = { AJD: "ASJMT", ASJ: "ASJFR", ASF: "ASFFR", TEC: "ASTFR", ASJMT: "ASJMT", ASJFR: "ASJFR", ASFFR: "ASFFR", ASTFR: "ASTFR" };
 const s = (v: unknown) => { const t = v == null ? "" : String(v).trim(); return t && t !== "—" && t !== "None" && t !== "null" ? t : ""; };
 const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : null);
@@ -25,7 +26,8 @@ export function parseLines(raw: unknown): PortalLine[] {
       assessor: s(r.autorite ?? r.assessor) || null, level: s(r.niveau ?? r.level) || null, due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null,
       turn: (/nous|us|ours/.test(turn) ? "us" : /autorit|authority/.test(turn) ? "authority" : null) as PortalLine["turn"], last: s(r.dernier ?? r.last_exchange) || null, next: s(r.a_faire ?? r.next_task) || null, who: s(r.qui ?? r.who) || null,
       lastOn: day(r.last_exchange_on), url: /^https:\/\//.test(s(r.url)) ? s(r.url) : null, submitted: day(r.submitted_on), hint: s(r.type_hint) || null,
-      description: s(r.description) || null, requirement: s(r.requirement) || null, notified: day(r.notified), origin: s(r.origin) || null, closed: r.closed === true };
+      description: s(r.description) || null, requirement: s(r.requirement) || null, notified: day(r.notified), origin: s(r.origin) || null, closed: r.closed === true,
+      answerRootCause: s(r.answer_root_cause) || null, answerPlan: s(r.answer_plan) || null, answerProof: s(r.answer_proof) || null };
   }).filter((l) => l.entity && (l.number || l.title));
 }
 /** The numbers a portal reference is recognised by: every run of 4+ digits ("APP/AJD/OPS_6/36884" → 36884, "#252470" → 252470), or "2026-605". */
