@@ -193,16 +193,21 @@ async function prepareMeteor(a) {
   const acct = /ASTONFLY/i.test(head) ? "ASFFR" : /ASTONJET/i.test(head) ? "ASJFR" : null;
   if (a.entity && acct && acct !== a.entity) return { error: `METEOR is signed in with the ${acct === "ASFFR" ? "ASTONFLY" : "ASTONJET"} account; ${a.number} belongs to ${a.entity}. Sign in with the right account and click again.` };
   const want = `#constatation/${a.ref}`; if (location.hash !== want) { location.hash = want; }
-  for (let i = 0; i < 30 && !document.querySelector("button.button-edit"); i++) await sleep(500);
-  if (!document.querySelector("button.button-edit")) return { error: `Constatation #${a.ref} did not open (or its cause analysis cannot be changed any more).` };
+  // the constatation is drawn: its number in the title and the « Actions correctives » block
+  const ready = () => new RegExp(`#\\s*${a.ref}\\b`).test(document.body.innerText) && /actions correctives/i.test(document.body.innerText) && [...document.querySelectorAll("button")].some((b) => /^ajouter$/i.test(String(b.innerText || "").trim()));
+  for (let i = 0; i < 40 && !ready(); i++) await sleep(500);
+  if (!ready()) return { error: `Constatation #${a.ref} did not open on METEOR.` };
+  await sleep(600);
   const setVal = (el, v) => { const P = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(P, "value").set.call(el, v); for (const ev of ["input", "change", "keyup", "blur"]) el.dispatchEvent(new Event(ev, { bubbles: true })); };
   const btn = (re, root = document) => [...root.querySelectorAll("button")].find((b) => b.offsetParent && re.test(String(b.innerText || "").trim()));
   const fr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
   // what the portal already shows
   const portalActions = [...document.querySelectorAll('a[href*="/actionCorrective/"]')].map((x) => norm(x.textContent).slice(0, 60));
-  const causeNow = norm((document.querySelector('[id*="analyse" i]') || {}).value || "");
+  const causeBlock = [...document.querySelectorAll("h1,h2,h3,h4,h5,.title,legend")].find((z) => /^analyse des causes$/i.test(String(z.innerText || "").trim()));
+  const causeNow = norm(causeBlock ? (causeBlock.parentElement || causeBlock).innerText.replace(/^\s*analyse des causes/i, "").replace(/modifier l.analyse des causes[\s\S]*$/i, "") : "");
   const steps = [];
-  if (a.cause) steps.push({ kind: "cause", label: "Analyse des causes", done: causeNow && causeNow === norm(a.cause) });
+  const canEdit = !!btn(/modifier l.analyse des causes/i);
+  if (a.cause) steps.push({ kind: "cause", label: "Analyse des causes", done: (causeNow && causeNow.includes(norm(a.cause).slice(0, 150))) || (!canEdit && !!causeNow), locked: !canEdit && !causeNow });
   let already = 0;
   for (const x of a.actions || []) { const on = portalActions.some((p) => p && norm(x.description).slice(0, 60).startsWith(p.slice(0, 40))); if (on) already++; steps.push({ kind: "action", label: x.description, x, done: on }); }
   const fill = async (st) => {
