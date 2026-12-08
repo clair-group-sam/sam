@@ -35,22 +35,33 @@ chrome.runtime.onConnect.addListener((port) => {
 
 // 08/12 · « ↑ Prepare »: opens (or reuses) the portal tab, goes to the finding and shows the S.A.M. panel there. The tab stays open: the
 // person checks and saves on the portal. Nothing is saved, replied or sent by the extension.
-const PREPARE = { meteor: { label: "METEOR (DSAC)", host: "meteor-app.dsac.aviation-civile.gouv.fr", url: (ref) => `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${ref}`, fn: prepareMeteor } };
+const PREPARE = {
+  meteor: { label: "METEOR (DSAC)", host: "meteor-app.dsac.aviation-civile.gouv.fr", url: (ref) => `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${ref}`, fn: prepareMeteor },
+  // TMCAD: first the dashboard (to find the finding by its number), then its action plan page
+  tmcad: { label: "TMCAD (Transport Malta)", host: "tmcad.totalaoc.com", url: () => "https://tmcad.totalaoc.com/", locate: locateTmcadFinding, fn: prepareTmcad, world: "ISOLATED" },
+};
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "sam-prepare") return;
   let alive = true; port.onDisconnect.addListener(() => { alive = false; });
   const say = (m) => { if (alive) try { port.postMessage(m); } catch { /* */ } };
   port.onMessage.addListener(async (a) => {
     const P = PREPARE[a.portal];
-    if (!P) { say({ done: true, result: { error: a.portal === "tmcad" ? "TMCAD (Centrik) preparation comes next: sign in on tmcad.centrik.net so it can be written." : "Unknown portal" } }); return; }
+    if (!P) { say({ done: true, result: { error: "Unknown portal" } }); return; }
     try {
       say({ progress: `Opening ${P.label}…` });
       const [old] = await chrome.tabs.query({ url: `https://${P.host}/*` });
       const tab = old ? await chrome.tabs.update(old.id, { url: P.url(a.ref), active: true }) : await chrome.tabs.create({ url: P.url(a.ref), active: true });
       if (tab.windowId) try { await chrome.windows.update(tab.windowId, { focused: true }); } catch { /* */ }
-      if (old) await new Promise((r) => setTimeout(r, 1500)); else await loaded(tab.id); // a hash change on an open tab fires no « complete »
+      if (old && P.url(a.ref).includes("#")) await new Promise((r) => setTimeout(r, 1500)); else await loaded(tab.id); // a hash change on an open tab fires no « complete »
+      if (P.locate) { // find the finding's page, then open it
+        say({ progress: "Finding it on the portal…" });
+        const [loc] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: P.locate, args: [a], world: "ISOLATED" });
+        const r = loc?.result ?? { error: "Not found" };
+        if (!r.url) { say({ done: true, result: r }); return; }
+        await chrome.tabs.update(tab.id, { url: r.url, active: true }); await loaded(tab.id);
+      }
       say({ progress: "Showing our answer on the portal…" });
-      const [inj] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: P.fn, args: [a], world: "MAIN" });
+      const [inj] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: P.fn, args: [a], world: P.world || "MAIN" });
       say({ done: true, result: inj?.result ?? { error: "Nothing done" } });
     } catch (e) { say({ done: true, result: { error: String(e && e.message || e) } }); }
   });

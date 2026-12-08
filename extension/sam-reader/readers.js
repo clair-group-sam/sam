@@ -249,3 +249,55 @@ async function prepareMeteor(a) {
   if (!steps.length) L.textContent = "Nothing to fill.";
   return { steps: steps.filter((s) => !s.done).length, already };
 }
+
+// 08/12 · « ↑ Prepare on TMCAD » (tmcad.totalaoc.com, Quality › Findings). Step 1, in any TMCAD page: find the finding by its number
+// in the list behind « My findings » and give back the address of its action plan page (FindingAct.aspx).
+async function locateTmcadFinding(a) {
+  if (/login/i.test(location.pathname) || document.querySelector('input[type="password"]')) return { signIn: true };
+  const r = await fetch("/Quality/Finding/FindingList.aspx", { credentials: "include" }); if (!r.ok) return { error: `Findings list: ${r.status}` };
+  const d = new DOMParser().parseFromString(await r.text(), "text/html");
+  const want = String(a.ref).replace(/^#/, "").trim();
+  const row = [...d.querySelectorAll('table[id$="FindingDataTable"] tr')].find((tr) => [...tr.cells].some((c) => c.textContent.replace(/\s+/g, " ").trim() === want));
+  const link = row && row.querySelector('a[href*="FindingDetail.aspx"]');
+  if (!link) return { error: `Finding ${want} not found in TMCAD (Quality › Findings).` };
+  const id = (/FindingId=([0-9a-f-]+)/i.exec(link.getAttribute("href")) || [])[1];
+  return { url: `${location.origin}/Quality/Finding/FindingAct.aspx?FindingId=${id}` };
+}
+// Step 2, on the action plan page: a S.A.M. panel; each « Fill » types our text in the TMCAD field under its label. It never clicks Save,
+// Submit or Sign off: the person checks and saves / submits on TMCAD.
+async function prepareTmcad(a) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 20 && !document.querySelector("textarea, .readonly, [id*='ReadOnly']") ; i++) await sleep(300);
+  if (/login/i.test(location.pathname) || document.querySelector('input[type="password"]')) return { signIn: true };
+  if (/read only/i.test(document.body.innerText) && !document.querySelector("textarea:not([disabled])")) return { error: `TMCAD shows ${a.ref} read only (closed, or the action plan was already submitted: un-submit it on TMCAD first).` };
+  const setVal = (el, v) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, v); for (const ev of ["input", "change", "keyup", "blur"]) el.dispatchEvent(new Event(ev, { bubbles: true })); };
+  // the textarea that follows a label in the page
+  const fieldAfter = (re) => { const all = [...document.querySelectorAll("label, span, div, td, th, h3, h4, legend")].filter((e) => e.children.length === 0 && re.test(String(e.textContent || "").replace(/\s+/g, " ").trim()));
+    for (const l of all) { const tas = [...document.querySelectorAll("textarea")].filter((t) => !t.disabled && t.offsetParent && (l.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING)); if (tas[0]) return tas[0]; } return null; };
+  const fr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
+  const plan = (a.actions || []).map((x, i) => `${i + 1}. ${x.description}${x.date ? ` (${x.done ? "done" : "due"} ${fr(x.date)})` : ""}${x.comments ? `\n   ${x.comments}` : ""}`).join("\n");
+  const steps = [
+    { label: "Immediate Corrective Actions", re: /^immediate corrective actions?\*?$/i, text: a.immediate || "" },
+    { label: "Root Cause Analysis", re: /^root cause analysis\*?$/i, text: a.cause || "" },
+    { label: "Corrective Action Plan", re: /^corrective action plan\*?$/i, text: plan },
+  ].filter((s) => s.text);
+  document.getElementById("sam-prepare")?.remove();
+  const P = document.createElement("div"); P.id = "sam-prepare";
+  P.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483646;width:420px;max-height:70vh;overflow:auto;background:#0d2a3f;color:#fff;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35);font:13px/1.4 system-ui,sans-serif;padding:12px 14px";
+  P.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>S.A.M. · ${a.number} → TMCAD ${a.ref}</b><button id="sam-x" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer">×</button></div>
+    <div style="opacity:.85;margin-bottom:8px">« Fill » types our answer in the TMCAD field. Check it, write the « Root Cause Correction » if TMCAD asks for it, then save and submit on TMCAD yourself. S.A.M. never saves or submits.</div><div id="sam-steps"></div>`;
+  document.body.appendChild(P); P.querySelector("#sam-x").onclick = () => P.remove();
+  const L = P.querySelector("#sam-steps"); let missing = 0;
+  steps.forEach((st, i) => {
+    const row = document.createElement("div"); row.style.cssText = "border-top:1px solid rgba(255,255,255,.15);padding:7px 0;display:flex;gap:8px;align-items:flex-start";
+    const txt = document.createElement("div"); txt.style.flex = "1"; txt.textContent = `${i + 1}. ${st.label}: ${st.text.slice(0, 120)}${st.text.length > 120 ? "…" : ""}`;
+    const b = document.createElement("button"); b.style.cssText = "background:#12a5e5;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap";
+    const f = fieldAfter(st.re);
+    if (!f) { missing++; b.textContent = "field not found"; b.disabled = true; b.style.background = "#4a5f71"; }
+    else if (f.value.replace(/\s+/g, " ").trim() === st.text.replace(/\s+/g, " ").trim()) { b.textContent = "already on TMCAD"; b.disabled = true; b.style.background = "#4a5f71"; }
+    else { b.textContent = f.value.trim() ? "Replace" : "Fill"; b.onclick = () => { setVal(f, st.text); f.scrollIntoView({ block: "center" }); f.focus(); b.textContent = "filled: check and save"; b.style.background = "#0a7a3c"; }; }
+    row.append(txt, b); L.appendChild(row);
+  });
+  if (!steps.length) L.textContent = "Nothing to fill.";
+  return { steps: steps.length - missing, missing };
+}
