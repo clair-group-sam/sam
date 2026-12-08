@@ -21,8 +21,20 @@ chrome.runtime.onConnect.addListener((port) => {
       try {
         tab = await chrome.tabs.create({ url: P.url, active: !!P.visible }); await loaded(tab.id);
         say({ progress: `Reading ${P.label}…` });
-        const [inj] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: P.reader, world: P.world || "ISOLATED" });
-        const res = inj?.result ?? { error: "Nothing read" };
+        // 08/12 · a full reading takes minutes: Chrome stops an extension call that lasts more than 5 minutes. The reader is started in the
+        // portal's tab and S.A.M. asks every few seconds whether it has finished (short calls, the progress keeps the page informed).
+        const world = P.world || "ISOLATED";
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, files: ["readers.js"] }); // the readers, defined in that world
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, args: [P.reader.name], func: (name) => {
+          window.__samRead = { done: false };
+          Promise.resolve().then(() => window[name]()).then((r) => { window.__samRead = { done: true, r }; }, (e) => { window.__samRead = { done: true, r: { error: String(e && e.message || e) } }; }); } });
+        let res = null; const t0 = Date.now();
+        while (!res && Date.now() - t0 < 30 * 60000) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const [p] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, func: () => (window.__samRead && window.__samRead.done ? window.__samRead.r : null) });
+          if (p?.result) res = p.result; else say({ progress: `Reading ${P.label}… ${Math.round((Date.now() - t0) / 1000)} s` });
+        }
+        if (!res) res = { error: "The reading did not finish in 30 minutes" };
         results.push({ portal: key, label: P.label, ...res });
         // 07/12 · not signed in: the tab stays open and comes to the front, so the person signs in there and clicks again
         if (res.signIn) { try { await chrome.tabs.update(tab.id, { active: true }); } catch { /* */ } tab = null; }
