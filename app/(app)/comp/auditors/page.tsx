@@ -10,6 +10,7 @@ import { ACC_STATUS, ACC_TONE, accreditationGaps, accreditationState, formOf, ty
 import { today } from "@/lib/authority";
 import { addAccreditation, removeDoc, saveAccreditation, saveAuditor, uploadDoc } from "./actions";
 import QualifiedList, { QField, type QRow } from "@/components/QualifiedList";
+import { functionShown, loadPosts, postsOfPerson, rankInFunction } from "@/lib/post-of";
 
 type Sp = { a?: string; acc?: string };
 /* COMP-05 · Internal auditors, as in our manuals (07/12, Guillaume): per entity the ENR-CM-09 « List of qualified auditors (and investigators) »
@@ -49,23 +50,33 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
   // people named in our audits with no file at all (10/11 rule): still listed, in red, with « Create the file »
   const roster = auditorRoster(auditors.filter((a) => !scope || a.entities.some((e) => scope.includes(e)) || !a.entities.length), people, audits, (its ?? []) as { auditor_id: string; done: boolean }[], docs as { auditor_id: string }[], t0);
   const posts = await auditorByPost(db, ents);
+  // 09/12 (Guillaume) · function and order come from NP management › Posts & org chart: the CMM first, the deputy next, then the others
+  const orgPosts = await loadPosts(db, ents);
+  const mineOf = (x: Accreditation) => { const a = auditorOf(x.auditor_id); return postsOfPerson(orgPosts, x.entity, a?.person_id, nameOf(a)); };
+  const rankOf = (x: Accreditation) => rankInFunction(mineOf(x), x.function, ["CMM", "SM"]);
   const noFile = roster.filter((r) => !r.auditor && !ents.some((e) => holdsReviewPost(posts, e, r.key.startsWith("p:") ? r.key.slice(2) : null, r.name)));
   // a certificate belongs to the person: the file of each entity shows all of them, those filed for this entity first
   const docsOf = (acc: Accreditation) => docs.filter((d) => d.auditor_id === acc.auditor_id).sort((x, y) => (x.entity === acc.entity ? 0 : 1) - (y.entity === acc.entity ? 0 : 1));
-  const rowsFor = (e: string, kind: "auditor" | "investigator") => accs.filter((x) => x.entity === e && x.kind === kind).sort((x, y) => (x.status === "withdrawn" ? 1 : 0) - (y.status === "withdrawn" ? 1 : 0) || nameOf(auditorOf(x.auditor_id)).localeCompare(nameOf(auditorOf(y.auditor_id))));
+  const rowsFor = (e: string, kind: "auditor" | "investigator") => accs.filter((x) => x.entity === e && x.kind === kind).sort((x, y) => (x.status === "withdrawn" ? 1 : 0) - (y.status === "withdrawn" ? 1 : 0) || rankOf(x) - rankOf(y) || nameOf(auditorOf(x.auditor_id)).localeCompare(nameOf(auditorOf(y.auditor_id))));
   const live = accs.filter((x) => x.kind === "auditor" && x.status !== "withdrawn");
   const stateOf = (x: Accreditation) => accreditationState(x, auditsBy(auditorOf(x.auditor_id), x.entity, formOf(x.entity).validityMonths).length, t0);
   const open = accs.find((x) => x.kind === "auditor" && x.id === sp.acc) ?? (sp.a ? accs.find((x) => x.auditor_id === sp.a && x.kind === "auditor") : null) ?? null;
   // 09/12 (Guillaume) · closed: name, domain, function, internal / external, status. Opened: the rest, and the way to the file.
   const ROW = (x: Accreditation): QRow => {
     const e = x.entity; const f = formOf(e); const au = auditorOf(x.auditor_id); const st = stateOf(x); const g = x.status === "active" ? accreditationGaps(x, docsOf(x).length) : []; const n = auditsBy(au, e, f.validityMonths).length; const ng = auditsBy(au, null, f.validityMonths).length; const nd = docsOf(x).length;
-    return { key: x.id, open: open?.id === x.id, dim: x.status === "withdrawn", alert: g.length > 0,
-      name: nameOf(au), domain: x.domains.join(", ") || "—", fn: x.function ?? "—", side: x.external_org ? `External (${x.external_org})` : "Internal",
-      status: <span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span>,
+    // an accreditation that has run out, or runs out soon, is said on the closed line: something must be done before the auditor is used
+    const lapsed = x.status === "active" && st.tone === "red", due = x.status === "active" && st.tone === "amber";
+    return { key: x.id, open: open?.id === x.id, dim: x.status === "withdrawn", alert: g.length > 0 || lapsed,
+      name: nameOf(au), domain: x.domains.join(", ") || "—", fn: functionShown(mineOf(x), x.function), side: x.external_org ? `External (${x.external_org})` : "Internal",
+      status: lapsed ? <span className="pill red" style={{ whiteSpace: "nowrap" }} title="Listed as active, but the accreditation has run out: renew it (PRO-CM-04) before this auditor is used">To renew{st.until ? `, lapsed ${fr(st.until)}` : ""}</span>
+        : due ? <span className="pill amber" style={{ whiteSpace: "nowrap" }} title="The accreditation ends within 60 days">Active{st.until ? `, until ${fr(st.until)}` : ""}</span>
+        : <span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span>,
       body: <>
+        {lapsed && <p className="mb-3" style={{ color: "var(--red-ink)" }}><b>Accreditation to renew before this auditor is used.</b> It ran until {fr(st.until)} ({f.validityMonths} months from the decision of {fr(x.decided_on)}); the line of the list still says “Active”. Renew it in the accreditation file ({f.procedure}): a new decision and its date.</p>}
         <div className="qfields">
           <QField label="Date of training">{fr(x.training_date) || "—"}</QField>
           <QField label="Date of expiry">{x.expiry_note ?? (x.expiry ? fr(x.expiry) : "—")}</QField>
+          {mineOf(x).length > 0 && x.function && functionShown(mineOf(x), x.function) !== x.function && <QField label="Function written on the list">{x.function}</QField>}
           <QField label="Accreditation">{x.decided_on ? `${fr(x.decided_on)}${x.decided_by ? `, ${x.decided_by}` : ""}` : "—"}{x.status === "active" && <div className="mt-1"><span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span></div>}</QField>
           {x.status === "active" && !/^NIL/i.test(x.expiry_note ?? "") && <QField label={`Audits done in ${f.validityMonths} months`}>{n} for {e}{ng > n ? `, ${ng} in the group` : ""}</QField>}
           <QField label="File">{g.length ? <><span className="pill red">Incomplete</span><div className="mini" style={{ color: "var(--red-ink)" }}>{g.join(", ")}</div></> : <span className={"pill " + (x.status === "active" ? "green" : "")}>{nd} doc{nd === 1 ? "" : "s"}</span>}</QField>

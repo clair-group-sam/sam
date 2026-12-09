@@ -40,7 +40,7 @@ export async function saveInvestigator(fd: FormData) {
   const { data: cur } = await db().from("auditor_accreditations").select("*").eq("id", id).eq("kind", "investigator").maybeSingle();
   const before = cur as { id: string; entity: string } | null; if (!before || !inScope(s, before.entity)) fail("Line not found.");
   const status = str(fd, "status") ?? "active"; if (!["active", "in_qualification", "suspended", "withdrawn"].includes(status)) fail("Status not known.");
-  const row = { function: str(fd, "function"), domains: domainsOf(str(fd, "domains")), external_org: str(fd, "external_org"), training_date: str(fd, "training_date"), status, expiry: str(fd, "expiry"), expiry_note: str(fd, "expiry_note"), limitation: str(fd, "limitation"), list_ref: str(fd, "list_ref"), note: str(fd, "note"), updated_at: new Date().toISOString() };
+  const row = { function: str(fd, "function"), domains: domainsOf(str(fd, "domains")), external_org: str(fd, "external_org"), training_date: str(fd, "training_date"), status, expiry: str(fd, "expiry"), expiry_note: str(fd, "expiry_note"), limitation: str(fd, "limitation"), note: str(fd, "note"), updated_at: new Date().toISOString() };
   const { error } = await db().from("auditor_accreditations").update(row).eq("id", id); if (error) fail(error.message);
   await db().from("audit_log").insert({ actor: s.person?.id ?? null, entity: before!.entity, object_type: "investigator", object_id: id, action: "investigator_saved", before: cur, after: row });
   touch(); redirect(`/safe/investigators?open=${id}`);
