@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MsgToggle } from "@/components/MsgToggle";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -41,8 +42,9 @@ export default async function Communications({ searchParams }: { searchParams: P
   const st = open ? stats.get(open.id) : null;
   return (
     <>
-      <PageHeader eyebrow="Communication, Communications" title="Communications" sub={office ? "Messages to the staff of an entity, by post or by name: Inbox item, Teams card and e-mail, acknowledged one by one." : "Messages sent to you. Acknowledge the ones that ask for it."}
+      <PageHeader eyebrow="Promotion, Messages" title="Messages" sub={office ? "Messages to the staff of an entity, by post or by name: Inbox item, Teams card and e-mail, acknowledged one by one." : "Messages sent to you. Acknowledge the ones that ask for it."}
         right={office ? <Link className="btn primary" href="/comm/new">+ New communication</Link> : undefined} />
+      <MsgToggle on="info" />
       <div className="grid grid-cols-3 gap-4 mb-5">
         <Metric label="To acknowledge (me)" value={todo} tone={todo ? "amber" : "green"} hint={todo ? "messages waiting for you" : "nothing waiting"} />
         <Metric label={office ? "Sent" : "Received"} value={list.filter((c) => c.status === "sent").length} hint="in the working entity" />
