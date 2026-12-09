@@ -35,7 +35,7 @@ export default async function Investigators({ searchParams }: { searchParams: Pr
   const ROW = (x: Accreditation): QRow => {
     const d = daysTo(x.expiry, t0);
     return { key: x.id, open: sp.open === x.id, dim: x.status === "withdrawn", alert: x.status === "active" && d !== null && d < 0,
-      name: nameOf(x), domain: x.domains.join(", ") || "—", fn: functionShown(mineOf(x), x.function), side: x.external_org ? `External (${x.external_org})` : "Internal",
+      name: nameOf(x), domain: x.domains.join(", ") || "—", fn: functionShown(mineOf(x), x.function, ["SM"]), side: x.external_org ? `External (${x.external_org})` : "Internal",
       status: <span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span>,
       body: <>
         <div className="qfields">

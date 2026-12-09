@@ -67,7 +67,7 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
     // an accreditation that has run out, or runs out soon, is said on the closed line: something must be done before the auditor is used
     const lapsed = x.status === "active" && st.tone === "red", due = x.status === "active" && st.tone === "amber";
     return { key: x.id, open: open?.id === x.id, dim: x.status === "withdrawn", alert: g.length > 0 || lapsed,
-      name: nameOf(au), domain: x.domains.join(", ") || "—", fn: functionShown(mineOf(x), x.function), side: x.external_org ? `External (${x.external_org})` : "Internal",
+      name: nameOf(au), domain: x.domains.join(", ") || "—", fn: functionShown(mineOf(x), x.function, ["CMM"]), side: x.external_org ? `External (${x.external_org})` : "Internal",
       status: lapsed ? <span className="pill red" style={{ whiteSpace: "nowrap" }} title="Listed as active, but the accreditation has run out: renew it (PRO-CM-04) before this auditor is used">To renew{st.until ? `, lapsed ${fr(st.until)}` : ""}</span>
         : due ? <span className="pill amber" style={{ whiteSpace: "nowrap" }} title="The accreditation ends within 60 days">Active{st.until ? `, until ${fr(st.until)}` : ""}</span>
         : <span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span>,
@@ -76,7 +76,7 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
         <div className="qfields">
           <QField label="Date of training">{fr(x.training_date) || "—"}</QField>
           <QField label="Date of expiry">{x.expiry_note ?? (x.expiry ? fr(x.expiry) : "—")}</QField>
-          {mineOf(x).length > 0 && x.function && functionShown(mineOf(x), x.function) !== x.function && <QField label="Function written on the list">{x.function}</QField>}
+          {mineOf(x).length > 0 && x.function && functionShown(mineOf(x), x.function, ["CMM"]) !== x.function && <QField label="Function written on the list">{x.function}</QField>}
           <QField label="Accreditation">{x.decided_on ? `${fr(x.decided_on)}${x.decided_by ? `, ${x.decided_by}` : ""}` : "—"}{x.status === "active" && <div className="mt-1"><span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span></div>}</QField>
           {x.status === "active" && !/^NIL/i.test(x.expiry_note ?? "") && <QField label={`Audits done in ${f.validityMonths} months`}>{n} for {e}{ng > n ? `, ${ng} in the group` : ""}</QField>}
           <QField label="File">{g.length ? <><span className="pill red">Incomplete</span><div className="mini" style={{ color: "var(--red-ink)" }}>{g.join(", ")}</div></> : <span className={"pill " + (x.status === "active" ? "green" : "")}>{nd} doc{nd === 1 ? "" : "s"}</span>}</QField>
