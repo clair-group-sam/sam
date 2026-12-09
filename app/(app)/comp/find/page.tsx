@@ -24,6 +24,9 @@ export default async function Findings({ searchParams }: { searchParams: Promise
   let q = db.from("findings").select("*").order("due", { ascending: true, nullsFirst: false }).limit(1000);
   if (!(s.group && s.entity === "ALL")) q = q.in("entity", scope);
   const { data } = await q;
+  const t0d = new Date().toISOString().slice(0, 10);
+  const { data: pgs } = s.entity !== "ALL" ? await db.from("audit_programmes").select("starts_on,ends_on,status").eq("entity", s.entity) : { data: [] };
+  const cycleStart = ((pgs ?? []) as { starts_on: string; ends_on: string; status: string }[]).filter((p) => p.status !== "closed" && p.starts_on <= t0d && t0d <= p.ends_on).map((p) => p.starts_on).sort()[0] ?? null;
   const every = (data ?? []) as Finding[];
   // two registers (Guillaume 10/11): findings raised by the authority · findings we raise ourselves (internal audits, checks, subcontractors)
   const src = sp.src === "authority" ? "authority" : "internal";
@@ -96,7 +99,8 @@ export default async function Findings({ searchParams }: { searchParams: Promise
       })()}
       {src === "authority" && s.entity !== "ALL" && await mayReadPortals() && (() => { // 07/12 · sync with the civil aviation portal of the entity: ↓ read it into S.A.M., ↑ prepare our answers on it (never sent)
         const P = s.entity === "ASJMT" ? { key: "tmcad", label: "TMCAD" } : { key: "meteor", label: "METEOR" };
-        return <PortalReadButton key={s.entity} portals={[P]} entity={s.entity} title={`Sync with ${P.label}`} cta={`↓ Import from ${P.label}`} importAll extra={<PortalPrepareButton label={P.label} findings={every.filter((f) => f.source === "authority" && f.level !== "obs" && OPEN_STATUSES.includes(f.status) && f.entity === s.entity) /* observations are handled internally, nothing is written back */.map((f) => ({ id: f.id, number: f.number, ref: f.authority_ref ?? null, title: f.title }))} />} />;
+        const since = cycleStart; // observations: only those of the surveillance cycle in force are read
+        return <PortalReadButton key={s.entity} portals={[P]} entity={s.entity} title={`Sync with ${P.label}`} cta={`↓ Import from ${P.label}`} importAll since={since} extra={<PortalPrepareButton label={P.label} findings={every.filter((f) => f.source === "authority" && f.level !== "obs" && OPEN_STATUSES.includes(f.status) && f.entity === s.entity) /* observations are handled internally, nothing is written back */.map((f) => ({ id: f.id, number: f.number, ref: f.authority_ref ?? null, title: f.title }))} />} />;
       })()}
       <div className="seg mb-3" style={{ display: "inline-flex" }}>
         <Link href="/comp/find?src=internal" className={src === "internal" ? "on" : ""}>Internal findings <span className="mini">{every.filter((f) => f.source !== "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nInt}</span></Link>

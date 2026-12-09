@@ -100,7 +100,8 @@ async function readTmcad() {
 // METEOR (DSAC) is a single-page application: its screens load their data themselves. The reader listens to what the page receives
 // (it never builds a request of its own and never touches the session token), moves from screen to screen by the address only
 // (#dossiers, #dossiers/<version>, #constatations) and keeps a few fields per line. Runs in the page's own world.
-async function readMeteor() {
+async function readMeteor(opts = {}) {
+  const since = opts && opts.since; // 09/12 · start of the surveillance cycle in force: older observations are not read at all
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
   const iso = (s) => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(s || ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}/.test(s || "") ? s.slice(0, 10) : null; };
@@ -197,7 +198,8 @@ async function readMeteor() {
       // METEOR state is « En cours », closed history once « Sans suite » / « Clôturé »
       if (/observation/i.test(level) || /class[ée]e|non suivie/i.test(state)) { observations++;
         const nd = notifOf.get(String(num)) || null;
-        const done = /^(sans suite|cl[oô]tur|clos|ferm)/i.test(state) || (!!nd && nd < histBefore);
+        if (since && nd && nd < since) continue; // before the cycle in force: not wanted in S.A.M.
+        const done = /^(sans suite|cl[oô]tur|clos|ferm)/i.test(state) || (!since && !!nd && nd < histBefore);
         lines.push({ entity, kind: "finding", closed: done, number: `#${num}`, title, level: "Observation", status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: done ? undefined : "us", observation: true, notified: nd });
         continue; }
       if (/^(sans suite|cl[oô]tur|clos|ferm)/i.test(state)) { lines.push({ entity, kind: "finding", closed: true, number: `#${num}`, title, level, status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}` }); continue; }
@@ -238,6 +240,7 @@ async function readMeteor() {
       } catch (e) { skipped.push(`${l.number}: answer not read (${e && e.message || e})`); }
       l.requirement = [(Array.isArray(d.referenceListDto) ? d.referenceListDto.map((r) => r.label).join(", ") : ""), plain(d.detailRefReglementaire)].filter(Boolean).join(" ").slice(0, 300) || null;
       l.notified = iso(d.dateNotification); if (d.acteLibelle) l.origin = String(d.acteLibelle).trim();
+      if (l.observation && since && l.notified && l.notified < since) { l._drop = true; continue; } // seen only now that it is open: before the cycle
       if (Array.isArray(ac.actionList)) l.actions = ac.actionList.length;
       if (Array.isArray(ex) && ex.length) { // the last exchange, whatever the field names: the longest text and the latest date of the last item
         const flat = (o, out = []) => { for (const v of Object.values(o || {})) { if (v && typeof v === "object") flat(v, out); else if (typeof v === "string") out.push(v); } return out; };
@@ -247,6 +250,7 @@ async function readMeteor() {
     }
   } else skipped.push("Constatations: the list did not load");
   location.hash = "#";
+  for (let i = lines.length - 1; i >= 0; i--) if (lines[i]._drop) lines.splice(i, 1);
   return { account: head, entity, lines, observations, skipped, closed: typeof closedCount === "number" ? closedCount : 0 };
 }
 

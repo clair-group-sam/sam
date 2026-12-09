@@ -11,7 +11,7 @@ type Summary = Awaited<ReturnType<typeof receivePortalReading>>;
 const ACCOUNT: Record<string, string> = { ASFFR: "ASTONFLY", ASJFR: "ASTONJET" };
 /** `entity`: the entity chosen in the top bar; null in the Group view. Only its portals are asked for, and a METEOR session signed in with the other entity's account is not applied. */
 /** 07/12 · also on Compliance › Findings (civil aviation): `title`, `cta` and `extra` (the second button) change the card, the reading is the same. */
-export default function PortalReadButton({ portals, entity = null, title = "Authority portals", cta = "Read the portals", extra, importAll = false }: { portals: { key: string; label: string }[]; entity?: string | null; title?: string; cta?: string; extra?: ReactNode; importAll?: boolean }) {
+export default function PortalReadButton({ portals, entity = null, title = "Authority portals", cta = "Read the portals", extra, importAll = false, since = null }: { portals: { key: string; label: string }[]; entity?: string | null; title?: string; cta?: string; extra?: ReactNode; importAll?: boolean; since?: string | null }) {
   const router = useRouter(); const [ext, setExt] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null); const [sum, setSum] = useState<Summary | null>(null); const [notes, setNotes] = useState<string[]>([]);
   const reqId = useRef("");
@@ -43,7 +43,7 @@ export default function PortalReadButton({ portals, entity = null, title = "Auth
     };
     window.addEventListener("message", on); return () => window.removeEventListener("message", on);
   }, [router, entity]);
-  const start = () => { setSum(null); setNotes([]); reqId.current = Math.random().toString(36).slice(2); setBusy("Asking the S.A.M. Reader…"); window.postMessage({ type: "SAM_READ_PORTALS", id: reqId.current, portals: portals.map((p) => p.key) }, location.origin); };
+  const start = () => { setSum(null); setNotes([]); reqId.current = Math.random().toString(36).slice(2); setBusy("Asking the S.A.M. Reader…"); window.postMessage({ type: "SAM_READ_PORTALS", id: reqId.current, portals: portals.map((p) => p.key), since }, location.origin); };
   if (ext === undefined) return null;
   return (
     <section className="card mb-4">

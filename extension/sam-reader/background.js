@@ -25,9 +25,9 @@ chrome.runtime.onConnect.addListener((port) => {
         // portal's tab and S.A.M. asks every few seconds whether it has finished (short calls, the progress keeps the page informed).
         const world = P.world || "ISOLATED";
         await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, files: ["readers.js"] }); // the readers, defined in that world
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, args: [P.reader.name], func: (name) => {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, args: [P.reader.name, { since: req.since || null }], func: (name, opts) => {
           window.__samRead = { done: false };
-          Promise.resolve().then(() => window[name]()).then((r) => { window.__samRead = { done: true, r }; }, (e) => { window.__samRead = { done: true, r: { error: String(e && e.message || e) } }; }); } });
+          Promise.resolve().then(() => window[name](opts)).then((r) => { window.__samRead = { done: true, r }; }, (e) => { window.__samRead = { done: true, r: { error: String(e && e.message || e) } }; }); } });
         let res = null; const t0 = Date.now();
         while (!res && Date.now() - t0 < 60 * 60000) {
           await new Promise((r) => setTimeout(r, 3000));

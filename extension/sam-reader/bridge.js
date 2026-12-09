@@ -7,7 +7,7 @@ window.addEventListener("message", (ev) => {
   const port = chrome.runtime.connect({ name: "sam-read" });
   port.onMessage.addListener((msg) => window.postMessage({ type: "SAM_READER", id: m.id, ...msg }, location.origin));
   port.onDisconnect.addListener(() => window.postMessage({ type: "SAM_READER", id: m.id, done: true, disconnected: true }, location.origin));
-  port.postMessage({ portals: Array.isArray(m.portals) ? m.portals : ["tmcad"] });
+  port.postMessage({ portals: Array.isArray(m.portals) ? m.portals : ["tmcad"], since: typeof m.since === "string" ? m.since : null });
 });
 
 // 08/12 · « ↑ Prepare on METEOR / TMCAD »: same bridge, its own channel
