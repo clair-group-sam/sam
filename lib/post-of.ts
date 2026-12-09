@@ -30,6 +30,8 @@ export function rankInFunction(mine: { code: string; seat: "holder" | "deputy" }
   return /DEPUTY|ADJOINT|SUPPL/.test(w) ? 1 : 0;
 }
 /** The function to show: what the org chart says when it names the person, else what is written on the line. */
-export function functionShown(mine: { title: string; seat: "holder" | "deputy" }[], written: string | null | undefined): string {
+export function functionShown(mine: { code: string; title: string; seat: "holder" | "deputy" }[], written: string | null | undefined, first: string[] = []): string {
+  // someone who holds several posts is shown with the one the list is about (CMM for the auditors, SM for the investigators)
+  const own = mine.filter((p) => first.some((c) => p.code === c)); if (own.length) mine = own;
   return mine.length ? mine.map((p) => (p.seat === "deputy" ? `Deputy, ${p.title}` : p.title)).join("; ") : written ?? "—";
 }
