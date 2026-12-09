@@ -29,12 +29,12 @@ chrome.runtime.onConnect.addListener((port) => {
           window.__samRead = { done: false };
           Promise.resolve().then(() => window[name]()).then((r) => { window.__samRead = { done: true, r }; }, (e) => { window.__samRead = { done: true, r: { error: String(e && e.message || e) } }; }); } });
         let res = null; const t0 = Date.now();
-        while (!res && Date.now() - t0 < 30 * 60000) {
+        while (!res && Date.now() - t0 < 60 * 60000) {
           await new Promise((r) => setTimeout(r, 3000));
           const [p] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world, func: () => (window.__samRead && window.__samRead.done ? window.__samRead.r : null) });
           if (p?.result) res = p.result; else say({ progress: `Reading ${P.label}… ${Math.round((Date.now() - t0) / 1000)} s` });
         }
-        if (!res) res = { error: "The reading did not finish in 30 minutes" };
+        if (!res) res = { error: "The reading did not finish in 60 minutes" };
         results.push({ portal: key, label: P.label, ...res });
         // 07/12 · not signed in: the tab stays open and comes to the front, so the person signs in there and clicks again
         if (res.signIn) { try { await chrome.tabs.update(tab.id, { active: true }); } catch { /* */ } tab = null; }

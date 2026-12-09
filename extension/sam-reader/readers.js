@@ -179,6 +179,14 @@ async function readMeteor() {
   let observations = 0; const closedCount = 0;
   if (await go("#constatations", /\/constatations\/(\?|$)/)) {
     await sleep(1200); await loadAll();
+    // 09/12 · the notification date of each constatation, from what the list received (any field named like « notification »): an observation
+    // notified more than 24 months ago is history (no surveillance cycle is longer) and is not opened one by one — Astonjet SAS has ~140
+    const notifOf = new Map();
+    for (const x of cap.filter((y) => /\/constatations\/(\?|$)/.test(y.u))) { let arr; try { arr = JSON.parse(x.res); } catch { continue; }
+      const list = Array.isArray(arr) ? arr : Array.isArray(arr?.content) ? arr.content : Array.isArray(arr?.liste) ? arr.liste : [];
+      for (const o of list) { if (!o || typeof o !== "object") continue; const id = Object.values(o).find((v) => typeof v === "number" || /^\d{5,}$/.test(String(v)));
+        const k = Object.keys(o).find((kk) => /notif/i.test(kk) && o[kk]); if (id !== undefined && k) notifOf.set(String(id), iso(String(o[k]))); } }
+    const histBefore = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10);
     const T = [...document.querySelectorAll("table")].find((t) => /Intitul/i.test(txt(t.tHead || t.rows[0])));
     const rows = T ? [...T.tBodies[0].rows] : [];
 
@@ -188,8 +196,9 @@ async function readMeteor() {
       // 08/12 · observations are imported too (S.A.M. handles them internally; no answer is written back on METEOR): open while the
       // METEOR state is « En cours », closed history once « Sans suite » / « Clôturé »
       if (/observation/i.test(level) || /class[ée]e|non suivie/i.test(state)) { observations++;
-        const done = /^(sans suite|cl[oô]tur|clos|ferm)/i.test(state);
-        lines.push({ entity, kind: "finding", closed: done, number: `#${num}`, title, level: "Observation", status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: done ? undefined : "us", observation: true });
+        const nd = notifOf.get(String(num)) || null;
+        const done = /^(sans suite|cl[oô]tur|clos|ferm)/i.test(state) || (!!nd && nd < histBefore);
+        lines.push({ entity, kind: "finding", closed: done, number: `#${num}`, title, level: "Observation", status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: done ? undefined : "us", observation: true, notified: nd });
         continue; }
       if (/^(sans suite|cl[oô]tur|clos|ferm)/i.test(state)) { lines.push({ entity, kind: "finding", closed: true, number: `#${num}`, title, level, status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}` }); continue; }
       lines.push({ entity, kind: "finding", number: `#${num}`, title, level, due: iso(limit), status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: /attente de correction|à traiter|réponse attendue|refus/i.test(state) ? "us" : "authority" });
