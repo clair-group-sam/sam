@@ -58,7 +58,7 @@ export async function loadDeadlines(db: SupabaseClient, entities: string[], opts
   for (const w of rows(wat)) push("watch", w.entity!, w.due, w.id!, w.number ?? "", w.title ?? "", "Impact analysis to return", w.owner_role, "us", `/reg/watch/${w.id}`);
   for (const c of rows(cer)) push("certificate", c.entity!, c.valid_until, c.id!, c.registration ? `${c.kind} ${c.registration}` : c.kind ?? "", c.title ?? "", "Valid until this date: renew before", null, "us", `/docs/files?entity=${c.entity}`);
   for (const p of rows(prg)) push("review", p.entity!, p.next_review_on, p.id!, "Programme", p.title ?? "", "Annual review of the audit programme", "CMM", "us", `/comp/prog/${p.id}`);
-  for (const b of rows(brd)) for (const e of (b.entities?.length ? b.entities : [b.entity!]).filter((x) => entities.includes(x))) push("board", e, b.planned_on, b.id! + e, b.number ?? "", b.title ?? "", "Board planned: prepare the pack", "SM", "us", `/safe/comm/${b.id}`);
+  for (const b of rows(brd)) for (const e of (b.entities?.length ? b.entities : [b.entity!]).filter((x) => entities.includes(x))) push("board", e, b.planned_on, b.id! + e, b.number ?? "", b.title ?? "", "Board planned: prepare the pack", "SM", "us", `/dash/comm/${b.id}`);
   // NP-03 · the end of validity of the last signed sheet of each person on each form (12 months, MSM 4-5); a newer sheet in progress says so
   const seenCmp = new Set<string>(); const renewing = new Set<string>();
   for (const c of rows(cmp)) { const k = `${c.entity}|${c.form}|${(c.person_name ?? "").toLowerCase()}`;

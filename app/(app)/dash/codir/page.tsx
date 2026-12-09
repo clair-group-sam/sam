@@ -70,10 +70,10 @@ function OneEntity({ r, band }: { r: Review; band?: React.ReactNode }) {
       <Headline r={r} />
       {band}
       <section className="card areas">
-        <Area title={`Boards, ${b.kindLabel}`} link={{ href: "/safe/comm", label: "Open the committees" }} tone={b.next ? "green" : "amber"}>
-          <Fig label={b.last ? `last ${b.kindLabel}, ${d10(b.last.starts_at ?? b.last.planned_on)}` : `no ${b.kindLabel} held yet`} value={b.last ? b.last.number : "—"} href={b.last ? `/safe/comm/${b.last.id}` : undefined} hint={b.last ? `${b.last.decided} decisions recorded` : undefined} />
+        <Area title={`Boards, ${b.kindLabel}`} link={{ href: "/dash/comm", label: "Open the committees" }} tone={b.next ? "green" : "amber"}>
+          <Fig label={b.last ? `last ${b.kindLabel}, ${d10(b.last.starts_at ?? b.last.planned_on)}` : `no ${b.kindLabel} held yet`} value={b.last ? b.last.number : "—"} href={b.last ? `/dash/comm/${b.last.id}` : undefined} hint={b.last ? `${b.last.decided} decisions recorded` : undefined} />
           <Fig label="actions from it still open" value={b.openActions} tone={b.openActions ? "amber" : undefined} href="/safe/actions" />
-          <Fig label={b.next ? `next, ${d10(b.next.planned_on)}` : "next board"} value={b.next ? b.next.number : "not planned"} tone={b.next ? undefined : "amber"} href={b.next ? `/safe/comm/${b.next.id}` : "/safe/comm"} />
+          <Fig label={b.next ? `next, ${d10(b.next.planned_on)}` : "next board"} value={b.next ? b.next.number : "not planned"} tone={b.next ? undefined : "amber"} href={b.next ? `/dash/comm/${b.next.id}` : "/dash/comm"} />
           <Fig label="decisions pending, AM" value={r.decisions.am} tone={r.decisions.am ? "amber" : undefined} href="/home/tasks" />
           <Fig label="pending, CMM / SM" value={r.decisions.cmm} href="/home/tasks" />
         </Area>

@@ -1,4 +1,5 @@
 import { BulkConfirm } from "@/components/BulkConfirm";
+import { SafeTabs } from "@/components/SafeTabs";
 import Link from "next/link";
 import SourceMark from "@/components/SourceMark";
 import { redirect } from "next/navigation";
@@ -54,6 +55,7 @@ export default async function RiskAssessments({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader eyebrow="Safety, Risk management" title="Risk assessments" sub={`One-off, dated assessments, their lasting hazards are linked to the hazard log, ${scope.map((e) => MSM_REF[e] ?? e).join(", ")}`} />
+      <SafeTabs on="ra" />
       <RiskTabs on="ra" toMatch={toMatch} />
       <div className="grid grid-cols-5 gap-4 mb-5">
         <Metric label="Open assessments" value={openRa.filter((a) => a.status !== "accepted").length} hint={`${openRa.length} current`} />

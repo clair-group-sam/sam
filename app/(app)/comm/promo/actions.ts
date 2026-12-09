@@ -17,7 +17,7 @@ async function draftOf(id: string) {
   if (p.status !== "draft") fail("Published — it is not changed. Publish a new one (it can refer to this one).");
   return { s, p };
 }
-const touch = (id?: string) => { revalidatePath("/safe/promo"); if (id) revalidatePath(`/safe/promo/${id}`); revalidatePath("/home/tasks"); };
+const touch = (id?: string) => { revalidatePath("/comm/promo"); if (id) revalidatePath(`/comm/promo/${id}`); revalidatePath("/home/tasks"); };
 
 export async function createPromotion(fd: FormData) {
   const s = await sess(); const entity = str(fd, "entity");
@@ -29,7 +29,7 @@ export async function createPromotion(fd: FormData) {
   const { data, error } = await db().from("safety_promotions").insert({ entity, kind, number, title: title.slice(0, 200), audience, ack_required: kind !== "bulletin" || fd.get("ack") === "1",
     report_id: str(fd, "report_id"), investigation_id: str(fd, "investigation_id"), anonymous: kind === "survey", body: str(fd, "notes"), created_by: s.person?.id ?? null }).select("id").single();
   if (error || !data) fail(error?.message ?? "Not created.");
-  touch(); redirect(`/safe/promo/${(data as { id: string }).id}`);
+  touch(); redirect(`/comm/promo/${(data as { id: string }).id}`);
 }
 
 export async function savePromotion(fd: FormData) {
@@ -84,7 +84,7 @@ export async function publishPromotion(fd: FormData) {
   await db().from("safety_promotions").update({ status: "published", published_at: now, published_by: s.person?.id ?? null, due, updated_at: now }).eq("id", p.id);
   await db().from("safety_promotion_reads").upsert(people.map((person_id) => ({ promotion_id: p.id, person_id, sent_at: now })), { onConflict: "promotion_id,person_id", ignoreDuplicates: true });
   const verb = p.kind === "survey" ? "to answer" : p.ack_required ? "to acknowledge" : "to read";
-  const rows = people.map((owner_person) => ({ entity: p.entity, kind: "promo_read", title: `${p.number} — ${PROMO_KIND[p.kind].label.toLowerCase()} ${verb}`, detail: (p.summary ?? p.title).slice(0, 200), due, owner_person, status: "open", link: `/safe/promo/${p.id}`, ref_id: p.id }));
+  const rows = people.map((owner_person) => ({ entity: p.entity, kind: "promo_read", title: `${p.number} — ${PROMO_KIND[p.kind].label.toLowerCase()} ${verb}`, detail: (p.summary ?? p.title).slice(0, 200), due, owner_person, status: "open", link: `/comm/promo/${p.id}`, ref_id: p.id }));
   for (let k = 0; k < rows.length; k += 200) await db().from("tasks").insert(rows.slice(k, k + 200));
   touch(p.id);
 }

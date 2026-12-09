@@ -352,7 +352,7 @@ export function findingCard(t: TaskRow, f: FindingLite, reading?: { verdict: str
 }
 /** SAF-09 · the bulletin / notice itself on the card (summary + text, cut at ~1 800 characters) and one button: read / acknowledged. */
 export function promoCard(t: TaskRow, p: { id: string; kind: string; number: string; title: string; summary: string | null; body: string | null; ack_required: boolean }, state?: CardState): unknown {
-  const url = `${origin()}/safe/promo/${p.id}`;
+  const url = `${origin()}/comm/promo/${p.id}`;
   const text = (p.body ?? "").length > 1800 ? `${(p.body ?? "").slice(0, 1800)}… (continued in S.A.M.)` : p.body ?? "";
   const body: unknown[] = [
     { type: "TextBlock", text: `${t.entity} · ${p.kind === "notice" ? "Safety notice" : "Safety bulletin"} · ${p.number}`, size: "Small", weight: "Bolder", color: p.kind === "notice" ? "Attention" : "Accent", spacing: "None" },

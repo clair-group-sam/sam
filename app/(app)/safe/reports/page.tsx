@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SafeTabs } from "@/components/SafeTabs";
 import FlSync from "@/components/FlSync";
 import { REPORTS_ELSEWHERE } from "@/lib/entity-codes";
 import SourceMark from "@/components/SourceMark";
@@ -26,6 +27,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   return (
     <>
       <PageHeader eyebrow="Safety, Reports" title="Safety reports" sub="MOR clocks first, the 72 h run from receipt (in FlightLogger for Astonfly, in S.A.M. otherwise)" right={<Link href="/safe/new" className="btn">+ New report</Link>} />
+      <SafeTabs on="reports" />
       {scope.filter((e) => REPORTS_ELSEWHERE[e]).map((e) => <FlSync key={e} url={REPORTS_ELSEWHERE[e].url} />)}
       <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="Open" value={open.length} />

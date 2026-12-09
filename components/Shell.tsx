@@ -65,8 +65,9 @@ function useSlidePill(key: string, dep: string, sel: string) {
 export default function Shell({ session, children }: Props) {
   const path = usePathname();
   const [, mod = "home", rawSub = ""] = path.split("/");
-  const sub = SUB_PARENT[`${mod}/${rawSub}`] ?? rawSub; // 10/11 · Audits, Checks, Subcontractors are tabs of the Surveillance plan
   const role: RoleKey = session.role;
+  // 10/11 · a screen shown as a tab lights its parent entry — unless the role has it as an entry of its own (staff: « My reports »)
+  const sub = subsFor(role, mod).some((x) => x.id === rawSub) ? rawSub : SUB_PARENT[`${mod}/${rawSub}`] ?? rawSub;
   const mods = roleModules(role);
   const daily = mods.filter((m) => RAIL_DAILY.includes(m.id) && !m.erp);
   const rare = mods.filter((m) => !RAIL_DAILY.includes(m.id) && !RAIL_BOTTOM.includes(m.id) && !m.erp);

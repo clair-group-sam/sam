@@ -69,7 +69,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
     add("Regulatory watch", "/reg/watch", rows(wat).map((w) => ({ href: `/reg/watch/${w.id}`, code: w.number ?? "", title: w.title ?? "", entity: w.entity ?? undefined })));
     add("Projects", "/proj/boards", rows(prj).map((p) => ({ href: `/proj/boards/${p.id}`, title: p.title ?? "", sub: p.status ?? "", entity: p.entity ?? undefined })));
     add("CAA applications", "/proj/auth", rows(fil).map((f) => ({ href: `/proj/auth/${f.id}`, code: f.portal_ref ?? "", title: f.title ?? "", sub: f.stage ?? "", entity: f.entity ?? undefined })));
-    add("Committees and meetings", "/safe/comm", rows(com).map((c) => ({ href: `/safe/comm/${c.id}`, code: c.number ?? "", title: c.title ?? "", sub: c.status ?? "", entity: c.entity ?? undefined })));
+    add("Committees and meetings", "/dash/comm", rows(com).map((c) => ({ href: `/dash/comm/${c.id}`, code: c.number ?? "", title: c.title ?? "", sub: c.status ?? "", entity: c.entity ?? undefined })));
     add("People", "/users/book", rows(ppl).map((p) => ({ href: `/users/book?open=${p.id}`, title: p.display_name ?? "", sub: p.job_title ?? "", entity: p.home_entity ?? undefined })));
   }
   const total = groups.reduce((n, g) => n + g.hits.length, 0) - (groups.some((g) => g.label.startsWith("Text of")) ? 1 : 0);

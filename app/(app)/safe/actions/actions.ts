@@ -45,7 +45,7 @@ export async function createAction(fd: FormData) {
   }
   if (a.report_id) await db().from("report_events").insert({ report_id: a.report_id, kind: "action", actor: s.person?.id ?? null, note: `Action ${a.number} raised — ${a.title}` });
   await log(a.id, "created", s.person?.id ?? null, `${a.number} raised by ${s.name}`);
-  touch(a); if (row.spi_id) revalidatePath(`/safe/over/spi/${row.spi_id}`); if (row.committee_id) revalidatePath(`/safe/comm/${row.committee_id}`); if (row.investigation_id) revalidatePath(`/safe/inv/${row.investigation_id}`);
+  touch(a); if (row.spi_id) revalidatePath(`/safe/over/spi/${row.spi_id}`); if (row.committee_id) revalidatePath(`/dash/comm/${row.committee_id}`); if (row.investigation_id) revalidatePath(`/safe/inv/${row.investigation_id}`);
   if (finding) { revalidatePath(`/comp/find/${finding}`); return; }
   if (watch) { revalidatePath(`/reg/watch/${watch}`); return; }
   if (str(fd, "stay")) return;

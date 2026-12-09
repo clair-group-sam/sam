@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SafeTabs } from "@/components/SafeTabs";
 import SourceMark from "@/components/SourceMark";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
@@ -24,6 +25,7 @@ export default async function Mocs({ searchParams }: { searchParams: Promise<{ s
   return (
     <>
       <PageHeader eyebrow="Safety, Management of change" title="Management of change" sub="ORO.GEN.200(a)(3), MSM §3.4, every change gets its risk assessment, signed off by the most relevant NP (the AM decides on a red residual risk), before it is implemented. Its lasting hazards are linked to the hazard log." right={mayEditRisk(s) ? <Link href="/safe/moc/new" className="btn primary">+ New MOC</Link> : undefined} />
+      <SafeTabs on="moc" />
       <RiskTabs on="moc" toMatch={toMatch} />
       <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="In risk assessment" value={all.filter((r) => r.status === "draft" && live(r)).length} />

@@ -1,4 +1,5 @@
 import { fr } from "@/lib/dates";
+import { SafeTabs } from "@/components/SafeTabs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
@@ -28,6 +29,7 @@ export default async function Investigations({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader eyebrow="Safety, Safety assurance" title="Investigations" sub="Internal safety investigation of a report: scope, facts and timeline, analysis of the contributing factors, causes, conclusions and safety recommendations, just culture, no blame." right={<>{tab("", "Open")}{tab("closed", "Closed")}{tab("all", "All")}</>} />
+      <SafeTabs on="inv" />
       <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="Open" value={open.length} />
         <Metric label="Overdue" value={open.filter((i) => invLate(i)).length} tone={open.some((i) => invLate(i)) ? "red" : undefined} />

@@ -17,7 +17,7 @@ async function desk(entity: string | null): Promise<Session> {
 }
 async function load(id: string): Promise<Committee> { const { data } = await db().from("committees").select("*").eq("id", id).single(); if (!data) fail("Meeting not found."); return data as Committee; }
 const log = (committee_id: string, kind: string, actor: string | null, note: string) => db().from("committee_events").insert({ committee_id, kind, actor, note });
-const touch = (id?: string) => { revalidatePath("/safe/comm"); if (id) revalidatePath(`/safe/comm/${id}`); revalidatePath("/safe/over"); };
+const touch = (id?: string) => { revalidatePath("/dash/comm"); if (id) revalidatePath(`/dash/comm/${id}`); revalidatePath("/safe/over"); };
 
 /** Plan a meeting: number, standing agenda of the MSM, attendees from the posts (SRB) or the SM (SAG). */
 export async function planCommittee(fd: FormData) {
@@ -34,7 +34,7 @@ export async function planCommittee(fd: FormData) {
   if (error || !data) fail(error?.message ?? "Not created.");
   const id = (data as { id: string }).id;
   await log(id, "planned", s.person?.id ?? null, `${number} planned on ${on} by ${s.name}`);
-  touch(id); redirect(`/safe/comm/${id}`);
+  touch(id); redirect(`/dash/comm/${id}`);
 }
 
 export async function updateCommittee(fd: FormData) {
@@ -111,8 +111,8 @@ export async function issueMinutes(fd: FormData) {
   await db().from("committees").update({ status: "closed", closed_at: now, closed_by: s.person?.id ?? null, updated_at: now }).eq("id", c.id);
   const people = new Set(c.attendees.map((a) => a.person_id).filter(Boolean) as string[]);
   type T = { entity: string; kind: string; title: string; detail: string; due: string; owner_person: string | null; owner_role: string | null; status: string; link: string; ref_id: string };
-  const rows: T[] = [...people].filter((p) => p !== s.person?.id).map((p) => ({ entity: c.entity, kind: "committee_minutes", title: `${c.number} — minutes to read`, detail: `${c.title}: minutes issued, with the decisions and the actions assigned.`, due: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), owner_person: p, owner_role: null, status: "open", link: `/safe/comm/${c.id}`, ref_id: c.id }));
-  if (!c.attendees.some((a) => /\bAM\b/.test(a.role ?? "") && a.person_id)) rows.push({ entity: c.entity, kind: "committee_minutes", title: `${c.number} — minutes to read`, detail: `${c.title}: minutes issued.`, due: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), owner_person: null, owner_role: "AM", status: "open", link: `/safe/comm/${c.id}`, ref_id: c.id });
+  const rows: T[] = [...people].filter((p) => p !== s.person?.id).map((p) => ({ entity: c.entity, kind: "committee_minutes", title: `${c.number} — minutes to read`, detail: `${c.title}: minutes issued, with the decisions and the actions assigned.`, due: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), owner_person: p, owner_role: null, status: "open", link: `/dash/comm/${c.id}`, ref_id: c.id }));
+  if (!c.attendees.some((a) => /\bAM\b/.test(a.role ?? "") && a.person_id)) rows.push({ entity: c.entity, kind: "committee_minutes", title: `${c.number} — minutes to read`, detail: `${c.title}: minutes issued.`, due: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), owner_person: null, owner_role: "AM", status: "open", link: `/dash/comm/${c.id}`, ref_id: c.id });
   if (rows.length) await db().from("tasks").insert(rows);
   await log(c.id, "closed", s.person?.id ?? null, `minutes issued by ${s.name} — ${rows.length} reader(s)`);
   touch(c.id);

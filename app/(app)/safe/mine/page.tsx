@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SafeTabs } from "@/components/SafeTabs";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -21,6 +22,7 @@ export default async function MyReports() {
   return (
     <>
       <PageHeader eyebrow="Safety, My reports" title="My reports" sub="What you reported, where it stands, and what was done with it." right={<Link href="/safe/new" className="btn primary">+ Report an event</Link>} />
+      {s.role !== "user" && <SafeTabs on="mine" />}
       {!reps.length && <section className="card"><div className="cb">You have not sent any report yet (anonymous reports are not listed here).</div></section>}
       {reps.map((r) => {
         const ev = events.filter((e) => e.report_id === r.id);

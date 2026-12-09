@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SafeTabs } from "@/components/SafeTabs";
 import { fr as frd } from "@/lib/dates";
 import SourceMark from "@/components/SourceMark";
 import { redirect } from "next/navigation";
@@ -66,6 +67,7 @@ export default async function HazardLog({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader eyebrow="Safety, Risk management" title="Hazard log" sub={`Each lasting hazard once, with its current rating, reviewed at the SRB, reassessed with each new occurrence, ${scope.map((e) => MSM_REF[e] ?? e).join(", ")}`} />
+      <SafeTabs on="risk" />
       <RiskTabs on="log" toMatch={toMatch} />
       <div className="grid grid-cols-3 md:grid-cols-6 gap-4 mb-5">
         <Metric label="Hazards in the log" value={live.length} hint={`${new Set(live.map((h) => h.assessment_id)).size} entries`} />

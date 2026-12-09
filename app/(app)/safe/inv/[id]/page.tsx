@@ -111,7 +111,7 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
             </div></section>}
 
           {i.status === "closed" && mayEdit(s, i) && <section className="card mb-5"><div className="ch"><span className="eyebrow">Share the lessons learned</span></div>
-            <div className="cb"><p className="mini mb-2">A de-identified safety bulletin drafted from this investigation, sent to the people concerned.</p><Link className="btn" href={`/safe/promo?inv=${i.id}${i.report_id ? `&report=${i.report_id}` : ""}`}>+ Safety bulletin</Link></div></section>}
+            <div className="cb"><p className="mini mb-2">A de-identified safety bulletin drafted from this investigation, sent to the people concerned.</p><Link className="btn" href={`/comm/promo?inv=${i.id}${i.report_id ? `&report=${i.report_id}` : ""}`}>+ Safety bulletin</Link></div></section>}
 
           <section className="card"><div className="ch"><span className="eyebrow">History</span></div>
             <ul className="cb mini" style={{ display: "grid", gap: 4 }}>{((ev ?? []) as { at: string; kind: string; note: string | null }[]).map((e, k) => <li key={k}><span className="mono">{frdt(e.at)} UTC</span> · {e.note ?? e.kind}</li>)}</ul></section>

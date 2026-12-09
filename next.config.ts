@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "10mb" }, staleTimes: { dynamic: 0, static: 0 } },
   // headless Chromium for the PDF export (DOC-13): kept out of the bundle, its binary shipped with the route
   serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
+  // 09/12 · Committees moved to Management, Safety promotion to Communication & promotion: old links (Teams cards, mails) still land
+  async redirects() { return [{ source: "/safe/comm/:path*", destination: "/dash/comm/:path*", permanent: false }, { source: "/safe/comm", destination: "/dash/comm", permanent: false },
+    { source: "/safe/promo/:path*", destination: "/comm/promo/:path*", permanent: false }, { source: "/safe/promo", destination: "/comm/promo", permanent: false }]; },
   outputFileTracingIncludes: { "/api/docs/pdf/[id]": ["./node_modules/@sparticuz/chromium/bin/**"], "/api/risk/pdf/[id]": ["./node_modules/@sparticuz/chromium/bin/**"], "/set/core": ["./supabase/migrations/**"] },
 };
 export default nextConfig;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SafeTabs } from "@/components/SafeTabs";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -34,6 +35,7 @@ export default async function Mor({ searchParams }: { searchParams: Promise<{ t?
   return (
     <>
       <PageHeader eyebrow="Safety, Reporting to the authority" title="MOR / ECCAIRS" sub="Mandatory occurrence reports: filed within 72 h of receipt in S.A.M. (376/2014 art. 4(8)), then the 30-day and final (3-month) reports to the authority (art. 13(4)). Imported reports show what ECCAIRS holds: sent or not sent." />
+      <SafeTabs on="mor" />
       <div className="grid grid-cols-5 gap-4 mb-5">
         <Metric label="To decide or file (72 h)" value={reg.filter((r) => r.st === "to_file").length + undecided.filter((r) => !r.late).length} tone={reg.some((r) => r.st === "to_file") || undecided.some((r) => !r.late) ? "amber" : undefined} hint={undecided.some((r) => !r.late) ? `${undecided.filter((r) => !r.late).length} waiting for the MOR decision` : undefined} />
         <Metric label="Past 72 h" value={reg.filter((r) => r.st === "late").length + undecided.filter((r) => r.late).length} tone={reg.some((r) => r.st === "late") || undecided.some((r) => r.late) ? "red" : undefined} hint={undecided.some((r) => r.late) ? `${undecided.filter((r) => r.late).length} with the MOR decision not taken` : undefined} />

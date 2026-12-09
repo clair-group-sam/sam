@@ -28,11 +28,11 @@ export default async function SafetyPromotion({ searchParams }: { searchParams: 
   const R = (rd ?? []) as { promotion_id: string; read_at: string | null; acknowledged_at: string | null; answered_at: string | null }[];
   const rate = (p: Promotion) => { const r = R.filter((x) => x.promotion_id === p.id); const done = r.filter((x) => p.kind === "survey" ? x.answered_at : p.ack_required ? x.acknowledged_at : x.read_at).length; return r.length ? `${done} / ${r.length}` : "—"; };
   const todo = all.filter((p) => p.status === "published" && M.has(p.id) && !(p.kind === "survey" ? M.get(p.id)!.answered_at : p.ack_required ? M.get(p.id)!.acknowledged_at : M.get(p.id)!.read_at));
-  const tab = (k: string, l: string) => <Link key={k} href={k ? `/safe/promo?k=${k}` : "/safe/promo"} className={"btn" + ((sp.k ?? "") === k ? " on" : "")}>{l}</Link>;
+  const tab = (k: string, l: string) => <Link key={k} href={k ? `/comm/promo?k=${k}` : "/comm/promo"} className={"btn" + ((sp.k ?? "") === k ? " on" : "")}>{l}</Link>;
   const y = String(new Date().getUTCFullYear());
   return (
     <>
-      <PageHeader eyebrow="Safety, Safety promotion" title={writer ? "Safety promotion" : "Safety bulletins"} sub="Safety bulletins (lessons learned, trends), safety notices (short, urgent, action required) and safety surveys, sent to the people concerned, reading and answers recorded." right={<>{tab("", "All")}{tab("bulletin", "Bulletins")}{tab("notice", "Notices")}{tab("survey", "Surveys")}</>} />
+      <PageHeader eyebrow="Communication & promotion, Safety promotion" title={writer ? "Safety promotion" : "Safety bulletins"} sub="Safety bulletins (lessons learned, trends), safety notices (short, urgent, action required) and safety surveys, sent to the people concerned, reading and answers recorded." right={<>{tab("", "All")}{tab("bulletin", "Bulletins")}{tab("notice", "Notices")}{tab("survey", "Surveys")}</>} />
       {writer && <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label={`Bulletins ${y}`} value={all.filter((p) => p.kind === "bulletin" && (p.published_at ?? "").startsWith(y)).length} />
         <Metric label={`Notices ${y}`} value={all.filter((p) => p.kind === "notice" && (p.published_at ?? "").startsWith(y)).length} />
@@ -40,13 +40,13 @@ export default async function SafetyPromotion({ searchParams }: { searchParams: 
         <Metric label="Drafts" value={all.filter((p) => p.status === "draft").length} tone={all.some((p) => p.status === "draft") ? "amber" : undefined} />
       </div>}
       {todo.length > 0 && <section className="card mb-5"><div className="ch"><span className="eyebrow">For you</span><span className="mini">{todo.length}</span></div>
-        <div className="cb grid gap-1">{todo.map((p) => <Link key={p.id} href={`/safe/promo/${p.id}`} className="flex gap-2 items-center"><span className="mono">{p.number}</span><b className="flex-1">{p.title}</b><span className="pill amber">{p.kind === "survey" ? "To answer" : p.ack_required ? "To acknowledge" : "To read"}</span></Link>)}</div></section>}
+        <div className="cb grid gap-1">{todo.map((p) => <Link key={p.id} href={`/comm/promo/${p.id}`} className="flex gap-2 items-center"><span className="mono">{p.number}</span><b className="flex-1">{p.title}</b><span className="pill amber">{p.kind === "survey" ? "To answer" : p.ack_required ? "To acknowledge" : "To read"}</span></Link>)}</div></section>}
       <section className="card mb-5">
         <table className="tbl"><thead><tr><th style={{ width: 160 }}>Number</th><th>Title</th><th style={{ width: 120 }}>Published</th>{writer && <th style={{ width: 110 }}>{"Read / sent"}</th>}<th style={{ width: 130 }}>Status</th></tr></thead>
           <tbody>{rows.map((p) => (
             <tr key={p.id}>
-              <td className="mono"><Link className="underline" href={`/safe/promo/${p.id}`}>{p.number}</Link><SourceMark source={p.source} id={p.source_ref} />{scope.length > 1 && <div><span className={"ent " + p.entity}>{p.entity}</span></div>}</td>
-              <td><Link href={`/safe/promo/${p.id}`}><b>{p.title}</b></Link><div className="mini">{PROMO_KIND[p.kind]?.label}, {AUDIENCE[p.audience]}{p.summary ? `, ${p.summary.slice(0, 120)}` : ""}</div></td>
+              <td className="mono"><Link className="underline" href={`/comm/promo/${p.id}`}>{p.number}</Link><SourceMark source={p.source} id={p.source_ref} />{scope.length > 1 && <div><span className={"ent " + p.entity}>{p.entity}</span></div>}</td>
+              <td><Link href={`/comm/promo/${p.id}`}><b>{p.title}</b></Link><div className="mini">{PROMO_KIND[p.kind]?.label}, {AUDIENCE[p.audience]}{p.summary ? `, ${p.summary.slice(0, 120)}` : ""}</div></td>
               <td className="mono">{(p.issued_on ?? p.published_at)?.slice(0, p.issued_on ? 7 : 10) ?? "—"}</td>
               {writer && <td className="mini">{p.status === "draft" ? "—" : p.source === "webmanuals" ? "history" : rate(p)}</td>}
               <td><span className={"pill " + (PROMO_STATUS[p.status]?.[1] ?? "")}>{PROMO_STATUS[p.status]?.[0]}</span></td>

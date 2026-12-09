@@ -1,4 +1,5 @@
 import { fr } from "@/lib/dates";
+import { SafeTabs } from "@/components/SafeTabs";
 import { redirect } from "next/navigation";
 import { getSession, basePost } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -80,6 +81,7 @@ export default async function Investigators({ searchParams }: { searchParams: Pr
             </div>
             <input name="external_org" className="inp" placeholder="External company, if not staff" />
             <div className="flex justify-end"><button className="btn primary">Add to the list</button></div></form></details> : undefined} />
+      <SafeTabs on="investigators" />
 
       <div className="grid grid-cols-3 gap-4 mb-5">
         <Metric label="Qualified investigators" value={active.length} tone={active.length ? "green" : undefined} hint={ents.length > 1 ? "lines on the lists" : undefined} />

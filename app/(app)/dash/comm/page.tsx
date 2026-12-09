@@ -27,14 +27,14 @@ export default async function Committees({ searchParams }: { searchParams: Promi
     const need = CADENCE[e]?.perYear ?? 2; const monthsLeft = 12 - Number(today.slice(5, 7));
     return { held, need, next: planned.sort((a, b) => (a.planned_on ?? "").localeCompare(b.planned_on ?? ""))[0], short: held + planned.filter((c) => (c.planned_on ?? "").startsWith(y)).length < need, monthsLeft };
   };
-  const tab = (k: string, l: string) => <Link key={k} href={k ? `/safe/comm?k=${k}` : "/safe/comm"} className={"btn" + ((sp.k ?? "") === k ? " on" : "")}>{l}</Link>;
+  const tab = (k: string, l: string) => <Link key={k} href={k ? `/dash/comm?k=${k}` : "/dash/comm"} className={"btn" + ((sp.k ?? "") === k ? " on" : "")}>{l}</Link>;
   const upcoming = rows.filter((c) => c.status === "planned" && (c.planned_on ?? "") >= today).sort((a, b) => (a.planned_on ?? "").localeCompare(b.planned_on ?? ""));
   const toClose = rows.filter((c) => c.status === "held" || (c.status === "planned" && (c.planned_on ?? "") < today));
   const past = rows.filter((c) => !upcoming.includes(c) && !toClose.includes(c));
   const Row = ({ c }: { c: Committee }) => (
     <tr>
-      <td className="mono"><Link className="underline" href={`/safe/comm/${c.id}`}>{c.number}</Link><SourceMark source={c.source} />{(scope.length > 1 || isJoint(c)) && <div className="flex gap-1">{c.entities.map((e) => <span key={e} className={"ent " + e}>{e}</span>)}</div>}</td>
-      <td><Link href={`/safe/comm/${c.id}`}><b>{c.title}</b></Link><div className="mini">{isJoint(c) ? `Joint meeting ${entitiesLabel(c)}, ` : ""}{kindName(c.entity, c.kind)}{c.location ? `, ${c.location}` : ""}</div></td>
+      <td className="mono"><Link className="underline" href={`/dash/comm/${c.id}`}>{c.number}</Link><SourceMark source={c.source} />{(scope.length > 1 || isJoint(c)) && <div className="flex gap-1">{c.entities.map((e) => <span key={e} className={"ent " + e}>{e}</span>)}</div>}</td>
+      <td><Link href={`/dash/comm/${c.id}`}><b>{c.title}</b></Link><div className="mini">{isJoint(c) ? `Joint meeting ${entitiesLabel(c)}, ` : ""}{kindName(c.entity, c.kind)}{c.location ? `, ${c.location}` : ""}</div></td>
       <td className="mono">{fr(c.planned_on)}</td>
       <td className="mini">{c.attendees.filter((a) => a.present).length ? `${c.attendees.filter((a) => a.present).length} present` : `${c.attendees.length} invited`}</td>
       <td><span className={"pill " + (c.status === "planned" && (c.planned_on ?? "") < today ? "amber" : STATUS[c.status]?.[1] ?? "")}>{c.status === "planned" && (c.planned_on ?? "") < today ? "Date passed, record it" : STATUS[c.status]?.[0]}</span></td>
@@ -44,7 +44,7 @@ export default async function Committees({ searchParams }: { searchParams: Promi
       <tbody>{list.map((c) => <Row key={c.id} c={c} />)}{!list.length && <tr><td colSpan={5} className="p-5 mini">{empty}</td></tr>}</tbody></table>);
   return (
     <>
-      <PageHeader eyebrow="Safety, Safety assurance" title="Committees" sub="Safety Review Board, strategic, chaired by the AM, organised by the SM, with the nominated persons; Safety Action Groups, implementation on a topic, reporting to the SRB. Minutes record attendees, decisions and assigned actions." right={<>{tab("", "All")}{tab("srb", "Review boards")}{tab("sag", "Action groups")}</>} />
+      <PageHeader eyebrow="Management, Committees" title="Committees" sub="Safety Review Board, strategic, chaired by the AM, organised by the SM, with the nominated persons; Safety Action Groups, implementation on a topic, reporting to the SRB. Minutes record attendees, decisions and assigned actions." right={<>{tab("", "All")}{tab("srb", "Review boards")}{tab("sag", "Action groups")}</>} />
       <div className="grid gap-4 mb-5" style={{ gridTemplateColumns: `repeat(${Math.min(5, scope.length + 1)}, minmax(0, 1fr))` }}>
         {scope.filter((e) => e !== "ASTFR" || all.some((c) => c.entities.includes("ASTFR"))).map((e) => { const k = cad(e); return <Metric key={e} label={`${kindShort(e, "srb")} ${y}, ${e}`} value={`${k.held} / ${k.need}`} tone={k.short && k.monthsLeft < 3 ? "red" : k.short ? "amber" : "green"} hint={k.next ? `next ${frd(k.next.planned_on)}` : `${CADENCE[e]?.label ?? ""} (${CADENCE[e]?.ref ?? ""})`} />; })}
         <Metric label="Minutes to issue" value={toClose.length} tone={toClose.length ? "amber" : undefined} hint="held, or date passed" />
