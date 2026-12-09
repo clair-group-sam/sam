@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LibTabs } from "@/components/LibTabs";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/Page";
@@ -17,8 +18,9 @@ export default async function Drop() {
   const ents = (s.group ? ENTS4 : s.entities).map((e) => ({ code: e, name: ENT[e]?.name ?? e }));
   return (
     <>
-      <PageHeader eyebrow="Documents, Certificates & Validities" title="Drop a document" sub="Insurance, approval, authority letter, aircraft document… SAM reads it and proposes where it goes; you confirm or choose another place."
+      <PageHeader eyebrow="Documents, Library" title="Drop a document" sub="Insurance, approval, authority letter, aircraft document… SAM reads it and proposes where it goes; you confirm or choose another place."
         right={<Link href="/docs/files" className="btn">‹ Certificates & Validities</Link>} />
+      <LibTabs on="drop" />
       <DropDocument entities={ents} kinds={CERT_KINDS} />
     </>
   );

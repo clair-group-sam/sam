@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LibTabs } from "@/components/LibTabs";
 import { fr as frd } from "@/lib/dates";
 import SourceMark from "@/components/SourceMark";
 import { redirect } from "next/navigation";
@@ -156,6 +157,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
     <>
       <PageHeader eyebrow="Documents, Library" title="Document library" sub="Each manual is revised and approved as a whole."
         right={canCreate ? <><Link href="/docs/drop" className="btn">+ Drop a document</Link><Link href={`/docs/new${s.entity !== "ALL" ? `?entity=${s.entity}` : ""}`} className="btn primary">+ New manual</Link></> : undefined} />
+      <LibTabs on="lib" drop={s.role !== "user"} />
       <form className="card mb-5" action="/docs/lib" method="get">
         <div className="p-3 flex gap-2">
           <input name="q" defaultValue={q} placeholder="Search the manuals by title, chapter or text, e.g. sous-traitance, MEL, dégivrage" className="flex-1 border border-line rounded-lg px-4 py-2.5 text-sm" />

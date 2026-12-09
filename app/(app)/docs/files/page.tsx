@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LibTabs } from "@/components/LibTabs";
 import { fr as frd } from "@/lib/dates";
 import { redirect } from "next/navigation";
 import { mayCreateManual } from "@/lib/create";
@@ -89,8 +90,9 @@ export default async function Certificates({ searchParams }: { searchParams: Pro
   );
   return (
     <>
-      <PageHeader eyebrow="Documents, Certificates & Validities" title="Certificates & Validities" sub={`Organisation approvals and aircraft documents, with their validity. Alerts at 90 / 30 / 7 days (DOC-10).${qe ? `, ${qe}` : ""}${qf ? ` › ${qf}` : ""}`}
+      <PageHeader eyebrow="Documents, Library" title="Certificates & validities" sub={`Organisation approvals and aircraft documents, with their validity. Alerts at 90 / 30 / 7 days (DOC-10).${qe ? `, ${qe}` : ""}${qf ? ` › ${qf}` : ""}`}
         right={<>{superseded > 0 && <Link className="btn" href={all ? "/docs/files" : "/docs/files?all=1"}>{all ? "Hide superseded" : `Show superseded (${superseded})`}</Link>}{canDrop && <Link className="btn primary" href="/docs/drop">+ Drop a document</Link>}</>} />
+      <LibTabs on="files" drop={s.role !== "user"} />
       <div className="grid grid-cols-3 gap-4 mb-5">
         <Metric label="Certificates" value={rows.length} />
         <Metric label="Expiring ≤ 90 days" value={soon.length - expired.length} tone={soon.length - expired.length ? "amber" : undefined} />
