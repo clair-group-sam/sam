@@ -14,7 +14,7 @@ import { today } from "@/lib/authority";
 import { computeKpis } from "@/lib/compliance-kpi";
 
 /* COMP-00 · Compliance overview, redone 10/11 (Guillaume: « trop d'informations, pas classé, pas visuel »). Per entity: what needs attention first,
- * then three families — Surveillance (are we checking?), Findings (what is open?), Means (people, indicators, texts) — each a bar or a count you
+ * then three families — Surveillance (are we checking?), Findings (what is open?), Means (people, indicators, texts: the regulatory watch is here) — each a bar or a count you
  * read at a glance, each a link to its list. Every number computed live. */
 type Tone = "red" | "amber" | "green" | "";
 type Part = { n: number; tone: Tone | "blue" | "grey"; label: string };
@@ -126,12 +126,12 @@ export default async function ComplianceOverview() {
                     <Row href="/comp/find?src=internal&tab=open" label="Internal findings" value={I.length} tone={lateI ? "red" : undefined} sub={`audits, checks, subcontractors${lateI ? `, ${lateI} past due` : ""}`} parts={[{ n: I.filter((f) => NP_TURN.includes(f.status)).length, tone: "amber", label: "waiting for the analysis" }, { n: I.filter((f) => CMM_TURN.includes(f.status)).length, tone: "blue", label: "with Compliance" }, { n: I.filter((f) => f.status === "accepted").length, tone: "green", label: "plan in progress" }]} />
                     <Row href="/comp/find?src=authority&tab=open" label="Civil aviation findings" value={A.length} tone={lateA ? "red" : undefined} sub={`raised by the authority${lateA ? `, ${lateA} past due` : ""}`} parts={[{ n: st.filter((x) => x === "Answer to send").length, tone: "amber", label: "answer to send" }, { n: st.filter((x) => x.startsWith("Sent")).length, tone: "blue", label: "awaiting the authority" }, { n: st.filter((x) => x.startsWith("Refused") || x === "Proof refused").length, tone: "red", label: "refused, to rework" }, { n: st.filter((x) => x.startsWith("Accepted") || x.startsWith("Proof accepted")).length, tone: "green", label: "accepted, plan / proof under way" }, { n: Ao.length, tone: "grey", label: "observations, handled internally" }]} />
                   </>; })()}
-                  <Row href="/reg/watch" label="Regulatory watch" value={c.wo.n} tone={c.wo.late ? "red" : undefined} sub={`open regulatory changes${c.wo.late ? `, ${c.wo.late} past their return date` : ""}`} parts={[{ n: c.wo.an, tone: "amber", label: "to analyse (does it concern us?)" }, { n: c.wo.app, tone: "blue", label: "applicable, the change is being made" }, { n: c.wo.done, tone: "green", label: "done, Compliance to close" }, { n: c.wo.info, tone: "grey", label: "for information, to close" }]} />
                 </div>
                 <div className="ovcol"><div className="ovh"><Icon name="users" size={16} /> Means <span className="mini">people, indicators, texts</span></div>
                   <Link href={`/comp/kpi?ent=${e}`} className="ovrow"><div className="ovtop"><span className="ovl">Indicators ENR-CM-06</span><span className="ovv">{c.kv.filter((v) => v.status === "on_target").length} / {c.kv.filter((v) => v.status !== "n_a").length}</span></div>
                     <div className="ovdots">{c.kv.map((v) => <span key={v.code} className={"ovdot " + (v.status === "on_target" ? "green" : v.status === "alert" ? "amber" : v.status === "off_target" ? "red" : "grey")} title={`${v.code} · ${v.status.replace("_", " ")}`}>{v.code}</span>)}</div><div className="ovs">on target, of the measurable ones</div></Link>
                   <Row href="/comp/auditors" label="Auditors" value={c.roster.ok + c.roster.bad} parts={[{ n: c.roster.ok, tone: "green", label: "file complete" }, { n: c.roster.bad, tone: "red", label: "file incomplete" }]} />
+                  <Row href="/reg/watch" label="Regulatory watch" value={c.wo.n} tone={c.wo.late ? "red" : undefined} sub={`open regulatory changes${c.wo.late ? `, ${c.wo.late} past their return date` : ""}`} parts={[{ n: c.wo.an, tone: "amber", label: "to analyse (does it concern us?)" }, { n: c.wo.app, tone: "blue", label: "applicable, the change is being made" }, { n: c.wo.done, tone: "green", label: "done, Compliance to close" }, { n: c.wo.info, tone: "grey", label: "for information, to close" }]} />
 
                 </div>
               </div>
