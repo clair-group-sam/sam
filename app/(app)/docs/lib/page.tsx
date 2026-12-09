@@ -69,7 +69,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       adm.from("tasks").select("title,link,entity").eq("owner_person", s.person.id).eq("kind", "reading").eq("status", "open").order("due").limit(8),
     ]);
     favs = ((f.data ?? []) as { manual_id: string }[]).map((x) => byId.get(x.manual_id)).filter(Boolean) as Row[];
-    recent = ((v.data ?? []) as { manual_id: string }[]).map((x) => byId.get(x.manual_id)).filter(Boolean).slice(0, 8) as Row[];
+    recent = ((v.data ?? []) as { manual_id: string }[]).map((x) => byId.get(x.manual_id)).filter(Boolean).slice(0, 3) as Row[]; // 09/12 (Guillaume) · three lines only
     toRead = ((t.data ?? []) as { title: string; link: string; entity: string }[]).filter((x) => s.entity === "ALL" || x.entity === s.entity);
   }
   const realRows = rows.filter((r) => !isTestData(r.manual.code, r.manual.title)); // FB-024
