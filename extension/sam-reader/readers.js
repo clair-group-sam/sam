@@ -124,7 +124,22 @@ async function readMeteor() {
   const go = async (hash, re, ms = 15000) => { cap.length = 0; if (location.hash === hash || /^#(dossiers|constatations)$/.test(hash)) { location.hash = "#"; await sleep(900); cap.length = 0; } location.hash = hash; const t0 = Date.now(); while (Date.now() - t0 < ms) { if (got(re) !== undefined) { await sleep(900); return true; } await sleep(250); } return false; };
   // the lists load 50 lines, then more as the page is scrolled: scroll until nothing new comes
   const rowsOf = () => { const T = [...document.querySelectorAll("table")].sort((x, y) => y.rows.length - x.rows.length)[0]; return T ? T.rows.length : 0; };
-  const loadAll = async () => { let n = rowsOf(); for (let i = 0; i < 12 && n >= 50; i++) { window.scrollTo(0, document.documentElement.scrollHeight); for (const el of document.querySelectorAll("*")) if (el.scrollHeight > el.clientHeight + 40 && el.clientHeight > 200) el.scrollTop = el.scrollHeight; await sleep(1500); const m = rowsOf(); if (m <= n) break; n = m; } return n; };
+  // 09/12 · METEOR draws 50 lines, then 50 more when the list is scrolled to its end (a real scroll: the page listens to wheel / scroll).
+  // Scroll until the table holds the count METEOR announces (« Nombre de constatations : N »), waiting up to 6 s for each batch.
+  const loadAll = async () => {
+    const want = () => { const m = /Nombre de (?:constatations|dossiers)\s*:\s*(\d+)/i.exec(document.body.innerText); return m ? Number(m[1]) : null; };
+    let n = rowsOf();
+    for (let i = 0; i < 60; i++) {
+      const target = want(); if (target !== null ? n - 1 >= target : n < 50) break;
+      const se = document.scrollingElement || document.documentElement;
+      se.scrollTop = se.scrollHeight; window.scrollTo(0, se.scrollHeight);
+      for (const el of document.querySelectorAll("*")) if (el.scrollHeight > el.clientHeight + 40 && el.clientHeight > 200) { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event("scroll")); }
+      window.dispatchEvent(new Event("scroll")); document.dispatchEvent(new WheelEvent("wheel", { deltaY: 2000, bubbles: true }));
+      let m = n; for (let k = 0; k < 24 && m <= n; k++) { await sleep(250); m = rowsOf(); }
+      if (m <= n) { se.scrollTop = Math.max(0, se.scrollHeight - 2 * innerHeight); await sleep(300); continue; } // nudge up, then down again
+      n = m;
+    }
+    return n; };
   const lines = [], skipped = [];
   // 1. dossiers (the list shows the open ones)
   if (await go("#dossiers", /\/dossier\/listForSearch/)) {
