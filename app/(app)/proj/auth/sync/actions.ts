@@ -146,7 +146,14 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
   const db = supabaseAdmin();
   const { data: rd } = await db.from("portal_readings").select("read_on,source,lines").eq("id", readingId).maybeSingle();
   const reading = rd as { read_on: string; source: string | null; lines: unknown } | null; if (!reading) return { ok: false, error: "Reading not found", opened: 0, closed: 0, history: 0, failed: [] };
-  const lines = parseLines(reading.lines).filter((l) => l.kind === "finding" && (s.group || s.entities.includes(l.entity)));
+  const lines0 = parseLines(reading.lines).filter((l) => l.kind === "finding" && (s.group || s.entities.includes(l.entity)));
+  // 09/12 (Guillaume) · an observation is opened for internal handling only when notified since the start of the surveillance cycle in force;
+  // older ones (« classée / non suivie » for years on METEOR) come as closed history
+  const { data: pg } = await db.from("audit_programmes").select("entity,starts_on,ends_on,status").in("entity", [...new Set(lines0.map((l) => l.entity))]);
+  const cycleStart = (e: string) => ((pg ?? []) as { entity: string; starts_on: string; ends_on: string; status: string }[]).filter((p) => p.entity === e && p.status !== "closed" && p.starts_on <= reading.read_on && reading.read_on <= p.ends_on).map((p) => p.starts_on).sort()[0] ?? null;
+  const oldObs = new Set<string>();
+  const lines = lines0.map((l) => { const st = cycleStart(l.entity);
+    if (!l.closed && /obs/i.test(l.level ?? "") && st && l.notified && l.notified < st) { oldObs.add(l.key); return { ...l, closed: true }; } return l; });
   const { nextFindingNumber, syncFindingTasks } = await import("@/lib/findings"); const { fr: frd } = await import("@/lib/dates");
   const authOf = (l: { url: string | null }) => (/meteor|dsac/i.test(`${reading.source} ${l.url ?? ""}`) ? "DSAC" : /tmcad|centrik|totalaoc/i.test(`${reading.source} ${l.url ?? ""}`) ? "TM-CAD" : null);
   const out = { ok: true, opened: 0, closed: 0, history: 0, failed: [] as string[] };
@@ -165,7 +172,7 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
   for (const l of lines) {
     const { data: ex } = await db.from("findings").select("id,status").eq("entity", l.entity).eq("authority_ref", l.number).limit(1);
     const f = (ex ?? [])[0] as { id: string; status: string } | undefined;
-    const closedNote = `Closed by ${authOf(l) ?? "the authority"} (“${l.status}” read on the portal on ${frd(reading.read_on)})`;
+    const closedNote = oldObs.has(l.key) ? `Observation « ${l.status} » on the portal, notified ${frd(l.notified)}, before the surveillance cycle in force: kept as history, not handled` : `Closed by ${authOf(l) ?? "the authority"} (“${l.status}” read on the portal on ${frd(reading.read_on)})`;
     if (f) {
       if (!l.closed && !["closed", "cancelled"].includes(f.status)) { const d = decisions(l); if (Object.keys(d).length) await db.from("findings").update({ ...d, portal_status: l.status, portal_read_on: reading.read_on }).eq("id", f.id); }
       { const ans = answerOf(l); if (Object.keys(ans).length) await db.from("findings").update(ans).eq("id", f.id); } // the portal's text wins when it has one
