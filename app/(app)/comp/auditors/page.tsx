@@ -9,6 +9,7 @@ import { AUDITOR_DOMAINS, auditorRoster, daysTo, sameAuditor, splitAuditor, type
 import { ACC_STATUS, ACC_TONE, accreditationGaps, accreditationState, formOf, type Accreditation } from "@/lib/auditor-forms";
 import { today } from "@/lib/authority";
 import { addAccreditation, removeDoc, saveAccreditation, saveAuditor, uploadDoc } from "./actions";
+import QualifiedList, { QField, type QRow } from "@/components/QualifiedList";
 
 type Sp = { a?: string; acc?: string };
 /* COMP-05 · Internal auditors, as in our manuals (07/12, Guillaume): per entity the ENR-CM-09 « List of qualified auditors (and investigators) »
@@ -54,26 +55,33 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
   const rowsFor = (e: string, kind: "auditor" | "investigator") => accs.filter((x) => x.entity === e && x.kind === kind).sort((x, y) => (x.status === "withdrawn" ? 1 : 0) - (y.status === "withdrawn" ? 1 : 0) || nameOf(auditorOf(x.auditor_id)).localeCompare(nameOf(auditorOf(y.auditor_id))));
   const live = accs.filter((x) => x.kind === "auditor" && x.status !== "withdrawn");
   const stateOf = (x: Accreditation) => accreditationState(x, auditsBy(auditorOf(x.auditor_id), x.entity, formOf(x.entity).validityMonths).length, t0);
-  const ROW = (x: Accreditation) => {
-              const e = x.entity; const f = formOf(e); const au = auditorOf(x.auditor_id); const st = stateOf(x); const g = x.status === "active" ? accreditationGaps(x, docsOf(x).length) : []; const n = auditsBy(au, e, f.validityMonths).length; const ng = auditsBy(au, null, f.validityMonths).length;
-              return <tr key={x.id} className="rowlink" style={x.status === "withdrawn" ? { opacity: 0.55 } : g.length ? { background: "var(--terra-s)" } : undefined}>
-                <td><Link className="stretch" href={`/comp/auditors?acc=${x.id}#auditor`}><b>{nameOf(au)}</b></Link>{x.note && x.status === "withdrawn" && <div className="mini">{x.note}</div>}</td>
-                <td className="mini">{x.domains.join(", ") || "—"}{x.limitation && <div style={{ color: "var(--amber-ink)" }}>{x.limitation}</div>}</td>
-                <td className="mini">{x.function ?? "—"}</td>
-                <td className="mini">{x.external_org ? `External (${x.external_org})` : "Internal"}</td>
-                <td className="mini">{fr(x.training_date)}</td>
-                <td><span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span></td>
-                <td className="mini">{x.expiry_note ?? (x.expiry ? fr(x.expiry) : "—")}</td>
-                <td className="mini">{x.decided_on ? `${fr(x.decided_on)}${x.decided_by ? `, ${x.decided_by}` : ""}` : "—"}{x.status === "active" && <div><span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span>{!/^NIL/i.test(x.expiry_note ?? "") && <> {n} audit{n === 1 ? "" : "s"} done for {e} in {f.validityMonths} months{ng > n ? `, ${ng} in the group` : ""}</>}</div>}</td>
-                <td>{g.length ? <><span className="pill red">Incomplete</span><div className="mini" style={{ color: "var(--red-ink)" }}>{g.join(", ")}</div></> : x.status === "active" ? <span className="pill green">{docsOf(x).length} doc{docsOf(x).length === 1 ? "" : "s"}</span> : <span className="mini">{docsOf(x).length} doc{docsOf(x).length === 1 ? "" : "s"}</span>}</td></tr>; };
+  const open = accs.find((x) => x.kind === "auditor" && x.id === sp.acc) ?? (sp.a ? accs.find((x) => x.auditor_id === sp.a && x.kind === "auditor") : null) ?? null;
+  // 09/12 (Guillaume) · closed: name, domain, function, internal / external, status. Opened: the rest, and the way to the file.
+  const ROW = (x: Accreditation): QRow => {
+    const e = x.entity; const f = formOf(e); const au = auditorOf(x.auditor_id); const st = stateOf(x); const g = x.status === "active" ? accreditationGaps(x, docsOf(x).length) : []; const n = auditsBy(au, e, f.validityMonths).length; const ng = auditsBy(au, null, f.validityMonths).length; const nd = docsOf(x).length;
+    return { key: x.id, open: open?.id === x.id, dim: x.status === "withdrawn", alert: g.length > 0,
+      name: nameOf(au), domain: x.domains.join(", ") || "—", fn: x.function ?? "—", side: x.external_org ? `External (${x.external_org})` : "Internal",
+      status: <span className={"pill " + (ACC_TONE[x.status] ?? "")} style={{ whiteSpace: "nowrap" }}>{ACC_STATUS[x.status]}</span>,
+      body: <>
+        <div className="qfields">
+          <QField label="Date of training">{fr(x.training_date) || "—"}</QField>
+          <QField label="Date of expiry">{x.expiry_note ?? (x.expiry ? fr(x.expiry) : "—")}</QField>
+          <QField label="Accreditation">{x.decided_on ? `${fr(x.decided_on)}${x.decided_by ? `, ${x.decided_by}` : ""}` : "—"}{x.status === "active" && <div className="mt-1"><span className={"pill " + st.tone}>{st.until ? `until ${fr(st.until)}` : st.label}</span></div>}</QField>
+          {x.status === "active" && !/^NIL/i.test(x.expiry_note ?? "") && <QField label={`Audits done in ${f.validityMonths} months`}>{n} for {e}{ng > n ? `, ${ng} in the group` : ""}</QField>}
+          <QField label="File">{g.length ? <><span className="pill red">Incomplete</span><div className="mini" style={{ color: "var(--red-ink)" }}>{g.join(", ")}</div></> : <span className={"pill " + (x.status === "active" ? "green" : "")}>{nd} doc{nd === 1 ? "" : "s"}</span>}</QField>
+          {x.limitation && <QField label="Limitation"><span style={{ color: "var(--amber-ink)" }}>{x.limitation}</span></QField>}
+          {x.note && <QField label="Note">{x.note}</QField>}
+        </div>
+        <div className="mt-3"><Link className="btn sm" href={`/comp/auditors?acc=${x.id}#auditor`}>Open the accreditation file</Link></div>
+      </> };
+  };
   const gaps = live.map((x) => ({ x, g: accreditationGaps(x, docsOf(x).length) })).filter((r) => r.g.length && r.x.status === "active");
-  const open = accs.find((x) => x.id === sp.acc) ?? (sp.a ? accs.find((x) => x.auditor_id === sp.a && x.kind === "auditor") : null) ?? null;
   const openAud = open ? auditorOf(open.auditor_id) : null;
   return (
     <>
       <PageHeader eyebrow="Compliance, Internal auditors" title="Internal auditors"
         tag={<span className="flex gap-2" style={{ flexWrap: "wrap" }}>{ents.map((e) => <span key={e} className="pill" title={`${formOf(e).list} · ${formOf(e).wm}`}><span className="entdot" style={{ background: ENT_COLOR[e] ?? "var(--field)" }} /><b>ENR-CM-09</b> · {MSM_REF[e] ?? "MSM"}{ents.length > 1 ? ` · ${e}` : ""}</span>)}</span>}
-        sub="The list of qualified auditors and investigators (ENR-CM-09) as published in Web Manuals, and each auditor's accreditation checklist (PRO-CM-04) with its evidence. The CMM grants the accreditation for a field and a period; an audit led by someone off the list, or outside his field, is flagged on the audit."
+        sub="The list of qualified auditors (ENR-CM-09 §1.1) as published in Web Manuals, and each auditor's accreditation checklist (PRO-CM-04) with its evidence. Open a line for its dates, its accreditation and its file. The CMM grants the accreditation for a field and a period; an audit led by someone off the list, or outside his field, is flagged on the audit."
         right={desk ? <details className="inlineedit" style={{ position: "relative" }}><summary className="btn">+ Auditor</summary>
           <form action={saveAuditor} className="card cb grid gap-2" style={{ position: "absolute", right: 0, top: 36, width: 460, zIndex: 5 }}>
             <label><span className="mini">Person (staff)</span><select name="person" className="inp" defaultValue=""><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>
@@ -91,7 +99,7 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
         <Metric label="Qualified auditors" value={live.filter((x) => x.status === "active").length} tone="green" hint={ents.length > 1 ? "lines on the lists" : undefined} />
         <Metric label="Renewal due" value={live.filter((x) => x.status === "active" && stateOf(x).tone !== "green").length} hint={`accreditation ending ≤ 60 d or lapsed (${ents.map((e) => `${e} ${formOf(e).validityMonths} months`).join(", ")})`} tone={live.some((x) => x.status === "active" && stateOf(x).tone === "red") ? "red" : live.some((x) => x.status === "active" && stateOf(x).tone === "amber") ? "amber" : undefined} />
         <Metric label="In qualification" value={live.filter((x) => x.status === "in_qualification").length} hint="checklist in progress" tone={live.some((x) => x.status === "in_qualification") ? "amber" : undefined} />
-        <Metric label="Investigators" value={accs.filter((x) => x.kind === "investigator" && x.status === "active").length} hint="ENR-CM-09 §1.2" />
+        <Metric label="Files incomplete" value={gaps.length + noFile.length} hint="an audit led by one of them does not count as qualified" tone={gaps.length + noFile.length ? "red" : "green"} />
       </div>
 
       {ents.map((e) => { const f = formOf(e); const A = rowsFor(e, "auditor"), I = rowsFor(e, "investigator"); const listRef = A.find((x) => x.list_ref)?.list_ref ?? I.find((x) => x.list_ref)?.list_ref; return (
@@ -99,11 +107,8 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
           <div className="ch" style={{ flexWrap: "wrap", gap: 8 }}><span><span className="entdot" style={{ background: ENT_COLOR[e] ?? "var(--field)" }} /><b>{f.list}</b> <span className="mini">· {ENT[e]?.name ?? e}</span></span><span className="mini">{listRef ? `as published: ${listRef}` : "not published in Web Manuals yet"} · {f.wm}</span></div>
           <div className="cb" style={{ padding: 0 }}>
             <div className="mini" style={{ padding: "8px 14px 0", fontWeight: 700 }}>1.1 List of qualified auditors</div>
-            {!A.length ? <p className="p-4 mini">No auditor on this list yet.</p> : <table className="tbl">{/* 07/12 · one table, internal and external as sub-headings, so the columns line up */}<thead><tr><th>Auditor</th><th>Domain</th><th>Function</th><th>Internal / External</th><th>Date of training</th><th>Status</th><th>Date of expiry</th><th>Accreditation</th><th>File</th></tr></thead><tbody>{([["Internal auditors", A.filter((x) => !x.external_org)], ["External auditors (subcontracted)", A.filter((x) => !!x.external_org)]] as [string, Accreditation[]][]).filter(([, L]) => L.length).flatMap(([label, L]) => [<tr key={label}><td colSpan={9} className="mini" style={{ background: "var(--gray1)", color: "var(--slate6)", fontWeight: 700, padding: "6px 14px" }}>{label}, {L.length}</td></tr>, ...L.map(ROW)])}</tbody></table>}
-            <p className="mini" style={{ padding: "4px 14px 10px" }}>Note: the auditor must be independent of the activity being audited.</p>
-            {I.length > 0 && <><div className="mini" style={{ padding: "8px 14px 0", fontWeight: 700, borderTop: "1px solid var(--line)" }}>1.2 List of qualified internal investigators</div>
-              <table className="tbl"><thead><tr><th>Investigator</th><th>Domain</th><th>Function</th><th>Internal / External</th><th>Date of training</th><th>Status</th><th>Date of expiry</th></tr></thead><tbody>{I.map((x) => <tr key={x.id}><td><b>{nameOf(auditorOf(x.auditor_id))}</b></td><td className="mini">{x.domains.join(", ")}</td><td className="mini">{x.function ?? "—"}</td><td className="mini">{x.external_org ? `External (${x.external_org})` : "Internal"}</td><td className="mini">{fr(x.training_date)}</td><td><span className={"pill " + (ACC_TONE[x.status] ?? "")}>{ACC_STATUS[x.status]}</span></td><td className="mini">{x.expiry_note ?? fr(x.expiry)}</td></tr>)}</tbody></table>
-              <p className="mini" style={{ padding: "4px 14px 10px" }}>Note: when updating this file, do not forget to update ENR-CM-01.</p></>}
+            <QualifiedList who="Auditor" empty="No auditor on this list yet." groups={[{ label: "Internal auditors", rows: A.filter((x) => !x.external_org).map(ROW) }, { label: "External auditors (subcontracted)", rows: A.filter((x) => !!x.external_org).map(ROW) }]} />
+            <p className="mini" style={{ padding: "8px 14px 10px" }}>Note: the auditor must be independent of the activity being audited.{I.length > 0 && <> The qualified internal investigators of this list ({I.filter((x) => x.status === "active").length}) are kept in <Link className="underline" href="/safe/investigators">Safety, Investigators</Link>.</>}</p>
           </div>
         </section>); })}
 
@@ -141,7 +146,7 @@ export default async function Auditors({ searchParams }: { searchParams: Promise
                   <div className="grid grid-cols-3 gap-2"><label><span className="mini">Decision (CMM)</span><select name="decision" className="inp" defaultValue={open.decision ?? ""}><option value="">pending</option><option value="yes">Accredited</option><option value="no">Not accredited</option></select></label><label><span className="mini">Date</span><input type="date" name="decided_on" className="inp" defaultValue={open.decided_on ?? ""} /></label><label><span className="mini">Accredited by</span><input name="decided_by" className="inp" defaultValue={open.decided_by ?? ""} placeholder={`${s.name} (CMM)`} /></label></div>
                   <label><span className="mini">Note</span><textarea name="note" className="inp" rows={2} defaultValue={open.note ?? ""} /></label>
                   <div className="flex justify-end"><button className="btn primary">Save the accreditation</button></div></form></details>}
-              {desk && <details><summary className="mini">Add {nameOf(openAud)} to another entity's list</summary><form action={addAccreditation} className="flex gap-2 mt-2"><input type="hidden" name="auditor" value={openAud.id} /><select name="entity" className="inp" style={{ marginTop: 0 }}>{ENTS4.map((e) => <option key={e} value={e}>{e}</option>)}</select><select name="kind" className="inp" style={{ marginTop: 0 }}><option value="auditor">as auditor</option><option value="investigator">as investigator</option></select><button className="btn sm">Add</button></form></details>}
+              {desk && <details><summary className="mini">Add {nameOf(openAud)} to another entity's list</summary><form action={addAccreditation} className="flex gap-2 mt-2"><input type="hidden" name="auditor" value={openAud.id} /><select name="entity" className="inp" style={{ marginTop: 0 }}>{ENTS4.map((e) => <option key={e} value={e}>{e}</option>)}</select><input type="hidden" name="kind" value="auditor" /><button className="btn sm">Add</button></form></details>}
             </div></section>
           <section className="card"><div className="ch"><span className="eyebrow">Auditor file, {D.length} document{D.length === 1 ? "" : "s"}</span><span className="mini">{open.entity}</span></div><div className="cb">
             <table className="tbl"><tbody>{D.map((d) => { const dd = daysTo(d.valid_until, t0); return <tr key={d.id}><td>{d.url ? <a href={d.url} target="_blank" rel="noreferrer"><b>{d.name}</b> ↗</a> : d.path ? <a href={`/api/files/${d.path}`} target="_blank" rel="noreferrer"><b>{d.name}</b></a> : <b>{d.name}</b>}<div className="mini">{d.kind ?? ""}{d.issued_on ? `, ${fr(d.issued_on)}` : ""}{d.url ? ", SharePoint" : ""}{d.entity && d.entity !== open.entity ? `, filed for ${d.entity}` : ""}</div></td><td className={dd !== null && dd < 0 ? "late" : "mini"}>{d.valid_until ? `valid until ${fr(d.valid_until)}` : ""}{dd !== null && dd <= 90 && <div className="mini">{dd < 0 ? "expired" : `${dd} d`}</div>}</td>{desk && <td><form action={removeDoc}><input type="hidden" name="id" value={d.id} /><button className="btn sm">Remove</button></form></td>}</tr>; })}{!D.length && <tr><td className="mini">No document yet.</td></tr>}</tbody></table>

@@ -1318,3 +1318,21 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
 /* 07/12 · finding level as a coloured number (level 1 red, 2 amber, 3 / observation grey-blue) */
 .lvdot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:700;color:#fff;background:var(--slate5)}
 .lvdot.l1{background:var(--state-red)}.lvdot.l2{background:var(--amber-ink)}.lvdot.l3{background:var(--slate5)}.lvdot.lobs{background:var(--cyan6)}
+
+/* COMP-05 / SAF · qualified auditors and investigators: one line per person, the rest on opening it */
+.qlist{font-size:14px}
+.qhead,.qrow>summary{display:grid;grid-template-columns:minmax(150px,1.3fr) minmax(120px,1.3fr) minmax(120px,1.2fr) minmax(110px,1fr) 150px 18px;gap:12px;align-items:center;padding:9px 14px}
+.qhead{font-size:12px;font-weight:600;color:var(--slate6);border-bottom:1px solid var(--line)}
+.qgroup{background:var(--gray1);color:var(--slate6);font-weight:700;font-size:12px;padding:6px 14px}
+.qrow{border-bottom:1px solid var(--gray1)}
+.qrow>summary{list-style:none;cursor:pointer}.qrow>summary::-webkit-details-marker{display:none}
+.qrow>summary:hover{background:var(--gray05)}
+.qrow .qn{font-weight:600}
+.qrow .qchev{color:var(--slate6);transition:transform .15s ease}
+.qrow[open]>summary{background:var(--gray05)}.qrow[open] .qchev{transform:rotate(90deg)}
+.qrow.dim>summary{opacity:.55}
+.qrow.alert>summary{background:var(--terra-s)}
+.qbody{padding:12px 14px 16px;border-top:1px solid var(--line);background:var(--white)}
+.qfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 18px}
+.qfield .mini{color:var(--slate6);margin-bottom:2px}
+@media (max-width:820px){.qhead{display:none}.qrow>summary{grid-template-columns:1fr auto 18px;row-gap:2px}.qrow>summary>span:nth-child(2),.qrow>summary>span:nth-child(3),.qrow>summary>span:nth-child(4){grid-column:1 / -1}.qrow>summary>span:nth-child(5){grid-column:2;grid-row:1}.qrow>summary>.qchev{grid-column:3;grid-row:1}}
