@@ -25,8 +25,9 @@ export default async function Findings({ searchParams }: { searchParams: Promise
   if (!(s.group && s.entity === "ALL")) q = q.in("entity", scope);
   const { data } = await q;
   const t0d = new Date().toISOString().slice(0, 10);
-  const { data: pgs } = s.entity !== "ALL" ? await db.from("audit_programmes").select("starts_on,ends_on,status").eq("entity", s.entity) : { data: [] };
-  const cycleStart = ((pgs ?? []) as { starts_on: string; ends_on: string; status: string }[]).filter((p) => p.status !== "closed" && p.starts_on <= t0d && t0d <= p.ends_on).map((p) => p.starts_on).sort()[0] ?? null;
+  const { data: pgs } = s.entity !== "ALL" ? await db.from("audit_programmes").select("entity,starts_on,ends_on,status,cycle_months").eq("entity", s.entity) : { data: [] };
+  const { oversightSince } = await import("@/lib/audit-programme");
+  const cycleStart = s.entity !== "ALL" ? oversightSince((pgs ?? []) as never, s.entity, t0d) : null; // the cycle in force and the one before
   const every = (data ?? []) as Finding[];
   // two registers (Guillaume 10/11): findings raised by the authority · findings we raise ourselves (internal audits, checks, subcontractors)
   const src = sp.src === "authority" ? "authority" : "internal";
@@ -99,7 +100,7 @@ export default async function Findings({ searchParams }: { searchParams: Promise
       })()}
       {src === "authority" && s.entity !== "ALL" && await mayReadPortals() && (() => { // 07/12 · sync with the civil aviation portal of the entity: ↓ read it into S.A.M., ↑ prepare our answers on it (never sent)
         const P = s.entity === "ASJMT" ? { key: "tmcad", label: "TMCAD" } : { key: "meteor", label: "METEOR" };
-        const since = cycleStart; // observations: only those of the surveillance cycle in force are read
+        const since = cycleStart; // findings and observations: the cycle in force and the previous one only
         return <PortalReadButton key={s.entity} portals={[P]} entity={s.entity} title={`Sync with ${P.label}`} cta={`↓ Import from ${P.label}`} importAll since={since} extra={<PortalPrepareButton label={P.label} findings={every.filter((f) => f.source === "authority" && f.level !== "obs" && OPEN_STATUSES.includes(f.status) && f.entity === s.entity) /* observations are handled internally, nothing is written back */.map((f) => ({ id: f.id, number: f.number, ref: f.authority_ref ?? null, title: f.title }))} />} />;
       })()}
       <div className="seg mb-3" style={{ display: "inline-flex" }}>

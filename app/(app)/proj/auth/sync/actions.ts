@@ -149,15 +149,19 @@ export async function importAllFindings(readingId: string): Promise<{ ok: boolea
   const lines0 = parseLines(reading.lines).filter((l) => l.kind === "finding" && (s.group || s.entities.includes(l.entity)));
   // 09/12 (Guillaume) · an observation is opened for internal handling only when notified since the start of the surveillance cycle in force;
   // older ones (« classée / non suivie » for years on METEOR) come as closed history
-  const { data: pg } = await db.from("audit_programmes").select("entity,starts_on,ends_on,status").in("entity", [...new Set(lines0.map((l) => l.entity))]);
-  const cycleStart = (e: string) => ((pg ?? []) as { entity: string; starts_on: string; ends_on: string; status: string }[]).filter((p) => p.entity === e && p.status !== "closed" && p.starts_on <= reading.read_on && reading.read_on <= p.ends_on).map((p) => p.starts_on).sort()[0] ?? null;
+  const { data: pg } = await db.from("audit_programmes").select("entity,starts_on,ends_on,status,cycle_months").in("entity", [...new Set(lines0.map((l) => l.entity))]);
+  const { oversightSince } = await import("@/lib/audit-programme");
+  const cycleStart = (e: string) => oversightSince((pg ?? []) as never, e, reading.read_on); // 09/12 · the cycle in force and the one before
   const oldObs = new Set<string>();
   // 09/12 (Guillaume: « on ne veut que ce qu'il y a dans le cycle en cours ») · an observation notified before the cycle in force is not wanted
   // in S.A.M.: not created, and removed if an earlier import brought it (when nobody has worked on it)
-  const before = lines0.filter((l) => /obs/i.test(l.level ?? "") && cycleStart(l.entity) && l.notified && l.notified < cycleStart(l.entity)!);
-  for (const l of before) { const { data: ex } = await db.from("findings").select("id,proof,answer_root_cause,answer_plan,imported_from").eq("entity", l.entity).eq("authority_ref", l.number).limit(1);
-    const f = (ex ?? [])[0] as { id: string; proof: string | null; answer_root_cause: string | null; answer_plan: string | null; imported_from: string | null } | undefined;
-    if (f && /^portal reading/.test(f.imported_from ?? "") && !f.proof && !f.answer_root_cause && !f.answer_plan) { await db.from("tasks").delete().eq("ref_id", f.id); await db.from("findings").delete().eq("id", f.id); } }
+  // 09/12 (Guillaume: « écarts et observations : cycle actuel + le dernier cycle ») · anything notified before is not wanted: not created, and
+  // removed if an import brought it (unless S.A.M. holds an analysis round on it, e.g. Monday's answers)
+  const before = lines0.filter((l) => cycleStart(l.entity) && l.notified && l.notified < cycleStart(l.entity)!);
+  for (const l of before) { const { data: ex } = await db.from("findings").select("id,imported_from").eq("entity", l.entity).eq("authority_ref", l.number).limit(1);
+    const f = (ex ?? [])[0] as { id: string; imported_from: string | null } | undefined;
+    if (f && /^portal reading/.test(f.imported_from ?? "")) { const { data: rr } = await db.from("finding_rounds").select("id").eq("finding_id", f.id).limit(1);
+      if (!rr?.length) { await db.from("tasks").delete().eq("ref_id", f.id); await db.from("findings").delete().eq("id", f.id); } } }
   const lines = lines0.filter((l) => !before.includes(l));
   const { nextFindingNumber, syncFindingTasks } = await import("@/lib/findings"); const { fr: frd } = await import("@/lib/dates");
   const authOf = (l: { url: string | null }) => (/meteor|dsac/i.test(`${reading.source} ${l.url ?? ""}`) ? "DSAC" : /tmcad|centrik|totalaoc/i.test(`${reading.source} ${l.url ?? ""}`) ? "TM-CAD" : null);

@@ -99,3 +99,14 @@ export function current(progs: Programme[], t0: string): Programme[] {
   }
   return [...by.values()];
 }
+
+/** 09/12 (Guillaume) · what S.A.M. keeps of the authority's findings and observations: the surveillance cycle in force and the one before it.
+ *  The start of the previous programme of the entity, else the start of the one in force minus its cycle; null when no programme is in force. */
+export function oversightSince(progs: Pick<Programme, "entity" | "starts_on" | "ends_on" | "status" | "cycle_months">[], entity: string, t0: string): string | null {
+  const mine = progs.filter((p) => p.entity === entity);
+  const cur = mine.filter((p) => p.status !== "closed" && p.starts_on <= t0 && t0 <= p.ends_on).sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
+  if (!cur) return null;
+  const prev = mine.filter((p) => p.ends_on < cur.starts_on).sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
+  if (prev) return prev.starts_on;
+  const d = new Date(cur.starts_on + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - cur.cycle_months); return d.toISOString().slice(0, 10);
+}

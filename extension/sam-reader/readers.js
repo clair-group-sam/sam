@@ -1,7 +1,8 @@
 // S.A.M. Reader · one function per portal, injected in the portal's own tab. Each returns { account, lines, read, skipped } or
 // { signIn: true }. Only GET requests to the portal's own pages; the page is never clicked.
 
-async function readTmcad() {
+async function readTmcad(opts = {}) {
+  const since = opts && opts.since; // 09/12 · findings notified before the previous cycle are not read
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
   const iso = (s) => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(s || ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
   const get = async (url) => { const r = await fetch(url, { credentials: "include" }); if (!r.ok) throw new Error(`${r.status} on ${url.split("?")[0]}`); return new DOMParser().parseFromString(await r.text(), "text/html"); };
@@ -63,6 +64,7 @@ async function readTmcad() {
         if (c.length < 8) continue;
         const off = head.length - c.length; const at = (n) => head.indexOf(n) - off;   // data rows have no cell under the first (selector) header
         // closed by the authority: only the number and the title are kept, so that S.A.M. can say when it still holds the finding open
+        if (since && iso(c[at("date")]) && iso(c[at("date")]) < since) continue; // 09/12 · before the previous cycle
         const isClosed = /^closed$/i.test(phase); // 08/12 · closed findings are followed too: the whole answer comes back
         const a = r.querySelector('a[href*="FindingDetail.aspx"]'); const sev = c[at("severity")] || "";
         const l = { entity: "ASJMT", kind: "finding", number: c[at("audit") + 1] || "", title: c[at("audit") + 2] || "", level: (/\d/.exec(sev) || [""])[0] || sev, status: phase || "Open", origin: c[at("audit")] || null,
@@ -202,6 +204,7 @@ async function readMeteor(opts = {}) {
         const done = /^(sans suite|cl[oô]tur|clos|ferm)/i.test(state) || (!since && !!nd && nd < histBefore);
         lines.push({ entity, kind: "finding", closed: done, number: `#${num}`, title, level: "Observation", status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: done ? undefined : "us", observation: true, notified: nd });
         continue; }
+      if (since && notifOf.get(String(num)) && notifOf.get(String(num)) < since) continue; // 09/12 · before the previous cycle
       if (/^(sans suite|cl[oô]tur|clos|ferm)/i.test(state)) { lines.push({ entity, kind: "finding", closed: true, number: `#${num}`, title, level, status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}` }); continue; }
       lines.push({ entity, kind: "finding", number: `#${num}`, title, level, due: iso(limit), status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: /attente de correction|à traiter|réponse attendue|refus/i.test(state) ? "us" : "authority" });
     }
@@ -240,7 +243,7 @@ async function readMeteor(opts = {}) {
       } catch (e) { skipped.push(`${l.number}: answer not read (${e && e.message || e})`); }
       l.requirement = [(Array.isArray(d.referenceListDto) ? d.referenceListDto.map((r) => r.label).join(", ") : ""), plain(d.detailRefReglementaire)].filter(Boolean).join(" ").slice(0, 300) || null;
       l.notified = iso(d.dateNotification); if (d.acteLibelle) l.origin = String(d.acteLibelle).trim();
-      if (l.observation && since && l.notified && l.notified < since) { l._drop = true; continue; } // seen only now that it is open: before the cycle
+      if (since && l.notified && l.notified < since) { l._drop = true; continue; } // seen only now: before the previous cycle
       if (Array.isArray(ac.actionList)) l.actions = ac.actionList.length;
       if (Array.isArray(ex) && ex.length) { // the last exchange, whatever the field names: the longest text and the latest date of the last item
         const flat = (o, out = []) => { for (const v of Object.values(o || {})) { if (v && typeof v === "object") flat(v, out); else if (typeof v === "string") out.push(v); } return out; };
