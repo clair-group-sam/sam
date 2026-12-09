@@ -209,7 +209,12 @@ async function readMeteor(opts = {}) {
       lines.push({ entity, kind: "finding", number: `#${num}`, title, level, due: iso(limit), status: state, origin: act, url: `https://meteor-app.dsac.aviation-civile.gouv.fr/meteor-externe/#constatation/${num}`, turn: /attente de correction|à traiter|réponse attendue|refus/i.test(state) ? "us" : "authority" });
     }
     // 3. each constatation followed: the page loads its description, its corrective actions and the exchanges; the reader keeps the text
-    for (const l of lines.filter((x) => x.kind === "finding" && !(x.closed && x.observation))) { // 08/12 · closed findings too: we bring the whole answer back
+    // 09/12 · METEOR numbers its constatations in time order: followed from the newest, the first one notified before `since` means every
+    // lower number is older too — they are dropped without being opened (Astonjet SAS: 184 constatations, most from 2019-2022)
+    const idOf = (x) => Number(String(x.number).replace(/\D/g, "")) || 0; let floor = 0;
+    for (const l of lines.filter((x) => x.kind === "finding").sort((a, b) => idOf(b) - idOf(a))) {
+      if (floor && idOf(l) < floor) { l._drop = true; continue; }
+      if (l.closed && l.observation) continue; // a closed observation of the period: kept from the list, not opened
       const num = l.number.slice(1); const at = (p) => new RegExp(`/constatations/${num}/${p}`);
       if (!(await go(`#constatation/${num}`, at("description")))) { skipped.push(`${l.number}: detail not read`); continue; }
       await sleep(900);
@@ -243,7 +248,7 @@ async function readMeteor(opts = {}) {
       } catch (e) { skipped.push(`${l.number}: answer not read (${e && e.message || e})`); }
       l.requirement = [(Array.isArray(d.referenceListDto) ? d.referenceListDto.map((r) => r.label).join(", ") : ""), plain(d.detailRefReglementaire)].filter(Boolean).join(" ").slice(0, 300) || null;
       l.notified = iso(d.dateNotification); if (d.acteLibelle) l.origin = String(d.acteLibelle).trim();
-      if (since && l.notified && l.notified < since) { l._drop = true; continue; } // seen only now: before the previous cycle
+      if (since && l.notified && l.notified < since) { l._drop = true; floor = idOf(l); continue; } // seen only now: before the previous cycle
       if (Array.isArray(ac.actionList)) l.actions = ac.actionList.length;
       if (Array.isArray(ex) && ex.length) { // the last exchange, whatever the field names: the longest text and the latest date of the last item
         const flat = (o, out = []) => { for (const v of Object.values(o || {})) { if (v && typeof v === "object") flat(v, out); else if (typeof v === "string") out.push(v); } return out; };
