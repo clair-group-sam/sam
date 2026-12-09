@@ -36,11 +36,16 @@ function buildTree(rows: Row[], byEntity = false): Map<string, Node> {
   return root;
 }
 
-export default async function Library({ searchParams }: { searchParams: Promise<{ q?: string; folder?: string }> }) {
+export default async function Library({ searchParams }: { searchParams: Promise<{ q?: string; folder?: string; mine?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/login");
-  const { q = "", folder = "" } = await searchParams;
-  const rows = await listManuals(s);
+  const { q = "", folder = "", mine = "" } = await searchParams;
+  // 09/12 (Guillaume) · "My manuals" is a filter of the Library now (the manuals whose owner is one of my posts), no longer a menu
+  const allRows = await listManuals(s);
+  const myRoles = new Set(s.roles.map((r) => r.toUpperCase()));
+  const isMine = (r: (typeof allRows)[number]) => myRoles.has((r.manual.owner_role ?? "").toUpperCase());
+  const myCount = allRows.filter(isMine).length;
+  const rows = mine ? allRows.filter(isMine) : allRows;
   const canCreate = await mayCreateManual(s);
   const ents = [...new Set(rows.map((r) => r.manual.entity))];
   const several = s.entity === "ALL" && ents.length > 1;
@@ -185,7 +190,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       )}
       {!q && (toRead.length > 0 || favs.length > 0 || recent.length > 0) && (
         <div className="shortcuts">
-          <section className="card"><div className="ch"><span className="eyebrow" title="The reading tasks addressed to you. My manuals lists every published revision you have not ticked as read.">Reading tasks for you</span><span className="mini">{toRead.length}</span></div>
+          <section className="card"><div className="ch"><span className="eyebrow" title="A task is created for each person who must read a manual when a revision is published (30 days); it leaves the list when you acknowledge the reading.">Reading tasks for you</span><span className="mini">{toRead.length}</span></div>
             {toRead.map((t, i) => <div key={i} className="row"><span className={"ent " + t.entity}>{t.entity}</span><Link href={t.link} className="underline">{t.title}</Link></div>)}
             {!toRead.length && <div className="row mini">Nothing to read.</div>}</section>
           <section className="card"><div className="ch"><span className="eyebrow"><Icon name="star" size={13} /> Favourites</span><span className="mini">{favs.length}</span></div>
@@ -209,7 +214,8 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           <FolderTree nodes={tnodes} selected={folder} total={rows.length + (certCount ?? 0)} several={several} />{/* FB-006, folder counts include certificates, so does the total */}
         </aside>
         <section className="card flex-1 min-w-0">
-          <div className="ch"><span className="eyebrow">{folder || "All documents"}</span><span className="mini">{inFolder.length} document{inFolder.length > 1 ? "s" : ""}</span></div>
+          <div className="ch"><span className="eyebrow">{folder || "All documents"}</span>
+            <span className="seg ml-auto mr-3" role="group" aria-label="Whose manuals"><Link href={`/docs/lib${folder ? `?folder=${encodeURIComponent(folder)}` : ""}`} className={mine ? "" : "on"}>All manuals</Link><Link href={`/docs/lib?mine=1${folder ? `&folder=${encodeURIComponent(folder)}` : ""}`} className={mine ? "on" : ""} title="The manuals whose owner is one of your posts">My manuals, {myCount}</Link></span><span className="mini">{inFolder.length} document{inFolder.length > 1 ? "s" : ""}</span></div>
           <table className="tbl">
             <thead><tr><th className="entcol" style={{ width: 70 }}>Entity</th><th style={{ width: 150 }}>Code</th><th>Title</th><th style={{ width: 100 }}>Owner</th><th style={{ width: 120 }}>Current</th><th style={{ width: 190 }}>Status</th></tr></thead>
             <tbody>

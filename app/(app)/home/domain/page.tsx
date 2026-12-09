@@ -90,7 +90,7 @@ export default async function MyDomain() {
           </tbody></table>
         </section>
         <section className="card">
-          <div className="ch"><span className="eyebrow">My manuals</span><Link className="mini underline" href="/docs/mine">My manuals</Link></div>
+          <div className="ch"><span className="eyebrow">My manuals</span><Link className="mini underline" href="/docs/lib?mine=1">My manuals</Link></div>
           <table className="tbl"><tbody>
             {manuals.slice(0, 12).map((m) => { const d = drafts.filter((x) => x.manual_id === m.id); return <tr key={m.id}><td className="mono" style={{ width: 150 }}><Link className="underline" href={`/docs/manual/${m.id}`}>{m.code}</Link></td><td>{m.title}</td>
               <td style={{ width: 210 }}>{d.length ? d.map((x) => <Link key={x.id} className="pill amber" href={`/docs/editor/${x.id}`}>Rev {x.rev}, {x.step.replace(/_/g, " ")}</Link>) : <span className="mini">published, no revision open</span>}</td></tr>; })}
