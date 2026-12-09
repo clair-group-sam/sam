@@ -74,7 +74,7 @@ export async function applyReading(fd: FormData) {
   const picks = fd.getAll("pick").map(String).map((key) => ({ key, type: String(fd.get(`type_${key}`) ?? "") || null, title: String(fd.get(`title_${key}`) ?? "").trim() || null }));
   if (!picks.length) fail("Tick at least one line.");
   const r = await applySync(supabaseAdmin(), { personId: s.person?.id ?? null, name: s.name }, id, picks);
-  revalidatePath("/proj/auth"); revalidatePath("/comp/find"); revalidatePath("/dash/due"); revalidatePath("/home/tasks");
+  revalidatePath("/proj/auth"); revalidatePath("/comp/find"); revalidatePath("/home/due"); revalidatePath("/home/tasks");
   redirect(`/proj/auth/sync/${id}?msg=${encodeURIComponent(`${r.created} file(s) opened, ${r.updated} updated`)}`);
 }
 
@@ -101,7 +101,7 @@ export async function receivePortalReading(payload: { portal: string; label?: st
     const { result: r } = await quietTeams(() => autoApply(db, { personId: s.person?.id ?? null, name: s.name }, id));
     if (s.person && (r.created || r.updated || r.exceptions.length)) { try { const { ensureConversation, sendCard, readingCard, teamsConfigured } = await import("@/lib/teams");
       if (teamsConfigured()) { const conv = await ensureConversation(db, { id: s.person.id, email: s.email }); if (conv) await sendCard(conv, readingCard(r, `/proj/auth/sync/${id}`), "Portal reading"); } } catch { /* the card is a courtesy: the reading is saved */ } }
-    revalidatePath("/proj/auth"); revalidatePath("/comp/find"); revalidatePath("/dash/due"); revalidatePath("/home/tasks");
+    revalidatePath("/proj/auth"); revalidatePath("/comp/find"); revalidatePath("/home/due"); revalidatePath("/home/tasks");
     return { ok: true, id, ...r }; }
   catch (e) { return { ok: false, id, error: (e as Error).message }; }
 }

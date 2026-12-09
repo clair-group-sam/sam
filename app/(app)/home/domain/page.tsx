@@ -58,13 +58,13 @@ export default async function MyDomain() {
       </div>
 
       <section className="card mb-4">
-        <div className="ch"><span className="eyebrow">Dates of my domain, next 90 days</span><Link className="mini underline" href="/dash/due">every deadline</Link></div>
+        <div className="ch"><span className="eyebrow">Dates of my domain, next 90 days</span><Link className="mini underline" href="/home/due">every deadline</Link></div>
         <table className="tbl"><tbody>
           {myDues.slice(0, 15).map((d) => <tr key={d.key}>{entCell(d.entity)}<td className="mono" style={{ width: 110 }}>{fr(d.date)}<div className={"mini" + (d.state === "late" ? " red" : "")}>{d.days < 0 ? `${-d.days} d late` : d.days === 0 ? "today" : `in ${d.days} d`}</div></td>
             <td style={{ width: 170 }}><span className="pill">{DUE_KIND[d.kind].label}</span></td><td><Link className="underline" href={d.href}><b>{d.ref}</b> {d.title}</Link><div className="mini">{d.todo}</div></td></tr>)}
           {!myDues.length && <tr><td className="p-5 text-slate6">No date in the next 90 days for {posts.join(", ") || "your posts"}.</td></tr>}
         </tbody></table>
-        {myDues.length > 15 && <div className="cb mini">{myDues.length - 15} more in <Link className="underline" href="/dash/due">Deadlines</Link>.</div>}
+        {myDues.length > 15 && <div className="cb mini">{myDues.length - 15} more in <Link className="underline" href="/home/due">Deadlines</Link>.</div>}
       </section>
 
       <div className="grid md:grid-cols-2 gap-4 mb-4">

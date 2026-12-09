@@ -17,7 +17,7 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
   const late = dues.filter((d) => d.state === "late").length, soon = dues.filter((d) => d.state === "soon").length;
   return (
     <section className="card mb-4">
-      <div className="ch"><span className="eyebrow">Deadlines, the next 45 days</span><span className="mini">{late} past, {soon} within 15 days. <Link className="underline" href="/dash/due">Open the calendar</Link></span></div>
+      <div className="ch"><span className="eyebrow">Deadlines, the next 45 days</span><span className="mini">{late} past, {soon} within 15 days. <Link className="underline" href="/home/due">Open the calendar</Link></span></div>
       <div className="cb">{dues.length ? <DeadlineTimeline today={win.t0} from={win.from} to={win.to} lanes={lanes} items={dues.map((d) => ({ key: d.key, lane: d.entity, date: d.date < win.from ? win.from : d.date, days: d.days, state: d.state, ref: d.ref, title: d.title, todo: d.todo, who: d.who, ball: d.ball, kind: DUE_KIND[d.kind].label, href: d.href }))} /> : <p className="mini">Nothing dated in the next 45 days.</p>}</div>
     </section>
   );
