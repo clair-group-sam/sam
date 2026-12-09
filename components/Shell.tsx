@@ -9,7 +9,7 @@ import type { Session } from "@/lib/session";
 import { A11y } from "@/components/A11y";
 import { applyPrefs, readPrefs } from "@/lib/prefs";
 
-type Props = { session: Session; children: React.ReactNode };
+type Props = { session: Session; children: React.ReactNode; badges?: Record<string, { red: number; orange: number; blue: number; tip: string }> };
 /** Super admin: look at S.A.M. as another profile (or come back). A full reload on Home: the page in front may not exist for that profile. */
 /** The entity the person lands on: saved on their profile, and shown at once. */
 async function setDefaultEntity(def: string) { const r = await fetch("/api/ent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ def }) }); if (r.ok) window.location.reload(); }
@@ -62,7 +62,7 @@ function useSlidePill(key: string, dep: string, sel: string) {
   return { box, pill };
 }
 
-export default function Shell({ session, children }: Props) {
+export default function Shell({ session, children, badges = {} }: Props) {
   const path = usePathname();
   const [, mod = "home", rawSub = ""] = path.split("/");
   const role: RoleKey = session.role;
@@ -124,6 +124,7 @@ export default function Shell({ session, children }: Props) {
       {subs.filter((s) => isBuilt(mod, s.id) || sub === s.id || session.roles.includes("SUPERADMIN")).map((s) => (
         <Link key={s.id} href={`/${mod}/${s.id}`} aria-current={sub === s.id ? "page" : undefined} className={"sl" + (sub === s.id ? " on" : "") + (s.gear ? " gear" : "") + (isBuilt(mod, s.id) ? "" : " soon")} title={isBuilt(mod, s.id) ? undefined : "Not built yet, exists in the prototype"}>
           {subLabel(role, mod, s)}{!isBuilt(mod, s.id) && <small className="soon-tag">soon</small>}
+          {(() => { const b = badges[`${mod}/${s.id}`]; return b && b.red + b.orange + b.blue > 0 ? <span className="mbadges" title={b.tip}>{b.red > 0 && <i className="r">{b.red}</i>}{b.orange > 0 && <i className="o">{b.orange}</i>}{b.blue > 0 && <i className="b">{b.blue}</i>}</span> : null; })()}
         </Link>
       ))}
     </aside>
