@@ -34,7 +34,7 @@ export default async function Deadlines({ searchParams }: { searchParams: Promis
   const counts = new Map<string, number>(); for (const d of all.filter((x) => x.date >= from || x.state === "late")) counts.set(d.kind, (counts.get(d.kind) ?? 0) + 1);
   return (
     <>
-      <PageHeader eyebrow="Dashboards, Deadlines" title="Deadlines" sub={`Every dated commitment S.A.M. holds for ${ents.length > 1 ? "the entities of your scope" : ENT[ents[0]]?.name ?? ents[0]}: CAA applications, findings, safety actions, MOR follow-ups, audits, checks, regulatory watch, certificates, boards. Hover a dot to read it, click to open it.`} right={<Link className="btn" href="/dash/codir">CODIR / SRB</Link>} />
+      <PageHeader eyebrow="Management, Deadlines" title="Deadlines" sub={`Every dated commitment S.A.M. holds for ${ents.length > 1 ? "the entities of your scope" : ENT[ents[0]]?.name ?? ents[0]}: CAA applications, findings, safety actions, MOR follow-ups, audits, checks, regulatory watch, certificates, boards. Hover a dot to read it, click to open it.`} right={<Link className="btn" href="/dash/codir">Dashboard</Link>} />
       <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="Past their date" value={c.late} tone={c.late ? "red" : "green"} hint={c.late ? `${c.lateOurs} on our side, ${c.late - c.lateOurs} waiting on the authority` : "nothing late"} />
         <Metric label="Within 15 days" value={c.soon} tone={c.soon ? "amber" : undefined} hint={`up to ${fr(addDays(t0, 14))}`} />

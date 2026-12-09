@@ -14,11 +14,11 @@ export type Committee = { id: string; entity: string; entities: string[]; kind: 
 export const STATUS: Record<string, [string, string]> = { planned: ["Planned", "blue"], held: ["Held — minutes to issue", "amber"], closed: ["Minutes issued", "green"], cancelled: ["Cancelled", ""] };
 /** Safety desk organises (SM / CMM / FSO); the AM chairs the SRB. */
 export const mayRun = (s: Session) => isSafetyDesk(s);
-export const kindName = (entity: string, kind: string) => kind === "other" ? "Safety meeting" : kind === "sag" ? "Safety Action Group" : entity === "ASFFR" ? "Compliance & safety review committee (CODIR)" : "Safety Review Board";
+export const kindName = (entity: string, kind: string) => kind === "other" ? "ERP" : kind === "sag" ? "Safety Action Group" : entity === "ASFFR" ? "Compliance & safety review committee (CODIR)" : "Safety Review Board";
 /** "ASJMT + ASJFR" for a joint meeting. */
 export const entitiesLabel = (c: { entity: string; entities?: string[] | null }) => (c.entities?.length ? c.entities : [c.entity]).join(" + ");
 export const isJoint = (c: { entities?: string[] | null }) => (c.entities?.length ?? 0) > 1;
-export const kindShort = (entity: string, kind: string) => kind === "other" ? "MTG" : kind === "sag" ? "SAG" : entity === "ASFFR" ? "CODIR" : "SRB";
+export const kindShort = (entity: string, kind: string) => kind === "other" ? "ERP" : kind === "sag" ? "SAG" : entity === "ASFFR" ? "CODIR" : "SRB";
 
 /** Minimum frequency of the review board (MSM): ASJMT / ASJFR ≥ 2 per calendar year (§4.5) · ASFFR ≥ 1 per quarter (§4.2). */
 export const CADENCE: Record<string, { perYear: number; label: string; ref: string }> = {

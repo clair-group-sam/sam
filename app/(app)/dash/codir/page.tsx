@@ -24,7 +24,7 @@ export default async function CodirDash({ searchParams }: { searchParams: Promis
   const [rs, { win, dues }] = await Promise.all([Promise.all(ents.map((e) => managementReview(db, e))), dueWindow(db, ents)]);
   return (
     <>
-      <PageHeader eyebrow="Dashboards, CODIR / SRB" title={group ? "Management review, group view" : `Management review, ${ENT[ents[0]]?.name ?? ents[0]}`}
+      <PageHeader eyebrow="Management, Dashboard" title={group ? "Management review, group view" : `Management review, ${ENT[ents[0]]?.name ?? ents[0]}`}
         sub={group ? "Every entity side by side: what the boards look at, headline figures, today." : `What the ${rs[0].boards.kindLabel} looks at, today: decisions pending, compliance indicators, audit programme, findings, authority, safety since the last board. Same figures as the SRB pack.`}
         right={<div className="flex gap-2">{(s.group || s.entities.length > 1) && <Link className="btn" href={group ? "/dash/codir" : "/dash/codir?view=group"}>{group ? "One entity" : "Group view"}</Link>}<Link className="btn" href="/dash/cs">Compliance & Safety</Link></div>} />
       {group ? <><DueBand dues={dues} win={win} lanes={ents} /><GroupView rs={rs} /></> : <OneEntity r={rs[0]} band={<DueBand dues={dues} win={win} lanes={ents} />} />}

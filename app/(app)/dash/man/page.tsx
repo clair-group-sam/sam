@@ -26,7 +26,7 @@ export default async function Manpower() {
   const usedHint = (t: ReturnType<typeof totals>) => (t.used === null ? "no position entered" : t.used > 100 ? "more work than people" : t.used > 85 ? "little room for the unplanned" : `${h(t.available - t.needed)} h of margin`);
   return (
     <>
-      <PageHeader eyebrow="Dashboards, Manpower plan" title="Manpower plan"
+      <PageHeader eyebrow="Management, Manpower plan" title="Manpower plan"
         tag={<span className="pill"><b>ENR-CM-12</b></span>}
         sub={`What each department has to do, the hours it takes and the people it has. A task counted per week is worth ${WEEKS_COUNTED} weeks a year; a person is available ${WEEKS_AVAILABLE} weeks a year. Part-IS is counted apart: its hours cannot be spent on audits or on flight safety. This page is the manpower plan: there is no other form to fill.`} />
 
