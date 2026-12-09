@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
   // 09/12 · Committees moved to Management, Safety promotion to Communication & promotion: old links (Teams cards, mails) still land
   async redirects() { return [{ source: "/safe/comm/:path*", destination: "/dash/comm/:path*", permanent: false }, { source: "/safe/comm", destination: "/dash/comm", permanent: false },
     { source: "/safe/promo/:path*", destination: "/comm/promo/:path*", permanent: false }, { source: "/safe/promo", destination: "/comm/promo", permanent: false },
-    { source: "/dash/due", destination: "/home/due", permanent: false }]; },
+    { source: "/dash/due", destination: "/home/due", permanent: false },
+    { source: "/is/risks", destination: "/safe/isrisk", permanent: false }, { source: "/is/inc", destination: "/safe/isinc", permanent: false }]; },
   outputFileTracingIncludes: { "/api/docs/pdf/[id]": ["./node_modules/@sparticuz/chromium/bin/**"], "/api/risk/pdf/[id]": ["./node_modules/@sparticuz/chromium/bin/**"], "/set/core": ["./supabase/migrations/**"] },
 };
 export default nextConfig;

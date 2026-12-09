@@ -162,7 +162,7 @@ export const REGS: Record<string, Reg> = {
     tone: { criticality: { high: "red", medium: "amber", low: "" } },
   },
   is_risks: {
-    table: "is_risks", path: "/is/risks", noun: "risk", posts: ["ISM", "AM"],
+    table: "is_risks", path: "/safe/isrisk", noun: "risk", posts: ["ISM", "AM"],
     fields: [
       { k: "system_id", label: "System (register)", type: "ref", ref: { table: "is_systems", label: "name" }, span: 2 },
       { k: "system", label: "Or interface, other", placeholder: "Leon API to ForeFlight", span: 2 },
@@ -180,7 +180,7 @@ export const REGS: Record<string, Reg> = {
     tone: { status: { open: "amber", treated: "", accepted: "", closed: "green" } },
   },
   is_incidents: {
-    table: "is_incidents", path: "/is/inc", noun: "event", posts: ["ISM", "AM", "SM"],
+    table: "is_incidents", path: "/safe/isinc", noun: "event", posts: ["ISM", "AM", "SM"],
     fields: [
       { k: "occurred_on", label: "Date", type: "date", required: true },
       { k: "title", label: "Event", required: true, span: 3, placeholder: "Phishing e-mail opened by a crew member" },

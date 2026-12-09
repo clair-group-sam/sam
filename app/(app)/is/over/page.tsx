@@ -48,18 +48,18 @@ export default async function IsOverview() {
         <Metric label="Events not reported" value={unrep.length} tone={unrep.length ? "amber" : undefined} hint="open events, check IS.I.OR.230" />
       </div>
       <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)" }}>
-        <section className="card"><div className="ch"><span className="eyebrow">Open risks: likelihood by severity</span><Link className="mini" href="/is/risks">Open the register</Link></div>
+        <section className="card"><div className="ch"><span className="eyebrow">Open risks: likelihood by severity</span><Link className="mini" href="/safe/isrisk">Open the register</Link></div>
           <div className="cb"><table className="ismx"><tbody>{cells.map((row, i) => <tr key={i}><th>{5 - i}</th>{row.map((n, j) => <td key={j} className={"lv-" + level((5 - i) * (j + 1))}>{n || ""}</td>)}</tr>)}
             <tr><th></th>{[1, 2, 3, 4, 5].map((x) => <th key={x}>{x}</th>)}</tr></tbody></table>
             <p className="mini mt-2">Rows: likelihood 5 (frequent) to 1. Columns: severity 1 to 5. Score 15 and above is high.</p></div></section>
         <section className="card"><div className="ch"><span className="eyebrow">To do</span></div><div className="cb" style={{ padding: 0 }}><table className="tbl"><tbody>
-          {critNoRisk.slice(0, 8).map((x) => <tr key={x.id}><td><span className="pill red">assess</span></td><td><Link href="/is/risks?new=1#edit"><b>{x.name}</b></Link><div className="mini">Critical, no IS risk assessment yet{s.entity === "ALL" ? `, ${(x.scope ?? []).join(", ")}` : ""}</div></td></tr>)}
+          {critNoRisk.slice(0, 8).map((x) => <tr key={x.id}><td><span className="pill red">assess</span></td><td><Link href="/safe/isrisk?new=1#edit"><b>{x.name}</b></Link><div className="mini">Critical, no IS risk assessment yet{s.entity === "ALL" ? `, ${(x.scope ?? []).join(", ")}` : ""}</div></td></tr>)}
           {critNoRisk.length > 8 && <tr><td></td><td className="mini">and {critNoRisk.length - 8} more critical systems</td></tr>}
           {awaiting.map((x) => <tr key={x.id}><td><span className="pill amber">reply</span></td><td><Link href={`/is/systems?open=${x.id}#edit`}><b>{x.name}</b></Link><div className="mini">No reply to the inventory, follow up</div></td></tr>)}
-          {red.map((r) => <tr key={r.id}><td><span className="pill red">high</span></td><td><Link href={`/is/risks?open=${r.id}#edit`}><b>{r.threat}</b></Link><div className="mini">{r.system ?? ""}</div></td></tr>)}
+          {red.map((r) => <tr key={r.id}><td><span className="pill red">high</span></td><td><Link href={`/safe/isrisk?open=${r.id}#edit`}><b>{r.threat}</b></Link><div className="mini">{r.system ?? ""}</div></td></tr>)}
           {noClause.slice(0, 6).map((f) => <tr key={f.id}><td><span className="pill amber">clause</span></td><td><Link href={`/is/flows?open=${f.id}#edit`}><b>{f.from_system} to {f.to_system}</b></Link><div className="mini">No Part-IS clause recorded{f.contract_ref ? ` in ${f.contract_ref}` : ""}</div></td></tr>)}
-          {unrep.map((i) => <tr key={i.id}><td><span className="pill amber">event</span></td><td><Link href={`/is/inc?open=${i.id}#edit`}><b>{i.title}</b></Link><div className="mini">{frd(i.occurred_on)}, not reported</div></td></tr>)}
-          {review.length > 0 && <tr><td><span className="pill">review</span></td><td><Link href="/is/risks"><b>{review.length} risk(s) not reviewed in 12 months</b></Link></td></tr>}
+          {unrep.map((i) => <tr key={i.id}><td><span className="pill amber">event</span></td><td><Link href={`/safe/isinc?open=${i.id}#edit`}><b>{i.title}</b></Link><div className="mini">{frd(i.occurred_on)}, not reported</div></td></tr>)}
+          {review.length > 0 && <tr><td><span className="pill">review</span></td><td><Link href="/safe/isrisk"><b>{review.length} risk(s) not reviewed in 12 months</b></Link></td></tr>}
           {tbc.filter((x) => x.attention === "critical").slice(0, 6).map((x) => <tr key={"c" + x.id}><td><span className="pill amber">contract</span></td><td><Link href={`/is/systems?open=${x.id}#edit`}><b>{x.name}</b></Link><div className="mini">Critical: confirm the contract holder and its Part-IS clauses</div></td></tr>)}
           {unsure.length > 0 && <tr><td><span className="pill">confirm</span></td><td><Link href="/is/systems"><b>{unsure.length} system(s) with status or operational impact to confirm</b></Link></td></tr>}
           {!critNoRisk.length && !awaiting.length && !red.length && !noClause.length && !unrep.length && !review.length && <tr><td className="mini">Nothing to do.</td></tr>}

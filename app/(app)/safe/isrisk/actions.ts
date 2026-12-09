@@ -17,5 +17,5 @@ export async function takeIsHazards(fd: FormData) {
   await db.from("is_risks").insert(list.map((h) => ({ entity, threat: h.title.slice(0, 300), safety_impact: h.consequence, likelihood: n15(h.lik_after ?? h.lik_before), severity: SEV[(h.sev_after ?? h.sev_before ?? "").toUpperCase()] ?? null,
     treatment: `Taken from the Safety hazard log, ${h.risk_assessments.number} (${h.ref}): its mitigations are followed there.`, owner_role: "ISM", status: "open" })));
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity, object_type: "is_risk", object_id: entity, action: "is_risks_taken_from_hazard_log", after: { count: list.length } });
-  revalidatePath("/is/risks"); revalidatePath("/is/over");
+  revalidatePath("/safe/isrisk"); revalidatePath("/is/over");
 }

@@ -64,7 +64,7 @@ export default async function Activation() {
               <span>{open.title}</span>
               <span className="mini">{SCENARIOS.find(([k]) => k === open.scenario)?.[1]}{plan ? `. Unit: ${(open.scenario === "security" || open.scenario === "cyber" ? plan.cell_security : plan.cell_safety) ?? "AM, SM, CMM"}` : ""}{plan?.location ? `. ${plan.location}` : ""}</span>
               {open.teams_chat_url && <a className="mini underline" href={open.teams_chat_url} target="_blank" rel="noreferrer">Open the crisis chat in Teams</a>}
-              {open.is_incident && <Link className="mini underline" href={`/is/inc?open=${open.is_incident}#edit`}>Part-IS event opened</Link>}
+              {open.is_incident && <Link className="mini underline" href={`/safe/isinc?open=${open.is_incident}#edit`}>Part-IS event opened</Link>}
             </div></section>
             {can && <section className="card"><div className="ch"><span className="eyebrow">Log</span><span className="mini">every entry is timed and kept</span></div><div className="cb">
               <form action={logEvent} className="grid gap-2" style={{ gridTemplateColumns: "130px minmax(0,1fr) auto" }}><input type="hidden" name="id" value={open.id} />

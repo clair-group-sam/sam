@@ -64,7 +64,7 @@ export async function startActivation(fd: FormData) {
     await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "contact", text: `Teams crisis chat opened with ${chat.members} members of the unit; alert card posted.` });
   } else await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "log", text: `Teams crisis chat not opened: ${chat.reason}`.slice(0, 2000) });
   await db().from("audit_log").insert({ actor: s.person?.id ?? null, entity, object_type: "erp_activation", object_id: id, action: exercise ? "erp_exercise_started" : "erp_activation_started", after: { level, scenario, title, cell } });
-  revalidatePath("/erp/activate"); revalidatePath("/home/tasks"); revalidatePath("/is/inc");
+  revalidatePath("/erp/activate"); revalidatePath("/home/tasks"); revalidatePath("/safe/isinc");
   redirect("/erp/activate");
 }
 
