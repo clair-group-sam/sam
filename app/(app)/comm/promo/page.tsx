@@ -32,7 +32,7 @@ export default async function SafetyPromotion({ searchParams }: { searchParams: 
   const y = String(new Date().getUTCFullYear());
   return (
     <>
-      <PageHeader eyebrow="Comms & promotion, Safety promotion" title={writer ? "Safety promotion" : "Safety bulletins"} sub="Safety bulletins (lessons learned, trends), safety notices (short, urgent, action required) and safety surveys, sent to the people concerned, reading and answers recorded." right={<>{tab("", "All")}{tab("bulletin", "Bulletins")}{tab("notice", "Notices")}{tab("survey", "Surveys")}</>} />
+      <PageHeader eyebrow="Comms & promo, Safety promotion" title={writer ? "Safety promotion" : "Safety bulletins"} sub="Safety bulletins (lessons learned, trends), safety notices (short, urgent, action required) and safety surveys, sent to the people concerned, reading and answers recorded." right={<>{tab("", "All")}{tab("bulletin", "Bulletins")}{tab("notice", "Notices")}{tab("survey", "Surveys")}</>} />
       {writer && <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label={`Bulletins ${y}`} value={all.filter((p) => p.kind === "bulletin" && (p.published_at ?? "").startsWith(y)).length} />
         <Metric label={`Notices ${y}`} value={all.filter((p) => p.kind === "notice" && (p.published_at ?? "").startsWith(y)).length} />
