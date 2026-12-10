@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DUE_KIND, loadDeadlines, type Due } from "@/lib/deadlines";
+import DeadlineTimeline from "@/components/DeadlineTimeline";
 import { today } from "@/lib/authority";
 
 /** The dated commitments of some entities around today: 3 weeks back (and anything still late, whatever its age), 45 days ahead. */
@@ -13,8 +14,7 @@ export async function dueWindow(db: SupabaseClient, ents: string[]) {
 
 /* DUE-02 (10/12, Guillaume) · the band is read without the mouse: the anonymous dots are replaced by named groups. What is past is
  * folded into one count per kind; what comes is written in the order of the dates, one mark per day and kind (its number when there are
- * several, its reference when it is alone), six at most per entity, the rest as "+ n later". Colours and the hollow mark for the
- * authority's turn are those of the calendar, which keeps its dots (Open the calendar). */
+ * several, its reference when it is alone), six at most per entity, the rest as "+ n later". The time line (dots) is kept above it, with its legend. */
 const MAX_AHEAD = 6;
 const COLOR = { late: "var(--state-red)", soon: "var(--amber)", later: "var(--green)" } as const;
 const low = (t: string) => (/^[A-Z]{2,}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1)); // "CAA applications" keeps its capitals
@@ -31,6 +31,8 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
       <div className="ch"><span className="eyebrow">Deadlines, the next 45 days</span><span className="mini">{late} past, {soon} within 15 days. <Link className="underline" href="/home/due">Open the calendar</Link></span></div>
       <div className="cb" style={{ display: "grid", gap: 12 }}>
         {!dues.length && <p className="mini">Nothing dated in the next 45 days.</p>}
+        {/* 10/12 (Guillaume) · the time line stays: it shows where the dates pile up; the named line under it says what they are */}
+        {dues.length > 0 && <DeadlineTimeline today={win.t0} from={win.from} to={win.to} lanes={lanes} items={dues.map((d) => ({ key: d.key, lane: d.entity, date: d.date < win.from ? win.from : d.date, days: d.days, state: d.state, ref: d.ref, title: d.title, todo: d.todo, who: d.who, ball: d.ball, kind: DUE_KIND[d.kind].label, href: d.href }))} />}
         {lanes.map((l) => {
           const D = dues.filter((d) => d.entity === l); if (!D.length) return many ? <div key={l} className="mini"><b style={{ color: "var(--navy)" }}>{l}</b> · nothing dated</div> : null;
           const past = D.filter((d) => d.state === "late"); const ahead = D.filter((d) => d.state !== "late").sort((a, b) => a.date.localeCompare(b.date));
@@ -50,18 +52,12 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
               {shown.map((g) => { const d = g[0]; const one = g.length === 1;
                 return <Link key={d.key} href={one ? d.href : "/home/due"} style={chip} title={g.map((x) => `${x.ref} ${x.title}`.trim()).join("\n").slice(0, 600)}>
                   <Mark state={d.state} hollow={g.every((x) => x.ball === "authority")} /><b>{dm(d.date)}</b>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{one ? `${d.ref} ${d.title}`.trim().slice(0, 44) : `${g.length} ${low(DUE_KIND[d.kind].plural)}`}</span>
+                  {one ? <><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{d.title || d.ref}</span>{d.title && d.ref && <span className="mini" style={{ flex: "none", maxWidth: 96, overflow: "hidden", textOverflow: "ellipsis" }}>{d.ref}</span>}</> : <span>{g.length} {low(DUE_KIND[d.kind].plural)}</span>}
                 </Link>; })}
               {rest > 0 && <Link href="/home/due" className="mini underline" style={{ paddingTop: 5 }}>+ {rest} later</Link>}
               {!ahead.length && <span className="mini" style={{ paddingTop: 5 }}>nothing else dated in the next 45 days</span>}
             </div>);
         })}
-        {dues.length > 0 && <div className="mini" style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Mark state="late" hollow={false} />Past</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Mark state="soon" hollow={false} />Within 15 days</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Mark state="later" hollow={false} />Later</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 99, background: "var(--white)", border: "2px solid var(--slate6)" }} />The authority&apos;s turn</span>
-        </div>}
       </div>
     </section>
   );
