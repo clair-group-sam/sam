@@ -17,6 +17,7 @@ export async function dueWindow(db: SupabaseClient, ents: string[]) {
  * authority's turn are those of the calendar, which keeps its dots (Open the calendar). */
 const MAX_AHEAD = 6;
 const COLOR = { late: "var(--state-red)", soon: "var(--amber)", later: "var(--green)" } as const;
+const low = (t: string) => (/^[A-Z]{2,}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1)); // "CAA applications" keeps its capitals
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
 const Mark = ({ state, hollow }: { state: Due["state"]; hollow: boolean }) => <span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 99, flex: "none", background: hollow ? "var(--white)" : COLOR[state], border: `2px solid ${COLOR[state]}` }} />;
 const chip = { display: "inline-flex", alignItems: "center", gap: 7, padding: "4px 11px", border: "1px solid var(--line2)", borderRadius: 999, background: "var(--white)", fontSize: 13, lineHeight: 1.3, maxWidth: 340, whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
@@ -42,14 +43,14 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
               {many && <b style={{ width: 62, flex: "none", paddingTop: 5, color: "var(--navy)", fontSize: 13 }}>{l}</b>}
               {past.length > 0 && <Link href="/home/due" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "4px 11px", borderRadius: "var(--r)", background: "var(--terra-s)", fontSize: 13, lineHeight: 1.3 }} title={`The oldest was due on ${dm(oldest)}/${oldest.slice(0, 4)}`}>
                 <Mark state="late" hollow={false} /><b style={{ color: "var(--state-red)" }}>{past.length} past</b>
-                <span>{pastKinds.map(({ k, n }) => `${n} ${(n > 1 ? DUE_KIND[k].plural : DUE_KIND[k].label).toLowerCase()}`).join(" · ")}</span>
+                <span>{pastKinds.map(({ k, n }) => `${n} ${low(n > 1 ? DUE_KIND[k].plural : DUE_KIND[k].label)}`).join(" · ")}</span>
                 {past.some((d) => d.ball === "authority") && <span className="mini">({past.filter((d) => d.ball === "authority").length} the authority&apos;s turn)</span>}
               </Link>}
               <span className="mini" style={{ paddingTop: 5, flex: "none", borderLeft: "2px dashed var(--navy)", paddingLeft: 8, color: "var(--navy)", fontWeight: 600 }}>today, {dm(win.t0)}</span>
               {shown.map((g) => { const d = g[0]; const one = g.length === 1;
                 return <Link key={d.key} href={one ? d.href : "/home/due"} style={chip} title={g.map((x) => `${x.ref} ${x.title}`.trim()).join("\n").slice(0, 600)}>
                   <Mark state={d.state} hollow={g.every((x) => x.ball === "authority")} /><b>{dm(d.date)}</b>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{one ? `${d.ref} ${d.title}`.trim().slice(0, 44) : `${g.length} ${DUE_KIND[d.kind].plural.toLowerCase()}`}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{one ? `${d.ref} ${d.title}`.trim().slice(0, 44) : `${g.length} ${low(DUE_KIND[d.kind].plural)}`}</span>
                 </Link>; })}
               {rest > 0 && <Link href="/home/due" className="mini underline" style={{ paddingTop: 5 }}>+ {rest} later</Link>}
               {!ahead.length && <span className="mini" style={{ paddingTop: 5 }}>nothing else dated in the next 45 days</span>}
