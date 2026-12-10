@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DUE_KIND, loadDeadlines, type Due } from "@/lib/deadlines";
-import DeadlineTimeline from "@/components/DeadlineTimeline";
 import { today } from "@/lib/authority";
 
 /** The dated commitments of some entities around today: 3 weeks back (and anything still late, whatever its age), 45 days ahead. */
@@ -12,52 +11,66 @@ export async function dueWindow(db: SupabaseClient, ents: string[]) {
   return { win, dues };
 }
 
-/* DUE-02 (10/12, Guillaume) · the band is read without the mouse: the anonymous dots are replaced by named groups. What is past is
- * folded into one count per kind; what comes is written in the order of the dates, one mark per day and kind (its number when there are
- * several, its reference when it is alone), six at most per entity, the rest as "+ n later". The time line (dots) is kept above it, with its legend. */
-const MAX_AHEAD = 6;
+/* DUE-03 (10/12, Guillaume) · the band is read at once, without the mouse: one line per deadline, its date and its title on the
+ * left, its dot on the time line on the right, on the same line. Deadlines of the same kind on the same day share a line (the dot
+ * carries their number); what is older than the window sits on its left edge, one line per kind. Red = past, amber = within 15 days,
+ * green = later; a hollow dot = the authority's turn. The calendar (Open the calendar) keeps the full view. */
+const MAX_ROWS = 18;
 const COLOR = { late: "var(--state-red)", soon: "var(--amber)", later: "var(--green)" } as const;
 const low = (t: string) => (/^[A-Z]{2,}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1)); // "CAA applications" keeps its capitals
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
-const Mark = ({ state, hollow }: { state: Due["state"]; hollow: boolean }) => <span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 99, flex: "none", background: hollow ? "var(--white)" : COLOR[state], border: `2px solid ${COLOR[state]}` }} />;
-const chip = { display: "inline-flex", alignItems: "center", gap: 7, padding: "4px 11px", border: "1px solid var(--line2)", borderRadius: 999, background: "var(--white)", fontSize: 13, lineHeight: 1.3, maxWidth: 340, whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" };
+const ms = (d: string) => new Date(d + "T00:00:00Z").getTime();
+const ROW = 24;
 
-/** "Deadlines, the next 45 days": the band of CODIR / SRB, also on top of the Inbox. One line per entity. */
+/** "Deadlines, the next 45 days": the band of CODIR / SRB, also on top of the Inbox. */
 export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: string; from: string; to: string }; lanes: string[] }) {
   const late = dues.filter((d) => d.state === "late").length, soon = dues.filter((d) => d.state === "soon").length;
   const many = lanes.length > 1;
+  const pct = (d: string) => Math.min(100, Math.max(0, ((ms(d) - ms(win.from)) / Math.max(1, ms(win.to) - ms(win.from))) * 100));
+  const tp = pct(win.t0);
+  const months: string[] = []; { const d = new Date(win.from + "T00:00:00Z"); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); while (d.getTime() <= ms(win.to)) { months.push(d.toISOString().slice(0, 10)); d.setUTCMonth(d.getUTCMonth() + 1); } }
+  const grid = { display: "grid", gridTemplateColumns: "minmax(240px, 44%) 1fr", columnGap: 14, alignItems: "center" } as const;
+  // the time line behind every row: what is past is tinted, a line per month, a dashed line for today
+  const Track = ({ children, head }: { children?: React.ReactNode; head?: boolean }) => (
+    <div style={{ position: "relative", height: head ? 20 : ROW, margin: "0 8px", background: head ? undefined : `linear-gradient(to right, var(--terra-s) ${tp}%, transparent ${tp}%)`, borderBottom: head ? undefined : "1px solid var(--line)" }}>
+      {months.map((m) => <span key={m} style={{ position: "absolute", left: `${pct(m)}%`, top: 0, bottom: 0, borderLeft: "1px solid var(--line)" }}>{head && <span className="mini" style={{ paddingLeft: 4, whiteSpace: "nowrap" }}>{new Date(m).toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}{m.slice(5, 7) === "01" ? ` ${m.slice(0, 4)}` : ""}</span>}</span>)}
+      <span style={{ position: "absolute", left: `${tp}%`, top: 0, bottom: 0, borderLeft: "2px dashed var(--navy)" }}>{head && <b style={{ position: "absolute", left: 5, top: 0, fontSize: 12, whiteSpace: "nowrap", color: "var(--navy)", background: "var(--white)", padding: "0 3px" }}>today, {dm(win.t0)}</b>}</span>
+      {children}
+    </div>);
   return (
     <section className="card mb-4">
       <div className="ch"><span className="eyebrow">Deadlines, the next 45 days</span><span className="mini">{late} past, {soon} within 15 days. <Link className="underline" href="/home/due">Open the calendar</Link></span></div>
-      <div className="cb" style={{ display: "grid", gap: 12 }}>
+      <div className="cb">
         {!dues.length && <p className="mini">Nothing dated in the next 45 days.</p>}
-        {/* 10/12 (Guillaume) · the time line stays: it shows where the dates pile up; the named line under it says what they are */}
-        {dues.length > 0 && <DeadlineTimeline today={win.t0} from={win.from} to={win.to} lanes={lanes} items={dues.map((d) => ({ key: d.key, lane: d.entity, date: d.date < win.from ? win.from : d.date, days: d.days, state: d.state, ref: d.ref, title: d.title, todo: d.todo, who: d.who, ball: d.ball, kind: DUE_KIND[d.kind].label, href: d.href }))} />}
         {lanes.map((l) => {
-          const D = dues.filter((d) => d.entity === l); if (!D.length) return many ? <div key={l} className="mini"><b style={{ color: "var(--navy)" }}>{l}</b> · nothing dated</div> : null;
-          const past = D.filter((d) => d.state === "late"); const ahead = D.filter((d) => d.state !== "late").sort((a, b) => a.date.localeCompare(b.date));
-          const pastKinds = [...new Set(past.map((d) => d.kind))].map((k) => ({ k, n: past.filter((d) => d.kind === k).length })).sort((a, b) => b.n - a.n);
-          const oldest = past.reduce((m, d) => (d.date < m ? d.date : m), past[0]?.date ?? "");
-          const groups: Due[][] = []; for (const d of ahead) { const g = groups.find((x) => x[0].date === d.date && x[0].kind === d.kind); if (g) g.push(d); else groups.push([d]); }
-          const shown = groups.slice(0, MAX_AHEAD), rest = groups.slice(MAX_AHEAD).reduce((n, g) => n + g.length, 0);
+          const D = dues.filter((d) => d.entity === l).sort((a, b) => a.date.localeCompare(b.date)); if (!D.length) return many ? <div key={l} className="mini mb-2"><b style={{ color: "var(--navy)" }}>{l}</b> · nothing dated</div> : null;
+          // one line per kind and day; what is older than the window shares the left edge
+          const at = (d: Due) => (d.date < win.from ? win.from : d.date);
+          const groups: Due[][] = []; for (const d of D) { const g = groups.find((x) => x[0].kind === d.kind && at(x[0]) === at(d)); if (g) g.push(d); else groups.push([d]); }
+          const shown = groups.slice(0, MAX_ROWS), rest = groups.slice(MAX_ROWS).reduce((n, g) => n + g.length, 0);
           return (
-            <div key={l} style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-              {many && <b style={{ width: 62, flex: "none", paddingTop: 5, color: "var(--navy)", fontSize: 13 }}>{l}</b>}
-              {past.length > 0 && <Link href="/home/due" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "4px 11px", borderRadius: "var(--r)", background: "var(--terra-s)", fontSize: 13, lineHeight: 1.3 }} title={`The oldest was due on ${dm(oldest)}/${oldest.slice(0, 4)}`}>
-                <Mark state="late" hollow={false} /><b style={{ color: "var(--state-red)" }}>{past.length} past</b>
-                <span>{pastKinds.map(({ k, n }) => `${n} ${low(n > 1 ? DUE_KIND[k].plural : DUE_KIND[k].label)}`).join(" · ")}</span>
-                {past.some((d) => d.ball === "authority") && <span className="mini">({past.filter((d) => d.ball === "authority").length} the authority&apos;s turn)</span>}
-              </Link>}
-              <span className="mini" style={{ paddingTop: 5, flex: "none", borderLeft: "2px dashed var(--navy)", paddingLeft: 8, color: "var(--navy)", fontWeight: 600 }}>today, {dm(win.t0)}</span>
-              {shown.map((g) => { const d = g[0]; const one = g.length === 1;
-                return <Link key={d.key} href={one ? d.href : "/home/due"} style={chip} title={g.map((x) => `${x.ref} ${x.title}`.trim()).join("\n").slice(0, 600)}>
-                  <Mark state={d.state} hollow={g.every((x) => x.ball === "authority")} /><b>{dm(d.date)}</b>
-                  {one ? <><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{d.title || d.ref}</span>{d.title && d.ref && <span className="mini" style={{ flex: "none", maxWidth: 96, overflow: "hidden", textOverflow: "ellipsis" }}>{d.ref}</span>}</> : <span>{g.length} {low(DUE_KIND[d.kind].plural)}</span>}
-                </Link>; })}
-              {rest > 0 && <Link href="/home/due" className="mini underline" style={{ paddingTop: 5 }}>+ {rest} later</Link>}
-              {!ahead.length && <span className="mini" style={{ paddingTop: 5 }}>nothing else dated in the next 45 days</span>}
+            <div key={l} className={many ? "mb-4" : undefined}>
+              <div style={grid}><div>{many && <b style={{ color: "var(--navy)", fontSize: 13 }}>{l}</b>}</div><Track head /></div>
+              {shown.map((g) => { const d = g[0]; const one = g.length === 1; const old = d.date < win.from; const hollow = g.every((x) => x.ball === "authority"); const c = COLOR[d.state];
+                const worst = g.some((x) => x.state === "late") ? "late" : d.state; const col = COLOR[worst];
+                return (
+                  <Link key={d.key} href={one ? d.href : "/home/due"} style={{ ...grid, fontSize: 13, lineHeight: `${ROW}px` }} title={g.map((x) => `${dm(x.date)} · ${x.ref} ${x.title}`.trim()).join("\n").slice(0, 800)}>
+                    <div style={{ display: "flex", gap: 8, minWidth: 0, borderBottom: "1px solid var(--line)", height: ROW }}>
+                      <b style={{ flex: "none", width: 44, color: worst === "late" ? "var(--state-red)" : "var(--navy)" }}>{old && !one ? "older" : dm(d.date)}</b>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{one ? (d.title || d.ref) : <><b>{g.length}</b> {low(DUE_KIND[d.kind].plural)}{old ? `, since ${dm(d.date)}/${d.date.slice(2, 4)}` : ""}</>}{one && <span className="mini"> · {low(DUE_KIND[d.kind].label)}</span>}</span>
+                    </div>
+                    <Track>
+                      <span aria-hidden style={{ position: "absolute", left: `${pct(at(d))}%`, top: "50%", transform: "translate(-50%, -50%)", minWidth: one ? 12 : 18, height: one ? 12 : 18, padding: one ? 0 : "0 4px", borderRadius: 99, boxSizing: "border-box", background: hollow ? "var(--white)" : col, border: `2px solid ${hollow ? c : col}`, color: hollow ? "var(--navy)" : "var(--white)", fontSize: 11, fontWeight: 700, lineHeight: "14px", textAlign: "center" }}>{one ? "" : g.length}</span>
+                    </Track>
+                  </Link>); })}
+              {rest > 0 && <div style={grid}><Link href="/home/due" className="mini underline" style={{ lineHeight: `${ROW}px` }}>+ {rest} later, in the calendar</Link><span /></div>}
             </div>);
         })}
+        {dues.length > 0 && <div className="mini" style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 8 }}>
+          {([["late", "Past"], ["soon", "Within 15 days"], ["later", "Later"]] as const).map(([k, t]) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span aria-hidden style={{ width: 10, height: 10, borderRadius: 99, background: COLOR[k] }} />{t}</span>)}
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span aria-hidden style={{ width: 10, height: 10, borderRadius: 99, boxSizing: "border-box", background: "var(--white)", border: "2px solid var(--slate6)" }} />The authority&apos;s turn</span>
+          <span>A number in a dot: several deadlines of the same kind that day</span>
+        </div>}
       </div>
     </section>
   );
