@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DUE_KIND, loadDeadlines, type Due } from "@/lib/deadlines";
+import { DUE_KIND, loadDeadlines, type Due, type DueKind } from "@/lib/deadlines";
 import { today } from "@/lib/authority";
 
 /** The dated commitments of some entities around today: 3 weeks back (and anything still late, whatever its age), 45 days ahead. */
@@ -18,6 +18,9 @@ export async function dueWindow(db: SupabaseClient, ents: string[]) {
 const MAX_ROWS = 18;
 const COLOR = { late: "var(--state-red)", soon: "var(--amber)", later: "var(--green)" } as const;
 const INK = { late: "var(--state-red)", soon: "var(--amber-ink)", later: "var(--green-ink)" } as const; // the date takes the colour of its dot, in a shade that reads as text
+/* 10/12 (Guillaume) · a colour per kind, so that the kind is seen before it is read. None of them is a red, an amber or a green:
+ * those three stay the urgency, on the date and on the dot. */
+const KIND_COLOR: Record<DueKind, string> = { file: "#1f5fae", finding: "#6d3fa3", action: "#0b7a80", mor: "#a5327c", audit: "#0d2a3f", check: "#7a5230", watch: "#3f4fb0", certificate: "#52616b", review: "#4a6b8a", board: "#2e4057", competency: "#8a3d6b" };
 const low = (t: string) => (/^[A-Z]{2,}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1)); // "CAA applications" keeps its capitals
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
 const ms = (d: string) => new Date(d + "T00:00:00Z").getTime();
@@ -59,7 +62,7 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
                     <div style={{ display: "flex", gap: 8, minWidth: 0, borderBottom: "1px solid var(--line)", height: ROW }}>
                       <b style={{ flex: "none", width: 44, color: INK[worst] }}>{old && !one ? "older" : dm(d.date)}</b>
                       {/* the kind, as a plain tag in a column of its own: colour stays the urgency, on the dot */}
-                      <span style={{ flex: "none", width: 112, alignSelf: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11, lineHeight: "16px", fontWeight: 600, textAlign: "center", color: "var(--navy)", background: "var(--white)", border: "1px solid var(--navy)", borderRadius: 4, padding: "0 5px", boxSizing: "border-box" }}>{DUE_KIND[d.kind].label}</span>
+                      <span style={{ flex: "none", width: 112, alignSelf: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11.5, lineHeight: "17px", fontWeight: 700, textAlign: "center", color: "#fff", background: KIND_COLOR[d.kind], border: `1px solid ${KIND_COLOR[d.kind]}`, borderRadius: 4, padding: "0 5px", boxSizing: "border-box" }}>{DUE_KIND[d.kind].label}</span>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{one ? (d.title || d.ref) : <><b>{g.length}</b> {low(DUE_KIND[d.kind].plural)}{old ? `, since ${dm(d.date)}/${d.date.slice(2, 4)}` : ""}</>}</span>
                     </div>
                     <Track>

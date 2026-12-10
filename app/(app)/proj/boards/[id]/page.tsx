@@ -7,24 +7,14 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, uploadTaskFile } from "../actions";
+import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, uploadTaskFile, answerDecisionLine, judgeAssumptionLine } from "../actions";
+import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import EntityBand from "@/components/EntityBand";
 import { Icon } from "@/lib/icons";
 
 const STATUSES: TaskStatus[] = ["todo", "in_progress", "done", "not_needed", "blocked"];
 const dnum = (d: string) => Math.round(new Date(d.slice(0, 10) + "T00:00:00Z").getTime() / 86400000);
-/** The summary written at creation holds the plan's assumptions, risks and decisions as labelled paragraphs: split them back so they fold away. */
-function brief(d: string) {
-  const out = { summary: [] as string[], assumptions: [] as string[], risks: [] as string[], decisions: [] as string[] };
-  for (const part of d.split(/\n\s*\n/)) {
-    const m = part.match(/^\s*(Assumptions|Risks|Decisions)\s*:\s*([\s\S]+)$/);
-    if (!m) { if (part.trim()) out.summary.push(part.trim()); continue; }
-    const k = m[1].toLowerCase() as "assumptions" | "risks" | "decisions"; const body = m[2].trim();
-    out[k] = (body.includes("\n") ? body.split(/\n+/) : k === "assumptions" ? body.split(/(?<=\])\s+(?=\S)/) : k === "decisions" ? body.split(/(?<=\(open\))\s+(?=\S)/) : [body]).map((x) => x.trim()).filter(Boolean);
-  }
-  return out;
-}
 /** "Form SM 113: Application for…" gives the plate "SM 113" and the name; without a form number the plate is the fallback. */
 function plateOf(title: string, fallback: string): { plate: string; name: string } {
   const m = title.match(/^\s*(?:(?:Form|Formulaire|Cerfa|CERFA)\s+)?((?:[A-Z][A-Za-z]{0,7}[ ./-]?)?(?:[A-Z]{1,6}[ ./-]?)?\d[\w./-]{0,9})\s*[:,]\s+(\S[\s\S]*)$/);
@@ -113,8 +103,16 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <section className="card pbrief mb-4">
           {b.summary.length > 0 && <p className="psum">{b.summary.join("\n\n")}</p>}
           {(b.decisions.length > 0 || b.assumptions.length > 0 || b.risks.length > 0) && <div className="pdraws">
-            {b.decisions.length > 0 && <details className="pdraw"><summary>Decisions {n(b.decisions)}{b.decisions.some((x) => /\(open\)\s*$/.test(x)) && <span className="pill amber">some open</span>}</summary><ul>{b.decisions.map((x, i) => { const open = /\(open\)\s*$/.test(x); const [q, a] = open ? [x.replace(/\s*\(open\)\s*$/, ""), ""] : x.split(/\s+→\s+/, 2); return <li key={i}>{q} {open ? <span className="pill amber">open</span> : a ? <b>{a}</b> : null}</li>; })}</ul></details>}
-            {b.assumptions.length > 0 && <details className="pdraw"><summary>Assumptions {n(b.assumptions)}{b.assumptions.some((x) => /\[not reviewed\]\s*$/.test(x)) && <span className="pill amber">not all reviewed</span>}</summary><ul>{b.assumptions.map((x, i) => { const m = x.match(/^([\s\S]*?)\s*\[([^\]]*)\]\s*$/); const v = m?.[2] ?? ""; return <li key={i}>{m ? m[1] : x} {v && <span className={"pill " + (/^confirm/i.test(v) ? "green" : /^reject/i.test(v) ? "red" : /^not reviewed/i.test(v) ? "amber" : "")}>{v}</span>}</li>; })}</ul></details>}
+            {b.decisions.length > 0 && <details className="pdraw"><summary>Decisions {n(b.decisions)}{b.decisions.some((x) => /\(open\)\s*$/.test(x)) && <span className="pill amber">some open</span>}</summary><ul>{b.decisions.map((x, i) => { const { q, a, open } = decisionOf(x); return <li key={i}>{q} {open ? <span className="pill amber">open</span> : a ? <b>{a}</b> : null}
+              {/* 10/12 (Guillaume) · a decision is answered here, after the project exists: the answer is kept in the summary and in the audit log */}
+              {mayEdit && (open ? <form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} placeholder="Your answer" required style={{ flex: 1 }} /><button className="btn sm">Answer</button></form>
+                : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the answer</summary><form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} defaultValue={a} placeholder="Leave empty to open it again" style={{ flex: 1 }} /><button className="btn sm">Save</button></form></details>)}</li>; })}</ul></details>}
+            {b.assumptions.length > 0 && <details className="pdraw"><summary>Assumptions {n(b.assumptions)}{b.assumptions.some((x) => /\[not reviewed\]\s*$/.test(x)) && <span className="pill amber">not all reviewed</span>}</summary><ul>{b.assumptions.map((x, i) => { const { a, v } = assumptionOf(x); const todo = !v || /^not reviewed/i.test(v); const F = (
+                <form action={judgeAssumptionLine} className="flex gap-2 mt-1" style={{ flexWrap: "wrap" }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} />
+                  <button className="btn sm" name="v" value="ok">True</button><button className="btn sm" name="v" value="no">Not true</button><button className="btn sm" name="v" value="change">To change</button>
+                  <input name="text" className="inp" maxLength={300} placeholder="What is true instead (for Not true / To change)" style={{ flex: 1, minWidth: 180 }} /></form>);
+              return <li key={i}>{a} {v && <span className={"pill " + (/^confirm/i.test(v) ? "green" : /^reject/i.test(v) ? "red" : /^not reviewed/i.test(v) ? "amber" : "")}>{v}</span>}
+                {mayEdit && (todo ? F : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the verdict</summary>{F}</details>)}</li>; })}</ul></details>}
             {b.risks.length > 0 && <details className="pdraw"><summary>Risks {n(b.risks)}</summary><ul>{b.risks.map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
           </div>}
         </section>); })()}

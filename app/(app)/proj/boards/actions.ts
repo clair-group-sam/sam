@@ -1,4 +1,5 @@
 "use server";
+import { answerDecision, brief, judgeAssumption } from "@/lib/project-brief";
 import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -268,6 +269,28 @@ export async function removeTaskFile(formData: FormData) {
   if (f.path?.startsWith("evidence/")) await db.storage.from("evidence").remove([f.path.slice(9)]);
   await db.from("project_task_files").delete().eq("id", f.id);
   await audit(db, s, p, "task_file_removed", { name: f.name });
+  paths(p.id);
+}
+
+/** The owner answers a decision of the plan, or gives a verdict on one of its assumptions, once the project exists. It is a record,
+ *  kept in the summary and in the audit log: no task is changed by it, the owner adapts the tasks. */
+export async function answerDecisionLine(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const i = Number(formData.get("i")); const answer = String(formData.get("answer") ?? "");
+  const next = answerDecision(p.description ?? "", i, answer); if (next === null) fail("This decision is no longer in the summary: reload the page.");
+  await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id);
+  await audit(db, s, p, answer.trim() ? "project_decision_answered" : "project_decision_reopened", { line: i, decision: brief(p.description ?? "").decisions[i], answer: answer.trim().slice(0, 300) });
+  paths(p.id);
+}
+export async function judgeAssumptionLine(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const i = Number(formData.get("i")); const v = String(formData.get("v") ?? ""); const text = String(formData.get("text") ?? "");
+  if (!["ok", "no", "change"].includes(v)) fail("True, not true or to change.");
+  const next = judgeAssumption(p.description ?? "", i, v, text); if (next === null) fail("This assumption is no longer in the summary: reload the page.");
+  await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id);
+  await audit(db, s, p, "project_assumption_judged", { line: i, assumption: brief(p.description ?? "").assumptions[i], verdict: v, text: text.trim().slice(0, 300) });
   paths(p.id);
 }
 
