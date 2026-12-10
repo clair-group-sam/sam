@@ -29,7 +29,7 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
   const pct = (d: string) => Math.min(100, Math.max(0, ((ms(d) - ms(win.from)) / Math.max(1, ms(win.to) - ms(win.from))) * 100));
   const tp = pct(win.t0);
   const months: string[] = []; { const d = new Date(win.from + "T00:00:00Z"); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); while (d.getTime() <= ms(win.to)) { months.push(d.toISOString().slice(0, 10)); d.setUTCMonth(d.getUTCMonth() + 1); } }
-  const grid = { display: "grid", gridTemplateColumns: "minmax(240px, 44%) 1fr", columnGap: 14, alignItems: "center" } as const;
+  const grid = { display: "grid", gridTemplateColumns: "minmax(320px, 50%) 1fr", columnGap: 14, alignItems: "center" } as const;
   // the time line behind every row: what is past is tinted, a line per month, a dashed line for today
   const Track = ({ children, head }: { children?: React.ReactNode; head?: boolean }) => (
     <div style={{ position: "relative", height: head ? 20 : ROW, margin: "0 8px", background: head ? undefined : `linear-gradient(to right, var(--terra-s) ${tp}%, transparent ${tp}%)`, borderBottom: head ? undefined : "1px solid var(--line)" }}>
@@ -57,7 +57,9 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
                   <Link key={d.key} href={one ? d.href : "/home/due"} style={{ ...grid, fontSize: 13, lineHeight: `${ROW}px` }} title={g.map((x) => `${dm(x.date)} · ${x.ref} ${x.title}`.trim()).join("\n").slice(0, 800)}>
                     <div style={{ display: "flex", gap: 8, minWidth: 0, borderBottom: "1px solid var(--line)", height: ROW }}>
                       <b style={{ flex: "none", width: 44, color: worst === "late" ? "var(--state-red)" : "var(--navy)" }}>{old && !one ? "older" : dm(d.date)}</b>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{one ? (d.title || d.ref) : <><b>{g.length}</b> {low(DUE_KIND[d.kind].plural)}{old ? `, since ${dm(d.date)}/${d.date.slice(2, 4)}` : ""}</>}{one && <span className="mini"> · {low(DUE_KIND[d.kind].label)}</span>}</span>
+                      {/* the kind, as a plain tag in a column of its own: colour stays the urgency, on the dot */}
+                      <span style={{ flex: "none", width: 112, alignSelf: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11, lineHeight: "16px", fontWeight: 600, textAlign: "center", color: "var(--slate6)", background: "var(--field)", border: "1px solid var(--line2)", borderRadius: 4, padding: "0 5px", boxSizing: "border-box" }}>{DUE_KIND[d.kind].label}</span>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{one ? (d.title || d.ref) : <><b>{g.length}</b> {low(DUE_KIND[d.kind].plural)}{old ? `, since ${dm(d.date)}/${d.date.slice(2, 4)}` : ""}</>}</span>
                     </div>
                     <Track>
                       <span aria-hidden style={{ position: "absolute", left: `${pct(at(d))}%`, top: "50%", transform: "translate(-50%, -50%)", minWidth: one ? 12 : 18, height: one ? 12 : 18, padding: one ? 0 : "0 4px", borderRadius: 99, boxSizing: "border-box", background: hollow ? "var(--white)" : col, border: `2px solid ${hollow ? c : col}`, color: hollow ? "var(--navy)" : "var(--white)", fontSize: 11, fontWeight: 700, lineHeight: "14px", textAlign: "center" }}>{one ? "" : g.length}</span>
