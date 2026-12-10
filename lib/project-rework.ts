@@ -1,0 +1,96 @@
+/* PRJ-04 (10/12/2026, Guillaume) · rework a project that already exists, with the answers the owner gave on its page.
+ * The project as it stands is given back to S.A.M. as "its previous proposal", with the decisions answered and the assumptions
+ * judged; S.A.M. returns the adjusted plan, and the difference is shown: tasks to add, to change, no longer needed. Nothing is
+ * written here: S.A.M. proposes, the owner ticks what is applied.
+ * What has been started, finished, linked to a real object or given a document is a fact: it is sent as such and never proposed
+ * for a change. A task "no longer needed" is not deleted: it becomes Not needed, with its reason. */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Dep, Phase, Project, Task } from "@/lib/projects";
+import type { Plan, PlanTask } from "@/lib/project-plan";
+import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
+
+export type Current = { phases: Phase[]; tasks: Task[]; deps: Dep[]; plan: Plan; keyOf: Map<string, string>; idOf: Map<string, string>; locked: Set<string>; dropped: Task[] };
+export type Change = { key: string; title: string; what: { field: string; before: string; after: string }[] };
+export type Rework = { plan: Plan; add: PlanTask[]; change: Change[]; drop: { key: string; title: string }[]; locked: number; summaryBefore: string; model: string };
+
+// keys as S.A.M. gives them back (sanitizePlan): lower case, letters, digits and "_", 40 characters, unique in the project
+const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+function keysOf(all: Task[]): Map<string, string> { const out = new Map<string, string>(); const used = new Set<string>(); for (const t of all) { let k = slug(t.key ?? "") || `id_${t.id.slice(0, 8)}`; while (used.has(k)) k += "_"; used.add(k); out.set(t.id, k); } return out; }
+/** The project as a plan: its phases and tasks under their keys, what is left open of its decisions and assumptions. */
+export async function currentPlan(db: SupabaseClient, p: Project): Promise<Current> {
+  const [{ data: ph }, { data: tk }, { data: fl }] = await Promise.all([
+    db.from("project_phases").select("*").eq("project_id", p.id).order("ord"),
+    db.from("project_tasks").select("*").eq("project_id", p.id).order("ord"),
+    db.from("project_task_files").select("task_id").eq("project_id", p.id),
+  ]);
+  const phases = (ph ?? []) as Phase[]; const all = (tk ?? []) as Task[];
+  const { data: dp } = all.length ? await db.from("project_task_deps").select("task_id,depends_on").in("task_id", all.map((t) => t.id)) : { data: [] };
+  const deps = (dp ?? []) as Dep[]; const withFile = new Set(((fl ?? []) as { task_id: string }[]).map((f) => f.task_id));
+  const tasks = all.filter((t) => t.status !== "not_needed"); const dropped = all.filter((t) => t.status === "not_needed");
+  const keyOf = keysOf(all); const idOf = new Map([...keyOf].map(([id, k]) => [k, id])); const keyFor = (t: Task) => keyOf.get(t.id)!;
+  const locked = new Set(tasks.filter((t) => t.status !== "todo" || !!t.link_id || withFile.has(t.id)).map(keyFor));
+  const phaseKey = new Map<string, string>(); { const used = new Set<string>(); for (const x of phases) { let k = slug(x.key ?? "") || slug(x.label) || `ph_${x.id.slice(0, 6)}`; while (used.has(k)) k += "_"; used.add(k); phaseKey.set(x.id, k); } }
+  const b = brief(p.description ?? "");
+  const plan: Plan = {
+    summary: b.summary.join(" "), risks: b.risks,
+    assumptions: b.assumptions.map(assumptionOf).filter((x) => !x.v || /^not reviewed/i.test(x.v)).map((x) => x.a),
+    questions: b.decisions.map(decisionOf).filter((x) => x.open).map((x) => x.q),
+    phases: phases.map((x) => ({ key: phaseKey.get(x.id)!, label: x.label })),
+    tasks: tasks.map((t) => ({ key: keyFor(t), phase: (t.phase_id && phaseKey.get(t.phase_id)) || phaseKey.get(phases[0]?.id ?? "") || "tasks", title: t.title, detail: t.detail ?? undefined, owner_role: t.owner_role, days: t.days,
+      deps: deps.filter((d) => d.task_id === t.id).map((d) => keyOf.get(d.depends_on)).filter((x): x is string => !!x), link_kind: t.link_kind ?? undefined, link_ref: t.link_ref ?? undefined, basis: t.source ?? undefined, source: t.source ?? undefined })),
+  };
+  return { phases, tasks, deps, plan, keyOf, idOf, locked, dropped };
+}
+
+/** What the owner settled on the page, as the instruction given to S.A.M. Empty when nothing was answered or judged. */
+export function ownerFeedback(p: Project, cur: Current): { text: string; answered: number; judged: number } {
+  const b = brief(p.description ?? "");
+  const D = b.decisions.map(decisionOf), A = b.assumptions.map(assumptionOf);
+  const given = D.filter((x) => !x.open && x.a), ok = A.filter((x) => /^confirm/i.test(x.v)), no = A.filter((x) => /^(reject|chang)/i.test(x.v));
+  const text = [
+    "THE PROJECT IS UNDER WAY. This is not a new plan: it is the project as it stands today, to adjust to what its owner has now settled.",
+    `Tasks already started, finished, or tied to a real file (keys: ${[...cur.locked].join(", ") || "none"}) are facts: return each of them unchanged, same key, same title, same owner, same days.`,
+    cur.dropped.length ? `Tasks the owner already declared not needed (do NOT add them again, under any wording): ${cur.dropped.map((t) => t.title).join(" | ")}` : "",
+    "Keep the key of every task you keep. Change a task only when an answer below requires it. Add a task only when an answer requires it. Leave a task out only when an answer makes it useless. Do not reword, reorder or re-estimate the rest.",
+    given.length ? `Answers of the owner (settled: remove these questions and adapt the tasks): ${given.map((x) => `${x.q} → ${x.a}`).join(" | ")}` : "",
+    ok.length ? `Assumptions confirmed by the owner (now facts, do not list them as assumptions any more): ${ok.map((x) => x.a).join(" | ")}` : "",
+    no.length ? `Assumptions the owner rejects or corrects (rebuild the tasks that relied on them): ${no.map((x) => `"${x.a}" is ${/^reject/i.test(x.v) ? "NOT true" : "to change"}${x.v.includes(":") ? `; what is true: ${x.v.slice(x.v.indexOf(":") + 1).trim()}` : ""}`).join(" | ")}` : "",
+    "Decisions still open and assumptions not reviewed yet stay as they are, in questions and assumptions.",
+    "summary: say where the project stands now and where its critical path runs, given the answers.",
+  ].filter(Boolean).join("\n");
+  return { text, answered: given.length, judged: ok.length + no.length };
+}
+
+const norm = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+/** The difference between the project and the adjusted plan, on what may still be changed. */
+export function diff(cur: Current, next: Plan): Pick<Rework, "add" | "change" | "drop" | "locked"> {
+  const byKey = new Map(cur.plan.tasks.map((t) => [t.key, t])); const nextKeys = new Set(next.tasks.map((t) => t.key));
+  const titleOf = (k: string) => next.tasks.find((t) => t.key === k)?.title ?? byKey.get(k)?.title ?? k;
+  const phaseLabel = (pl: Plan, k: string) => pl.phases.find((x) => x.key === k)?.label ?? k;
+  const add: PlanTask[] = []; const change: Change[] = [];
+  for (const t of next.tasks) {
+    const c = byKey.get(t.key); if (!c) { add.push(t); continue; }
+    if (cur.locked.has(t.key)) continue;
+    const what: Change["what"] = [];
+    if (norm(c.title) !== norm(t.title)) what.push({ field: "Title", before: c.title, after: t.title });
+    if (norm(c.owner_role) !== norm(t.owner_role)) what.push({ field: "Post", before: c.owner_role ?? "none", after: t.owner_role ?? "none" });
+    if ((c.days ?? null) !== (t.days ?? null)) what.push({ field: "Days", before: c.days ? String(c.days) : "none", after: t.days ? String(t.days) : "none" });
+    if (norm(c.detail) !== norm(t.detail) && norm(t.detail)) what.push({ field: "Detail", before: c.detail ?? "none", after: t.detail ?? "" });
+    if (norm(phaseLabel(cur.plan, c.phase)) !== norm(phaseLabel(next, t.phase))) what.push({ field: "Phase", before: phaseLabel(cur.plan, c.phase), after: phaseLabel(next, t.phase) });
+    const a = [...new Set(c.deps ?? [])].sort(), b = [...new Set(t.deps ?? [])].sort();
+    if (a.join("|") !== b.join("|")) what.push({ field: "After", before: a.map(titleOf).join("; ") || "nothing", after: b.map(titleOf).join("; ") || "nothing" });
+    if (what.length) change.push({ key: t.key, title: c.title, what });
+  }
+  const drop = cur.plan.tasks.filter((t) => !nextKeys.has(t.key) && !cur.locked.has(t.key)).map((t) => ({ key: t.key, title: t.title }));
+  return { add, change, drop, locked: cur.locked.size };
+}
+
+/** The summary of the project after a rework: what the owner already settled stays as a record, what S.A.M. still asks is open. */
+export function briefAfter(p: Project, next: Plan): string {
+  const b = brief(p.description ?? "");
+  const kept = b.decisions.filter((x) => !decisionOf(x).open); const judged = b.assumptions.filter((x) => { const v = assumptionOf(x).v; return !!v && !/^not reviewed/i.test(v); });
+  const has = (list: string[], q: string, of: (x: string) => string) => list.some((x) => norm(of(x)).toLowerCase() === norm(q).toLowerCase());
+  const decisions = [...kept, ...next.questions.filter((q) => !has(kept, q, (x) => decisionOf(x).q)).map((q) => `${q} (open)`)];
+  const assumptions = [...judged, ...next.assumptions.filter((a) => !has(judged, a, (x) => assumptionOf(x).a)).map((a) => `${a} [not reviewed]`)];
+  return [next.summary || b.summary.join("\n\n"), assumptions.length ? `Assumptions: ${assumptions.join("\n")}` : "", next.risks.length ? `Risks: ${next.risks.join("\n")}` : "", decisions.length ? `Decisions: ${decisions.join("\n")}` : ""].filter(Boolean).join("\n\n");
+}

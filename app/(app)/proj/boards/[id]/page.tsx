@@ -10,6 +10,7 @@ import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABE
 import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, uploadTaskFile, answerDecisionLine, judgeAssumptionLine } from "../actions";
 import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
+import ProjectRework from "@/components/ProjectRework";
 import EntityBand from "@/components/EntityBand";
 import { Icon } from "@/lib/icons";
 
@@ -24,6 +25,7 @@ function plateOf(title: string, fallback: string): { plate: string; name: string
 const TONES = ["tone-a", "tone-b", "tone-c", "tone-d"];
 const APP_STEPS = ["Preparing", "Filed", "With the authority", "Granted"];
 
+export const maxDuration = 300; // PRJ-04 · the rework of the plan by S.A.M. can take a minute or two
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/login");
@@ -115,6 +117,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 {mayEdit && (todo ? F : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the verdict</summary>{F}</details>)}</li>; })}</ul></details>}
             {b.risks.length > 0 && <details className="pdraw"><summary>Risks {n(b.risks)}</summary><ul>{b.risks.map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
           </div>}
+          {/* PRJ-04 · the plan reworked with the answers, once the project exists: S.A.M. proposes, the owner ticks */}
+          {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0) && <ProjectRework id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}
         </section>); })()}
       {(() => { const miss = [...links.values()].filter((l) => l.state === "create it").length; return miss >= 3 ? <div className="lockbar mb-4" style={{ marginLeft: 0, marginRight: 0 }}>{miss} manuals of this template do not exist in {ENT[p.entity]?.name ?? p.entity} yet, each task below offers to create its manual; the rest of the project is not blocked.</div> : null; })()}
 
