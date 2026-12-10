@@ -12,7 +12,7 @@ export type TaskStatus = "todo" | "in_progress" | "waiting" | "blocked" | "done"
 export type LinkKind = "manual" | "authority_file" | "certificate" | "moc";
 export type Task = { id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
 export type Dep = { task_id: string; depends_on: string };
-export type TaskFile = { id: string; task_id: string; project_id: string; name: string; path: string | null; size: number | null; uploaded_by: string | null; at: string };
+export type TaskFile = { text?: string | null; text_status?: "done" | "partial" | "failed" | null; text_note?: string | null; text_at?: string | null; mime?: string | null; id: string; task_id: string | null; project_id: string; name: string; path: string | null; size: number | null; uploaded_by: string | null; at: string };
 
 export const STATUS_LABEL: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", waiting: "Waiting", blocked: "Blocked", done: "Done", not_needed: "Not needed" };
 export const STATUS_TONE: Record<TaskStatus, string> = { todo: "", in_progress: "amber", waiting: "", blocked: "red", done: "green", not_needed: "" };

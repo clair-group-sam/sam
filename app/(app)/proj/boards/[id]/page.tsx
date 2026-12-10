@@ -11,6 +11,8 @@ import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, s
 import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
+import ProjectFiles from "@/components/ProjectFiles";
+import { READABLE, mimeOf } from "@/lib/doc-text";
 import EntityBand from "@/components/EntityBand";
 import { Icon } from "@/lib/icons";
 
@@ -120,6 +122,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           {/* PRJ-04 · the plan reworked with the answers, once the project exists: S.A.M. proposes, the owner ticks */}
           {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0) && <ProjectRework id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}
         </section>); })()}
+      {/* PRJ-05 · the folder of documents of the project: those put here and those attached to a task, their text read by S.A.M. */}
+      <ProjectFiles id={p.id} entity={p.entity} mayEdit={mayEdit && active} files={[...taskFiles].sort((x, y) => y.at.localeCompare(x.at)).map((f) => ({ id: f.id, name: f.name, path: f.path, size: f.size, at: f.at, task: f.task_id ? tasks.find((t) => t.id === f.task_id)?.title ?? "a task" : null, status: f.text_status ?? null, note: f.text_note ?? null, text: (f.text ?? "").slice(0, 120000), readable: !!READABLE[mimeOf(f.name, f.mime)] }))} />
       {(() => { const miss = [...links.values()].filter((l) => l.state === "create it").length; return miss >= 3 ? <div className="lockbar mb-4" style={{ marginLeft: 0, marginRight: 0 }}>{miss} manuals of this template do not exist in {ENT[p.entity]?.name ?? p.entity} yet, each task below offers to create its manual; the rest of the project is not blocked.</div> : null; })()}
 
       {/* where the project stands: figures on one line, then the time line from start to target with the applications on it */}
