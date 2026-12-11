@@ -47,6 +47,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const dueKeys = new Set(dues.filter((d) => d.ball !== "authority").map((d) => d.entity + "|" + d.href.split(/[?#]/)[0]));
   const isDue = (i: Item) => !i.mine || (!!i.link && dueKeys.has(i.entity + "|" + i.link.split(/[?#]/)[0]));
   const late = (i: Item) => !!i.date && i.date < t0 && !i.authority;
+  // the deadlines are counted as the strip counts them (a task of the list may stand for several deadlines of one record)
+  const lateDues = dues.filter((d) => d.state === "late" && d.ball !== "authority").length, lateOther = items.filter((i) => late(i) && !isDue(i)).length;
   const week = (i: Item) => !!i.date && i.date >= t0 && i.date <= in7;
   const month = (i: Item) => !!i.date && i.date > in7 && i.date <= in31;
   const F: Record<string, [string, string, (i: Item) => boolean]> = { late: ["Late", "red", late], week: ["This week", "amber", week], month: ["This month", "blue", month], me: ["For me", "", (i) => i.mine] };
@@ -58,9 +60,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <PageHeader eyebrow="Home, Dashboard" title={`${greet} ${first}`} sub={`What needs you${pilot ? " and what falls due" : ""} in ${s.entity === "ALL" ? "your entities" : ENT[s.entity]?.name ?? s.entity}. Click a tile to filter, a section to open it.`}
         right={<div className="flex gap-2">{pilot && <Link className="btn" href="/home/due">All deadlines</Link>}<Link className="btn" href="/home/tasks">Full Inbox</Link></div>} />
       <div className="hdtiles mb-4">
-        {Object.entries(F).map(([k, [l, t, fn]]) => { const n = items.filter(fn).length; return (
+        {Object.entries(F).map(([k, [l, t, fn]]) => { const n = k === "late" && pilot ? lateDues + lateOther : items.filter(fn).length; return (
           <Link key={k} href={sp.f === k ? "/home/dash" : `/home/dash?f=${k}`} className={"hdtile " + (n ? t : "") + (sp.f === k ? " on" : "")}>
-            <span className="hdl">{l}</span><span className="hdn">{n}</span><span className="mini">{k === "late" ? (pilot && n ? `${items.filter((i) => late(i) && isDue(i)).length} deadlines on our side, ${items.filter((i) => late(i) && !isDue(i)).length} other tasks of yours` : "past their date, on our side") : k === "week" ? `up to ${fr(in7)}` : k === "month" ? `up to ${fr(in31)}` : "tasks addressed to you"}</span></Link>); })}
+            <span className="hdl">{l}</span><span className="hdn">{n}</span><span className="mini">{k === "late" ? (pilot && n ? `${lateDues} deadlines on our side, ${lateOther} other tasks of yours` : "past their date, on our side") : k === "week" ? `up to ${fr(in7)}` : k === "month" ? `up to ${fr(in31)}` : "tasks addressed to you"}</span></Link>); })}
       </div>
       {band && <DueBand dues={band.dues} win={band.win} lanes={ents} />}
       {DOMAINS.map((dom) => { const L = shown.filter((i) => i.domain === dom).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999")); if (!L.length) return null;
