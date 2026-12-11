@@ -17,7 +17,7 @@ import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import CopyButton from "@/components/CopyButton";
 import { claudeBrief } from "@/lib/claude-brief";
-import { pendingAnswers } from "@/lib/rework-pending";
+import { syncReworkTask } from "@/lib/rework-pending";
 import { loadAuthorities } from "@/lib/authorities";
 import { headers } from "next/headers";
 import { authorityOf, plateOf } from "@/lib/app-plate";
@@ -76,7 +76,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pivotTxt = Object.entries(p.pivot ?? {}).map(([k, v]) => `${PIVOT_LABEL[k] ?? k} ${v}`).join(", ");
   // PRJ-06 · the type of each task, and the list filtered by type (?kind=ask)
   const kindF = isKind(kindQ) ? kindQ : null;
-  const pendingN = mayEdit ? await pendingAnswers(db, p.id) : 0; // 12/12 · answers given since the last rework
+  const pendingN = mayEdit ? await syncReworkTask(db, p) : 0; // 12/12 · answers given since the last rework (and the Inbox line kept in step)
   // 12/12 · back from "Done, with this answer": S.A.M. proposes at once what the answer changes
   const answered = answerQ ? tasks.find((t) => t.id === answerQ && t.answer) : undefined;
   const autoRework = answered ? { label: answered.title, instruction: `Answer received to the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks to add, change or drop, and the decisions and assumptions it settles.` } : null;

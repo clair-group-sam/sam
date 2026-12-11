@@ -186,6 +186,6 @@ test("19 · answers since the last rework are counted; a rework or a discard cle
   assert.equal(pendingOf([...L, { action: "project_rework_dismissed", at: "2026-12-12T13:00" }]), 0);
   assert.equal(pendingOf(L.slice(0, 1)), 1);
   assert.equal((actions.match(/await syncReworkTask\(db, p\);/g) ?? []).length, 3, "after an answer, a verdict and an Ask answer");
-  assert.match(page, /pending=\{pendingN\}/);
+  assert.match(page, /pending=\{pendingN\}/); assert.match(page, /pendingN = mayEdit \? await syncReworkTask\(db, p\)/, "answers given before the deploy also reach the Inbox");
   assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /project_rework: \["Project, to rework"/);
 });
