@@ -87,7 +87,7 @@ test("10 · a task line has one control (To do / In progress / Done) and two too
   for (const a of ["setTaskTodo", "setTaskInProgress", "setTaskDone"]) { assert.match(actions, new RegExp(`export async function ${a}\\(`)); }
   assert.match(page, /\["todo", "To do", setTaskTodo\], \["in_progress", "In progress", setTaskInProgress\], \["done", "Done", setTaskDone\]/);
   assert.doesNotMatch(page, /className=\{"chk" \+ \(t\.status === "done"/, "the left checkbox is gone");
-  assert.doesNotMatch(page, /<select name="status"/, "no list of six states in the edit form");
+  assert.doesNotMatch(page, /<select name="status" className="inp" defaultValue=\{t\.status\}/, "no list of six states in the task edit form (the project keeps its own status)");
   assert.match(page, /More options: detail, phase, linked object, what it waits for/);
   assert.match(page, /Not needed for this project/);
 });
