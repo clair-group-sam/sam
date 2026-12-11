@@ -7,7 +7,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { PageHeader } from "@/components/Page";
-import { ENT } from "@/lib/nav";
+import { ENT, mayOpen } from "@/lib/nav";
 import { ACTION_KINDS, ACTION_SOURCES, ACTION_STATUS, isLate, isOwner, mayManageActions, mayVerifyActions, type Action } from "@/lib/actions";
 import { addEvidence, cancelAction, checkEffectiveness, markDone, startAction, updateAction, verifyAction } from "../actions";
 
@@ -24,6 +24,7 @@ export default async function ActionPage({ params }: { params: Promise<{ id: str
   const { data } = await db.from("safety_actions").select("*").eq("id", id).maybeSingle();
   const a = data as Action | null;
   if (!a || !s.entities.includes(a.entity)) notFound();
+  if (!(s.superadmin && !s.viewAs) && !mayOpen(s.role, "/safe/actions") && !isOwner(s, a)) redirect(s.home); // S12-02 · without the Actions screen, only one's own action
   const [{ data: ev }, { data: jr }, { data: ppl }, { data: hz }, { data: ra }, { data: fu }] = await Promise.all([
     db.from("safety_action_evidence").select("*").eq("action_id", id).order("added_at"),
     db.from("safety_action_events").select("id,at,kind,note").eq("action_id", id).order("at"),

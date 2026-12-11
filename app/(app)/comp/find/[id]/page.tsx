@@ -1,6 +1,7 @@
 import { DeleteTest } from "@/components/DeleteTest";
 import { isTestData as isTestObj } from "@/lib/testdata";
 import NoOwner from "@/components/NoOwner";
+import { mayOpen as mayOpenScreen } from "@/lib/nav";
 import { fr } from "@/lib/dates";
 import { frdt } from "@/lib/dates";
 import { fr as frd } from "@/lib/dates";
@@ -37,6 +38,8 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
   const compliance = s.role === "cmm";
   const posts = s.roles.map(basePost);
   const owner = (!!f.owner_person && f.owner_person === s.person?.id) || (!!f.owner_role && s.entities.includes(f.entity) && posts.includes(basePost(f.owner_role)));
+  if (!s.entities.includes(f.entity)) notFound();
+  if (!(s.superadmin && !s.viewAs) && !mayOpenScreen(s.role, "/comp/find") && !owner) redirect(s.home); // S12-02 · without the Findings screen, only one's own finding
   const actor = owner || compliance;
   const writing = actor && ["open", "back"].includes(f.status);
   const step = stepOf(f);

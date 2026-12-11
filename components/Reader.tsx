@@ -203,10 +203,10 @@ export default function Reader({ manualId, revId, parts, toc, active: first, pla
           )}
           {(mode === "toc" || !hits) && grouped.map(({ part, items }) => (
             <div key={part.key} className="tocpart">
-              <button type="button" className="ph" style={{ color: part.color }} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(part.key)) n.delete(part.key); else n.add(part.key); return n; })}>
+              {items.length > 1 && <button type="button" className="ph" style={{ color: part.color }} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(part.key)) n.delete(part.key); else n.add(part.key); return n; })}>
                 <i style={{ background: part.color }} />{part.label}<span className="mini">{items.length}</span><b>{open.has(part.key) ? "▾" : "▸"}</b>
-              </button>
-              {(open.has(part.key) || !!ql) && items.map((t) => (
+              </button>}
+              {(items.length === 1 || open.has(part.key) || !!ql) && items.map((t) => (
                 <div key={t.id}>
                   <Link href={href(t.ref)} className={"tocch" + (active?.ref === t.ref ? " on" : "")}
                     onMouseEnter={() => { if (active?.ref !== t.ref) void load(t.ref); }}

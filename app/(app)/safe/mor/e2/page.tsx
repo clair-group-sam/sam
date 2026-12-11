@@ -38,9 +38,12 @@ export default async function E2Admin({ searchParams }: { searchParams: Promise<
   const [ctx0, o, { data: subs }] = await Promise.all([e2Context(db, entity), ours(db, entity), db.from("eccairs_submissions").select("at,kind,requested_status,ok,e2_id,e2_status,error,report_id").eq("entity", entity).order("at", { ascending: false }).limit(15)]);
   // long lists: the fleet's types and the entity's name are looked up by name, plus whatever the desk searches (?q=)
   const { data: fleet } = await db.from("aircraft").select("type_code,model").eq("entity", entity);
-  let ctx = ctx0;
-  for (const f of ((fleet ?? []) as { type_code: string | null; model: string | null }[]).slice(0, 12)) ctx = await withLongValues(db, ctx, { entity, registry: f });
-  ctx = await withLongValues(db, ctx, { entity, q: sp.q ?? null });
+  // S12-15 · the look-ups are independent (each only adds values): run together, one per distinct aircraft type, then merged
+  const regs = [...new Map(((fleet ?? []) as { type_code: string | null; model: string | null }[]).map((f) => [`${f.type_code}|${f.model}`, f])).values()].slice(0, 12);
+  const parts = await Promise.all([...regs.map((f) => withLongValues(db, ctx0, { entity, registry: f })), withLongValues(db, ctx0, { entity, q: sp.q ?? null })]);
+  const seenV = new Set<string>(); const merged: typeof ctx0.values = [];
+  for (const v of [ctx0, ...parts].flatMap((c) => c.values)) { const k = `${v.value_list_id}:${v.value_id}`; if (!seenV.has(k)) { seenV.add(k); merged.push(v); } }
+  const ctx = { ...ctx0, values: merged };
   const longCount = ctx.taxonomy && ctx.long.length ? (await db.from("eccairs_values").select("value_id", { count: "exact", head: true }).eq("taxonomy_id", ctx.taxonomy.taxonomy_id).in("value_list_id", ctx.long)).count ?? 0 : 0;
   const cfg = !!eccairsConfig(entity); const env = eccairsEnv(entity);
   const vals = (listId: number | null | undefined) => (listId ? ctx.values.filter((v) => v.value_list_id === listId) : []);

@@ -55,7 +55,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     db.from("risk_matches").select("suggestions,ran_at").eq("subject_kind", "report").eq("subject_id", id).maybeSingle(),
   ]);
   const sugg = ((mt as { suggestions: Suggestion[] } | null)?.suggestions ?? []);
-  const { data: acts } = await db.from("safety_actions").select("id,number,title,status,due,owner_role").eq("report_id", id).order("created_at");
+  const { data: acts } = await db.from("safety_actions").select("id,number,title,description,status,due,owner_role").eq("report_id", id).order("created_at");
   const { data: iv } = await db.from("investigations").select("id,number,status,lead_name,due").eq("report_id", id).order("created_at");
   const invs = (iv ?? []) as { id: string; number: string; status: string; lead_name: string | null; due: string | null }[];
   const actions = (acts ?? []) as { id: string; number: string; title: string; status: string; due: string | null; owner_role: string | null }[];
@@ -142,6 +142,48 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
               </div>
             </section>
           )}
+          {/* S12-20 · what the report led to (hazards, actions, investigation) sits under the report; the right column keeps the analysis and the decisions */}
+          <section className="card mb-4">
+            <div className="ch"><span className="eyebrow">Risk register</span><span className="mini">each new occurrence reassesses its hazard (MSM §3.5.1)</span></div>
+            <div className="cb grid gap-3">
+              {linked.length > 0 && <div className="mini">Linked to: {linked.map((l) => <Link key={l.id} className="underline mr-2" href={`/safe/risk/${l.id}`}>{l.ref} {l.title}</Link>)}</div>}
+              {isSafetyDesk(s) && (mt ? sugg.filter((x) => !linked.some((l) => l.id === x.id)).map((x) => (
+                <div key={x.id} className="flex gap-2 items-center"><span className="flex-1"><Icon name="bulb" size={14} /> <Link className="underline mono" href={`/safe/risk/${x.id}`}>{x.ref}</Link> {x.title} <span className={"pill " + (x.score >= 0.8 ? "green" : "amber")}>{Math.round(x.score * 100)}%</span>{x.why && <div className="mini">{x.why}</div>}</span>
+                  <form action={linkReport}><input type="hidden" name="report_id" value={r.id} /><input type="hidden" name="hazard_id" value={x.id} /><button className="btn">Link</button></form>
+                  <form action={dismissMatch}><input type="hidden" name="kind" value="report" /><input type="hidden" name="subject" value={r.id} /><input type="hidden" name="other" value={x.id} /><button className="btn" title="Not this hazard"><Icon name="x" size={14} /><span className="sr-only">Remove</span></button></form></div>))
+                : hazOpts.length > 0 && <form action={suggestForReport}><input type="hidden" name="report_id" value={r.id} /><button className="btn"><Icon name="bulb" size={14} /> Which hazard of the log?</button></form>)}
+              {mt && !sugg.length && !linked.length && <p className="mini">SAM found no hazard of the log for this occurrence, create a new entry if it is a lasting hazard.</p>}
+              {hazOpts.length > 0 && (
+                <form action={linkReport} className="flex gap-2"><input type="hidden" name="report_id" value={r.id} />
+                  <select name="hazard_id" className="inp flex-1" style={{ marginTop: 0 }} required defaultValue="">{[<option key="" value="" disabled>Link to a hazard of the log…</option>, ...hazGroups.map((g) => <optgroup key={g} label={g}>{hazOpts.filter((h) => h.number.replace(/[\s-]*\d+\s*$/, "").trim() === g).map((h) => <option key={h.id} value={h.id}>{h.number}, {h.title}</option>)}</optgroup>)]}</select>
+                  <button className="btn">Link</button></form>
+              )}
+              <form action={createAssessment} className="grid gap-2"><input type="hidden" name="entity" value={r.entity} /><input type="hidden" name="report_id" value={r.id} /><input type="hidden" name="kind" value="hazard_log" />
+                <input name="name" className="inp" defaultValue={`HZ - ${a?.primary_hazard ?? r.headline_en ?? r.headline}`.slice(0, 160)} required />
+                <input type="hidden" name="hazard_title" value={(a?.primary_hazard ?? r.headline_en ?? r.headline).slice(0, 200)} />
+                <div className="flex justify-end"><button className="btn">New hazard log entry from this report</button></div></form>
+            </div>
+          </section>
+
+          <section className="card mb-4">
+            <div className="ch"><span className="eyebrow">Actions</span><span className="mini">{actions.length}</span></div>
+            <div className="cb grid gap-1">
+              {actions.map((x) => <div key={x.id} className="flex gap-2 items-center"><Link className="underline mono" href={`/safe/actions/${x.id}`}>{x.number}</Link><span className="flex-1">{x.title}</span><span className={"pill " + (ACTION_STATUS[x.status]?.[1] ?? "")}>{ACTION_STATUS[x.status]?.[0]}</span></div>)}
+              {!actions.length && <p className="mini">No action raised for this report.</p>}
+              {isSafetyDesk(s) && <Link className="btn mt-1" style={{ justifySelf: "start" }} href={`/safe/actions/new?entity=${r.entity}&report=${r.id}`}>+ Raise an action</Link>}
+            </div>
+          </section>
+
+          <section className="card mb-4">
+            <div className="ch"><span className="eyebrow">Investigation</span><span className="mini">{invs.length}</span></div>
+            <div className="cb grid gap-1">
+              {invs.map((x) => <div key={x.id} className="flex gap-2 items-center"><Link className="underline mono" href={`/safe/inv/${x.id}`}>{x.number}</Link><span className="flex-1">{x.lead_name ?? ""}{x.due && !["closed", "cancelled"].includes(x.status) ? `, due ${frd(x.due)}` : ""}</span><span className={"pill " + (INV_STATUS[x.status]?.[1] ?? "")}>{INV_STATUS[x.status]?.[0] ?? x.status}</span></div>)}
+              {!invs.length && <p className="mini">{(r as { investigation?: string | null }).investigation ? "Investigation recorded in the source tool (above)." : "No internal investigation."}</p>}
+              {!closed && !invs.some((x) => !["closed", "cancelled"].includes(x.status)) && <form action={openInvestigation} className="flex gap-2 mt-1"><input type="hidden" name="entity" value={r.entity} /><input type="hidden" name="report_id" value={r.id} />
+                <select name="level" className="inp" defaultValue="standard" style={{ marginTop: 0, width: 230 }}>{Object.entries(INV_LEVEL).map(([k, [l, d]]) => <option key={k} value={k}>{l}, {d} d</option>)}</select><button className="btn">Open an investigation</button></form>}
+            </div>
+          </section>
+
         </div>
 
         <div>
@@ -194,51 +236,10 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
               <div className="ch"><span className="eyebrow">Suggestions</span></div>
               <div className="cb">
                 {a?.questions?.length ? <><div className="eyebrow mb-1">Questions for the reporter</div><ul className="mini mb-3">{a.questions.map((q, i) => <li key={i}>· {q}</li>)}</ul></> : null}
-                {a?.suggested_actions?.length ? <><div className="eyebrow mb-1">Actions to consider</div><ul className="mini">{a.suggested_actions.map((q, i) => <li key={i} className="flex gap-2 items-start mb-1"><span className="flex-1">{q}</span>{isSafetyDesk(s) && (actions.some((x) => x.title === q) ? <span className="mini">Raised</span> : <Link className="btn" href={`/safe/actions/new?entity=${r.entity}&report=${r.id}&title=${encodeURIComponent(q)}`}>Raise</Link>)}</li>)}</ul></> : null}
+                {a?.suggested_actions?.length ? <><div className="eyebrow mb-1">Actions to consider</div><ul className="mini">{a.suggested_actions.map((q, i) => <li key={i} className="flex gap-2 items-start mb-1"><span className="flex-1">{q}</span>{isSafetyDesk(s) && (actions.some((x) => x.title === q || (x as { description?: string | null }).description === q) ? <span className="mini">Raised</span> : <Link className="btn" href={`/safe/actions/new?entity=${r.entity}&report=${r.id}&title=${encodeURIComponent(q)}`}>Raise</Link>)}</li>)}</ul></> : null}
               </div>
             </section>
           ) : null}
-
-          <section className="card mb-4">
-            <div className="ch"><span className="eyebrow">Risk register</span><span className="mini">each new occurrence reassesses its hazard (MSM §3.5.1)</span></div>
-            <div className="cb grid gap-3">
-              {linked.length > 0 && <div className="mini">Linked to: {linked.map((l) => <Link key={l.id} className="underline mr-2" href={`/safe/risk/${l.id}`}>{l.ref} {l.title}</Link>)}</div>}
-              {isSafetyDesk(s) && (mt ? sugg.filter((x) => !linked.some((l) => l.id === x.id)).map((x) => (
-                <div key={x.id} className="flex gap-2 items-center"><span className="flex-1"><Icon name="bulb" size={14} /> <Link className="underline mono" href={`/safe/risk/${x.id}`}>{x.ref}</Link> {x.title} <span className={"pill " + (x.score >= 0.8 ? "green" : "amber")}>{Math.round(x.score * 100)}%</span>{x.why && <div className="mini">{x.why}</div>}</span>
-                  <form action={linkReport}><input type="hidden" name="report_id" value={r.id} /><input type="hidden" name="hazard_id" value={x.id} /><button className="btn">Link</button></form>
-                  <form action={dismissMatch}><input type="hidden" name="kind" value="report" /><input type="hidden" name="subject" value={r.id} /><input type="hidden" name="other" value={x.id} /><button className="btn" title="Not this hazard"><Icon name="x" size={14} /><span className="sr-only">Remove</span></button></form></div>))
-                : hazOpts.length > 0 && <form action={suggestForReport}><input type="hidden" name="report_id" value={r.id} /><button className="btn"><Icon name="bulb" size={14} /> Which hazard of the log?</button></form>)}
-              {mt && !sugg.length && !linked.length && <p className="mini">SAM found no hazard of the log for this occurrence, create a new entry if it is a lasting hazard.</p>}
-              {hazOpts.length > 0 && (
-                <form action={linkReport} className="flex gap-2"><input type="hidden" name="report_id" value={r.id} />
-                  <select name="hazard_id" className="inp flex-1" style={{ marginTop: 0 }} required defaultValue="">{[<option key="" value="" disabled>Link to a hazard of the log…</option>, ...hazGroups.map((g) => <optgroup key={g} label={g}>{hazOpts.filter((h) => h.number.replace(/[\s-]*\d+\s*$/, "").trim() === g).map((h) => <option key={h.id} value={h.id}>{h.number}, {h.title}</option>)}</optgroup>)]}</select>
-                  <button className="btn">Link</button></form>
-              )}
-              <form action={createAssessment} className="grid gap-2"><input type="hidden" name="entity" value={r.entity} /><input type="hidden" name="report_id" value={r.id} /><input type="hidden" name="kind" value="hazard_log" />
-                <input name="name" className="inp" defaultValue={`HZ - ${a?.primary_hazard ?? r.headline_en ?? r.headline}`.slice(0, 160)} required />
-                <input type="hidden" name="hazard_title" value={(a?.primary_hazard ?? r.headline_en ?? r.headline).slice(0, 200)} />
-                <div className="flex justify-end"><button className="btn">New hazard log entry from this report</button></div></form>
-            </div>
-          </section>
-
-          <section className="card mb-4">
-            <div className="ch"><span className="eyebrow">Actions</span><span className="mini">{actions.length}</span></div>
-            <div className="cb grid gap-1">
-              {actions.map((x) => <div key={x.id} className="flex gap-2 items-center"><Link className="underline mono" href={`/safe/actions/${x.id}`}>{x.number}</Link><span className="flex-1">{x.title}</span><span className={"pill " + (ACTION_STATUS[x.status]?.[1] ?? "")}>{ACTION_STATUS[x.status]?.[0]}</span></div>)}
-              {!actions.length && <p className="mini">No action raised for this report.</p>}
-              {isSafetyDesk(s) && <Link className="btn mt-1" style={{ justifySelf: "start" }} href={`/safe/actions/new?entity=${r.entity}&report=${r.id}`}>+ Raise an action</Link>}
-            </div>
-          </section>
-
-          <section className="card mb-4">
-            <div className="ch"><span className="eyebrow">Investigation</span><span className="mini">{invs.length}</span></div>
-            <div className="cb grid gap-1">
-              {invs.map((x) => <div key={x.id} className="flex gap-2 items-center"><Link className="underline mono" href={`/safe/inv/${x.id}`}>{x.number}</Link><span className="flex-1">{x.lead_name ?? ""}{x.due && !["closed", "cancelled"].includes(x.status) ? `, due ${frd(x.due)}` : ""}</span><span className={"pill " + (INV_STATUS[x.status]?.[1] ?? "")}>{INV_STATUS[x.status]?.[0] ?? x.status}</span></div>)}
-              {!invs.length && <p className="mini">{(r as { investigation?: string | null }).investigation ? "Investigation recorded in the source tool (above)." : "No internal investigation."}</p>}
-              {!closed && !invs.some((x) => !["closed", "cancelled"].includes(x.status)) && <form action={openInvestigation} className="flex gap-2 mt-1"><input type="hidden" name="entity" value={r.entity} /><input type="hidden" name="report_id" value={r.id} />
-                <select name="level" className="inp" defaultValue="standard" style={{ marginTop: 0, width: 230 }}>{Object.entries(INV_LEVEL).map(([k, [l, d]]) => <option key={k} value={k}>{l}, {d} d</option>)}</select><button className="btn">Open an investigation</button></form>}
-            </div>
-          </section>
 
           <section className="card">
             <div className="ch"><span className="eyebrow">Report status</span></div>

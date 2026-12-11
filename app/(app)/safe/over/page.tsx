@@ -132,7 +132,7 @@ function SpiLineRow({ r, labels }: { r: SpiRow; labels: string[] }) {
 async function GroupView({ ents, year, yearLinks }: { ents: string[]; year: number; yearLinks: React.ReactNode }) {
   const now = new Date(); const upTo = year < now.getUTCFullYear() ? `${year}-12` : now.toISOString().slice(0, 7);
   const months = Array.from({ length: Number(upTo.slice(5)) }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-  const data = await Promise.all(ents.map(async (e) => ({ e, b: await spiBoard(e, year), c: await computedMetrics(e, months) })));
+  const data = await Promise.all(ents.map(async (e) => { const [b, c] = await Promise.all([spiBoard(e, year), computedMetrics(e, months)]); return { e, b, c }; }));
   const sum = (c: Record<string, ({ num: number } | null)[]>, k: string) => c[k].reduce((t, x) => t + (x?.num ?? 0), 0);
   // FB-143 · actions overdue today, counted as on the entity's own overview (the monthly SPI snapshot showed another figure)
   const { data: openActs } = year === now.getUTCFullYear() ? await supabaseAdmin().from("safety_actions").select("entity,due,status").in("entity", ents).eq("module", "safety").in("status", ["open", "in_progress"]).limit(5000) : { data: null };

@@ -108,10 +108,14 @@ export type ViewOption = { value: string; code: string; entity: string | null; l
  *  (three segments) is reached from a task or a card and checks its own rights. Returns false when the screen is closed. */
 /** Screens a profile reaches from a link of its own pages although they are not in its menus (My domain › every deadline). */
 const OPEN_EXTRA: Partial<Record<RoleKey, string[]>> = {};
+const OWN_RECORDS = ["safe/actions", "comp/find", "safe/inv", "safe/reports", "safe/mine"];
 export function mayOpen(role: RoleKey, path: string): boolean {
   const seg = path.split("?")[0].split("/").filter(Boolean);
-  if (!seg.length || seg.length > 2) return true;
+  if (!seg.length) return true;
   const [mod, sub] = seg;
+  // S12-02 (11/12) · a record or a creation form (three segments and more) opens when its list screen is open to the profile.
+  // The records a person can own without having the list in their menus check the owner themselves.
+  if (seg.length > 2 && OWN_RECORDS.includes(`${mod}/${sub}`)) return true;
   if (!MODULES.some((m) => m.id === mod)) return true; // not a module of the menu (print, login…)
   if ((OPEN_EXTRA[role] ?? []).includes(`${mod}/${sub ?? ""}`)) return true;
   const R = ROLES[role];

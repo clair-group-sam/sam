@@ -1372,3 +1372,19 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
 main{position:relative}
 /* S12-23 · the next step of a record: plain, the alert colour is kept for what is late */
 .nextbar{padding:10px 14px;border-radius:var(--r);background:var(--blue1);color:var(--navy);font-size:14px;border-left:3px solid var(--cyan)}
+
+/* ───────────── S12 · second batch, validated on 11/12/2026 ───────────── */
+/* S12-19 · a date, a reference or a pill is never cut letter by letter: the column takes the width of the word */
+main .tbl td.mono,main .tbl td.due,main .tbl td .mono,main .tbl td .pill,main .tbl td .ent{overflow-wrap:normal;word-break:normal}
+main .tbl td.mono,main .tbl td.due{white-space:nowrap}
+/* S12-22 · New communication takes the width of the page: the message on the left, the audience and the sending on the right */
+.commform{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}
+.commform>section{grid-column:2}.commform>section:first-of-type{grid-column:1;grid-row:1 / span 6}
+.commform>section:first-of-type textarea{min-height:340px}
+@container (max-width:1000px){.commform{grid-template-columns:minmax(0,1fr)}.commform>section,.commform>section:first-of-type{grid-column:1;grid-row:auto}}
+@media (max-width:1100px){.commform{grid-template-columns:minmax(0,1fr)}.commform>section,.commform>section:first-of-type{grid-column:1;grid-row:auto}}
+/* S12-26 · the number of the active step: navy on light blue (was white on cyan, 2.8:1) */
+.fstep.on i{background:var(--blue1);color:var(--navy);box-shadow:0 0 0 2px var(--cyan)}
+/* S12-25 · phone: the steps of a finding keep their numbers, only the active one keeps its name; the other revisions wrap */
+@media (max-width:700px){.fsteps{gap:4px}.fstep{flex:0 0 auto;padding:6px 8px}.fstep span,.fstep b{display:none}.fstep.on{flex:1 1 auto;min-width:0}.fstep.on span,.fstep.on b{display:inline}
+  .tabs{flex-wrap:wrap}.tabs .ml-auto{margin-left:0;flex-basis:100%;white-space:normal}}

@@ -31,7 +31,8 @@ export default async function NpOverview({ searchParams }: { searchParams: Promi
   const posts = entity ? await postsOf(db, entity) : [];
   // FB-157 · a post whose holder has no S.A.M. account receives nothing: say it here, where the posts are kept
   const silent: string[] = [];
-  for (const p of posts) if (p.holder_name && entity && !(await recipientsOf(db, { owner_person: null, owner_role: p.code, entity })).length) silent.push(p.code);
+  // S12-15 · one look-up per post, all at once (they were made one after the other)
+  if (entity) { const held = posts.filter((p) => p.holder_name); const got = await Promise.all(held.map((p) => recipientsOf(db, { owner_person: null, owner_role: p.code, entity: entity! }))); held.forEach((p, i) => { if (!got[i].length) silent.push(p.code); }); }
   const snap = snapshotOf(entity ?? "", posts);
   const cmm = isCmm(s);
   const { data: ec } = !posts.length && entity ? await db.from("erp_contacts").select("post").eq("entity", entity).eq("active", true).eq("kind", "internal").not("post", "is", null).order("ord") : { data: [] };

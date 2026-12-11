@@ -27,7 +27,7 @@ export default async function NewCommunication({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader eyebrow="Communication, New" title={draft ? "Edit the draft" : "New communication"} sub="Each recipient gets an Inbox item and a personal Teams card, plus an e-mail if you keep it ticked. Acknowledgements are tracked person by person." />
-      <form action={saveComm} className="grid gap-4" style={{ maxWidth: 860 }}>
+      <form action={saveComm} className="grid gap-4 commform">
         {draft && <input type="hidden" name="id" value={draft.id} />}
         <section className="card"><div className="cb grid gap-3">
           <div className="grid grid-cols-4 gap-3">
