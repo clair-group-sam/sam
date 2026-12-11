@@ -42,7 +42,7 @@ export default async function NpOverview({ searchParams }: { searchParams: Promi
   type Use = { manualId: string; code: string; title: string; revId: string; rev: string; step: string; ref: string; upToDate: boolean };
   const uses: Use[] = [];
   if (entity) {
-    const { data: secs } = await db.from("revision_sections").select("ref,deleted_at,html:body->>html,revisions!inner(id,rev,step,manual_id,manuals!inner(id,code,title,entity))").ilike("body->>html", `%data-sam-orgchart="${entity}"%`).is("deleted_at", null);
+    const { data: secs } = await db.from("revision_sections").select("ref,deleted_at,html:body->>html,revisions!inner(id,rev,step,manual_id,manuals!inner(id,code,title,entity))").eq("revisions.manuals.entity", entity).ilike("body->>html", `%data-sam-orgchart="${entity}"%`).is("deleted_at", null); // S12-15 · only the manuals of the entity are searched
     type S = { ref: string; html: string | null; revisions: { id: string; rev: string; step: string; manual_id: string; manuals: { id: string; code: string; title: string; entity: string } } };
     const key = chartKey(snap);
     for (const x of (secs ?? []) as unknown as S[]) {
