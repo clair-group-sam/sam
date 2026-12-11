@@ -282,17 +282,24 @@ export async function answerDecisionLine(formData: FormData) {
   await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id);
   await audit(db, s, p, answer.trim() ? "project_decision_answered" : "project_decision_reopened", { line: i, decision: brief(p.description ?? "").decisions[i], answer: answer.trim().slice(0, 300) });
   paths(p.id);
+  redirect(`/proj/boards/${p.id}#decisions`); // 11/12 · the page is drawn again at once with the answer
 }
-export async function judgeAssumptionLine(formData: FormData) {
+async function judgeAssumptionLine(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   if (!cmm && !owner) fail("Not allowed");
-  const i = Number(formData.get("i")); const v = String(formData.get("v") ?? ""); const text = String(formData.get("text") ?? "");
+  const i = Number(formData.get("i")); const v = String(formData.get("v") ?? ""); /* set by the wrapper of the button pressed */ const text = String(formData.get("text") ?? "");
   if (!["ok", "no", "change"].includes(v)) fail("True, not true or to change.");
   const next = judgeAssumption(p.description ?? "", i, v, text); if (next === null) fail("This assumption is no longer in the summary: reload the page.");
   await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id);
   await audit(db, s, p, "project_assumption_judged", { line: i, assumption: brief(p.description ?? "").assumptions[i], verdict: v, text: text.trim().slice(0, 300) });
   paths(p.id);
+  redirect(`/proj/boards/${p.id}#decisions`);
 }
+/** 11/12 (Guillaume) · one action per button: the name/value of the button pressed was lost on the way, so the verdict is the action. */
+const withVerdict = (fd: FormData, v: string) => { fd.set("v", v); return judgeAssumptionLine(fd); };
+export async function judgeAssumptionTrue(formData: FormData) { return withVerdict(formData, "ok"); }
+export async function judgeAssumptionNotTrue(formData: FormData) { return withVerdict(formData, "no"); }
+export async function judgeAssumptionToChange(formData: FormData) { return withVerdict(formData, "change"); }
 
 /** Super admin only: cancel a project (kept, greyed, with its history) or delete it for good (tasks, dependencies, attached documents). */
 export async function cancelProject(formData: FormData) {

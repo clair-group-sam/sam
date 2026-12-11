@@ -7,23 +7,20 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, uploadTaskFile, answerDecisionLine, judgeAssumptionLine } from "../actions";
+import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, uploadTaskFile, answerDecisionLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
 import ProjectFiles from "@/components/ProjectFiles";
+import ConfirmButton from "@/components/ConfirmButton";
+import { authorityOf, plateOf } from "@/lib/app-plate";
+import { guessPivot } from "@/lib/pivot-guess";
 import { READABLE, mimeOf } from "@/lib/doc-text";
 import EntityBand from "@/components/EntityBand";
 import { Icon } from "@/lib/icons";
 
 const STATUSES: TaskStatus[] = ["todo", "in_progress", "done", "not_needed", "blocked"];
 const dnum = (d: string) => Math.round(new Date(d.slice(0, 10) + "T00:00:00Z").getTime() / 86400000);
-/** "Form SM 113: Application for…" gives the plate "SM 113" and the name; without a form number the plate is the fallback. */
-function plateOf(title: string, fallback: string): { plate: string; name: string } {
-  const m = title.match(/^\s*(?:(?:Form|Formulaire|Cerfa|CERFA)\s+)?((?:[A-Z][A-Za-z]{0,7}[ ./-]?)?(?:[A-Z]{1,6}[ ./-]?)?\d[\w./-]{0,9})\s*[:,]\s+(\S[\s\S]*)$/);
-  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-  return m && m[1].length <= 16 ? { plate: m[1].trim(), name: cap(m[2].trim()) } : { plate: fallback, name: title };
-}
 const TONES = ["tone-a", "tone-b", "tone-c", "tone-d"];
 const APP_STEPS = ["Preparing", "Filed", "With the authority", "Granted"];
 
@@ -79,11 +76,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     const f = files.find((x) => x.id === a.link_id);
     const up = upstream(a.id, deps, byId).filter((t) => t.status !== "not_needed");
     const ty = a.link_ref ? appTypes.get(a.link_ref) : undefined;
-    // the authority is the one the application names (a project can file with a foreign CAA), else the entity's own
-    const named = `${a.title} ${a.detail ?? ""}`.match(/\b(San Marino CAA|TM-?CAD|Transport Malta|DSAC|DGAC|OSAC|EASA|FAA|UK CAA|[A-Z][a-z]+(?: [A-Z][a-z]+)? CAA)\b/)?.[1];
-    const key: string = named ?? f?.authority ?? ENT[p.entity]?.auth ?? "Authority";
-    const portal: string = ty?.routes?.[p.entity]?.portal ?? "";
-    const where = !named && portal ? portal : key;
+    // 11/12 (Guillaume) · the authority comes from the form (SM xx = San Marino CAA; CAD xxx, CAME, SPA = TM-CAD), then from the text,
+    // then from the file, then the entity's own: a project can file with a foreign CAA
+    const key: string = authorityOf(a, f?.authority, ENT[p.entity]?.auth ?? null);
+    const where = key;
     if (!toneKeys.includes(key)) toneKeys.push(key);
     return { a, f, up, doneUp: up.filter((t) => t.status === "done").length, ty, where, tone: TONES[toneKeys.indexOf(key) % 4] };
   });
@@ -106,14 +102,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       {p.description && (() => { const b = brief(p.description); const n = (a: string[]) => (a.length > 1 ? <span className="n">{a.length}</span> : null); return (
         <section className="card pbrief mb-4">
           {b.summary.length > 0 && <p className="psum">{b.summary.join("\n\n")}</p>}
-          {(b.decisions.length > 0 || b.assumptions.length > 0 || b.risks.length > 0) && <div className="pdraws">
+          {(b.decisions.length > 0 || b.assumptions.length > 0 || b.risks.length > 0) && <div className="pdraws" id="decisions">
             {b.decisions.length > 0 && <details className="pdraw"><summary>Decisions {n(b.decisions)}{b.decisions.some((x) => /\(open\)\s*$/.test(x)) && <span className="pill amber">some open</span>}</summary><ul>{b.decisions.map((x, i) => { const { q, a, open } = decisionOf(x); return <li key={i}>{q} {open ? <span className="pill amber">open</span> : a ? <b>{a}</b> : null}
               {/* 10/12 (Guillaume) · a decision is answered here, after the project exists: the answer is kept in the summary and in the audit log */}
               {mayEdit && (open ? <form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} placeholder="Your answer" required style={{ flex: 1 }} /><button className="btn sm">Answer</button></form>
                 : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the answer</summary><form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} defaultValue={a} placeholder="Leave empty to open it again" style={{ flex: 1 }} /><button className="btn sm">Save</button></form></details>)}</li>; })}</ul></details>}
             {b.assumptions.length > 0 && <details className="pdraw"><summary>Assumptions {n(b.assumptions)}{b.assumptions.some((x) => /\[not reviewed\]\s*$/.test(x)) && <span className="pill amber">not all reviewed</span>}</summary><ul>{b.assumptions.map((x, i) => { const { a, v } = assumptionOf(x); const todo = !v || /^not reviewed/i.test(v); const F = (
-                <form action={judgeAssumptionLine} className="flex gap-2 mt-1" style={{ flexWrap: "wrap" }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} />
-                  <button className="btn sm" name="v" value="ok">True</button><button className="btn sm" name="v" value="no">Not true</button><button className="btn sm" name="v" value="change">To change</button>
+                <form action={judgeAssumptionToChange} className="flex gap-2 mt-1" style={{ flexWrap: "wrap" }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} />
+                  <button className="btn sm" formAction={judgeAssumptionTrue}>True</button><button className="btn sm" formAction={judgeAssumptionNotTrue}>Not true</button><button className="btn sm" formAction={judgeAssumptionToChange}>To change</button>
                   <input name="text" className="inp" maxLength={300} placeholder="What is true instead (for Not true / To change)" style={{ flex: 1, minWidth: 180 }} /></form>);
               return <li key={i}>{a} {v && <span className={"pill " + (/^confirm/i.test(v) ? "green" : /^reject/i.test(v) ? "red" : /^not reviewed/i.test(v) ? "amber" : "")}>{v}</span>}
                 {mayEdit && (todo ? F : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the verdict</summary>{F}</details>)}</li>; })}</ul></details>}
@@ -236,7 +232,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                                   <label className="col-span-2"><span className="mini">Note</span><input name="note" className="inp" defaultValue={t.note ?? ""} /></label>
                                   <label><span className="mini">Status</span><select name="status" className="inp" defaultValue={t.status}>{STATUSES.map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}</select></label>
                                   <label className="col-span-4"><span className="mini">If not needed, why (kept for the authority)</span><input name="not_needed_reason" className="inp" defaultValue={t.not_needed_reason ?? ""} /></label>
-                                  <div className="col-span-2 flex gap-2 items-end"><button className="btn primary" type="submit">Save</button><button className="btn" type="submit" formAction={deleteTask} title="Delete this task">Delete</button></div>
+                                  <div className="col-span-2 flex gap-2 items-end"><button className="btn primary" type="submit">Save</button>
+                                    {/* 11/12 · kept apart from Save, and asked before it acts */}
+                                    <span style={{ marginLeft: "auto" }}><ConfirmButton formAction={deleteTask} message={`Delete the task “${t.title}”? It is removed with its dependencies; this cannot be undone. To keep a trace, set it to Not needed instead.`} className="btn sm" style={{ color: "var(--state-red)", borderColor: "var(--state-red)" }} title="Delete this task for good">Delete the task</ConfirmButton></span></div>
                                 </form>
                               )}
                             </div>
@@ -320,7 +318,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <form action={saveProject} className="cb grid gap-2"><input type="hidden" name="id" value={p.id} />
               <label><span className="mini">Title</span><input name="title" className="inp" defaultValue={p.title} disabled={!mayEdit} /></label>
               <label><span className="mini">Owner post</span><input name="owner_role" className="inp mono" defaultValue={p.owner_role ?? ""} disabled={!mayEdit} /></label>
-              {["aircraft_type", "aircraft_reg", "np_post_code"].map((k) => <label key={k}><span className="mini">{PIVOT_LABEL[k]}</span><input name={`pivot_${k}`} className="inp mono" defaultValue={p.pivot?.[k] ?? ""} disabled={!mayEdit} /></label>)}
+              {["aircraft_type", "aircraft_reg", "np_post_code"].map((k) => { const g = (guessPivot(`${p.title} ${p.description ?? ""}`) as Record<string, string | undefined>)[k]; const v = p.pivot?.[k] ?? ""; return <label key={k}><span className="mini">{PIVOT_LABEL[k]}{!v && g ? " (read from the title: Save to keep it)" : ""}</span><input name={`pivot_${k}`} className="inp mono" defaultValue={v || g || ""} disabled={!mayEdit} /></label>; })}
               <div className="grid grid-cols-2 gap-2"><label><span className="mini">Start</span><input name="started_at" type="date" className="inp" defaultValue={p.started_at} disabled={!mayEdit} /></label><label><span className="mini">Target</span><input name="target_date" type="date" className="inp" defaultValue={p.target_date ?? ""} disabled={!mayEdit} /></label></div>
               <label><span className="mini">Status</span><select name="status" className="inp" defaultValue={p.status} disabled={!mayEdit}>{Object.entries(PROJECT_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
               <label><span className="mini">Summary</span><textarea name="description" className="inp" rows={3} defaultValue={p.description ?? ""} disabled={!mayEdit} /></label>

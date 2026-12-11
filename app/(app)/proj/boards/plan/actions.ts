@@ -7,6 +7,7 @@ import { today } from "@/lib/authority";
 import { instantiate, type Project, type ProjectTemplate } from "@/lib/projects";
 import { researchPlan, sanitizePlan, type Plan, type PlanResult } from "@/lib/project-plan";
 import type { WebSource } from "@/lib/ai";
+import { guessPivot } from "@/lib/pivot-guess";
 
 type Brief = { entity: string; title: string; goal: string; context?: string; target?: string; web: boolean };
 const clean = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -39,7 +40,7 @@ export async function createFromPlan(input: Brief & { plan: Plan; keep: string[]
   const db = supabaseAdmin();
   const title = clean(input.title, 200) || "New project";
   const description = [plan.summary, plan.assumptions.length ? `Assumptions: ${plan.assumptions.map((a) => `${a}${clean(input.verdicts?.[a], 320) ? ` [${clean(input.verdicts?.[a], 320)}]` : " [not reviewed]"}`).join("\n")}` : "", plan.risks.length ? `Risks: ${plan.risks.join("\n")}` : "", plan.questions.length ? `Decisions: ${plan.questions.map((q) => `${q} ${clean(input.answers?.[q], 300) ? `→ ${clean(input.answers?.[q], 300)}` : "(open)"}`).join("\n")}` : ""].filter(Boolean).join("\n\n").slice(0, 4000) || clean(input.goal, 2000);
-  const row = { entity, template_code: null, title, description, owner_role: clean(input.owner_role, 20).toUpperCase() || "CMM", owner_person: input.owner_me ? s.person?.id ?? null : null, pivot: {}, started_at: today(), target_date: clean(input.target, 10) || null, created_by: s.person?.id ?? null };
+  const row = { entity, template_code: null, title, description, owner_role: clean(input.owner_role, 20).toUpperCase() || "CMM", owner_person: input.owner_me ? s.person?.id ?? null : null, pivot: guessPivot(`${title} ${clean(input.goal, 3000)} ${plan.summary}`), started_at: today(), target_date: clean(input.target, 10) || null, created_by: s.person?.id ?? null };
   const { data: created, error } = await db.from("projects").insert(row).select("*").single();
   if (error || !created) return { ok: false, error: error?.message ?? "Could not create the project." };
   const p = created as Project;

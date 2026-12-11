@@ -8,6 +8,7 @@ import { loadTemplates, type LinkKind, type TemplateTask } from "@/lib/projects"
 import { loadTypes } from "@/lib/authority";
 import { ruleCodesIn } from "@/lib/regulation-items";
 import { ENT } from "@/lib/nav";
+import { parseLenient } from "@/lib/plan-merge";
 
 export type PlanTask = TemplateTask & { basis?: string; unknown?: boolean; rules?: { code: string; found: boolean }[]; flags?: string[] };
 export type Plan = { summary: string; risks: string[]; assumptions: string[]; questions: string[]; phases: { key: string; label: string }[]; tasks: PlanTask[] };
@@ -18,7 +19,7 @@ const LINKS: LinkKind[] = ["manual", "authority_file", "certificate", "moc"];
 const GENERAL_POSTS = ["AM", "CMM", "SM", "ISM", "NPFO", "NPGO", "NPCT", "NPCA", "HR", "FINANCE", "IT", "LEGAL"];
 const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
 
-const SYSTEM = `You plan a project for an aviation organisation of Clair Group (EASA rules; Malta TM-CAD for Astonjet Ltd, French DGAC/DSAC/OSAC for Astonjet SAS, Astonfly and Astontec). The organisation has never run this kind of project. Your job: find out what it really takes and turn it into a project plan that can be executed.
+export const SYSTEM = `You plan a project for an aviation organisation of Clair Group (EASA rules; Malta TM-CAD for Astonjet Ltd, French DGAC/DSAC/OSAC for Astonjet SAS, Astonfly and Astontec). The organisation has never run this kind of project. Your job: find out what it really takes and turn it into a project plan that can be executed.
 How to work:
 - First use what S.A.M. already holds (given below): posts, manuals, authority application types, existing project templates and lessons learned. Reuse their wording and their real durations when a part of this project resembles them.
 - When web search is available, use it to establish the requirements you are not sure of: the applicable EASA rules (Easy Access Rules, AMC/GM), the national authority's procedure, forms and lead times, the manufacturer or supplier steps. Prefer official sources (easa.europa.eu, eur-lex.europa.eu, the authority's own site). Do not search for what you already know reliably.
@@ -29,6 +30,7 @@ What a good plan is:
 - days: realistic working duration in calendar days, including authority lead times on the tasks that wait for the authority.
 - deps: keys of the tasks that must be finished first. Keep the chain real (manual revised, then application filed, then approval, then publication).
 - link_kind: "manual" when the task is the revision of a manual of the library (link_ref = its code, exactly as listed); "authority_file" when the task is an application or notification to the authority (link_ref = the application type code, exactly as listed, or omit it if no type fits); "certificate" when the task ends with a certificate or approval document to file; "moc" when the task is a management of change or risk assessment. Omit link_kind otherwise.
+- One application = ONE official form of ONE authority, under its official name. Never group several forms in one application, and never name an application after a document attached to it (a contract attached to a nomination form is not the object of the form). When several forms must go together, make one application per form and link them with deps.
 - An application or notification to an authority (link_kind "authority_file") is shown on its own card: its title is NOT a verb phrase but the name of the application exactly as that authority gives it (form number and official title, e.g. "EASA Form 2: application for a Part-145 approval", "CAD 68: notification of …"); if you could not establish the official name, give the plainest name and write "official name to confirm" in basis. Its detail is required: ONE plain sentence, 25 words at most, saying what is asked of the authority and what the company holds once it is granted.
 - A change with a safety impact has a management of change with its risk assessment early in the plan, and the manuals affected are revised before the application that needs them.
 - basis: where the task comes from: the rule (e.g. "ORO.GEN.130(b)"), the authority procedure, the template or lesson reused, or "good practice". One line.
@@ -41,7 +43,7 @@ Write in English. Answer ONLY with one JSON object, no text before or after:
 {"summary":"…","risks":["…"],"assumptions":["…"],"questions":["…"],"phases":[{"key":"short_key","label":"Phase label"}],"tasks":[{"key":"short_key","phase":"phase key","title":"…","detail":"…","owner_role":"POST","days":5,"deps":["key"],"link_kind":"manual","link_ref":"OM-A","basis":"…","unknown":false}]}`;
 
 /** What S.A.M. holds that helps to plan: compact text for the prompt. */
-async function contextFor(db: SupabaseClient, entity: string): Promise<{ text: string; posts: Set<string>; manuals: Set<string>; types: Set<string> }> {
+export async function contextFor(db: SupabaseClient, entity: string): Promise<{ text: string; posts: Set<string>; manuals: Set<string>; types: Set<string> }> {
   const [{ data: np }, { data: mn }, types, templates, { data: closed }, { data: regs }] = await Promise.all([
     db.from("np_posts").select("code,title").eq("entity", entity).order("ord"),
     db.from("manuals").select("code,title,owner_role").eq("entity", entity).order("code"),
@@ -127,11 +129,10 @@ export async function researchPlan(db: SupabaseClient, who: { personId: string |
     `WHAT S.A.M. HOLDS:\n${ctx.text}`,
     input.previous ? `YOUR PREVIOUS PROPOSAL (JSON):\n${JSON.stringify({ ...input.previous, tasks: input.previous.tasks.map(({ rules: _r, flags: _f, source: _s, ...t }) => t) })}\n\nTHE OWNER ASKS TO CHANGE IT: ${input.feedback ?? ""}\nReturn the full corrected plan (keep the keys of the tasks you keep).` : "",
   ].filter(Boolean).join("\n\n");
-  const r = await callClaudeResearch({ agent: "plan", personId: who.personId, entity: input.entity, system: SYSTEM, user, maxTokens: 12000, web: input.web, maxSearches: input.previous ? 3 : 6 });
-  const m = /\{[\s\S]*\}/.exec(r.text);
-  if (!m) throw new Error("S.A.M. did not return a plan. Ask again, or with a narrower description.");
-  let raw: unknown;
-  try { raw = JSON.parse(m[0]); } catch { throw new Error("The plan was cut before the end. Ask again with a narrower project, or split it in two."); }
+  const r = await callClaudeResearch({ agent: "plan", personId: who.personId, entity: input.entity, system: SYSTEM, user, maxTokens: 24000, web: input.web, maxSearches: input.previous ? 3 : 6 });
+  // 11/12 · an answer cut before the end keeps what was complete instead of failing
+  const raw = parseLenient(r.text);
+  if (!raw) throw new Error("S.A.M. did not return a plan. Ask again, or with a narrower description.");
   const plan = sanitizePlan(raw, ctx);
   if (!plan.tasks.length) throw new Error("S.A.M. returned no task. Say more about what the project must achieve.");
   await checkRules(db, input.entity, plan).catch(() => {});

@@ -1,0 +1,69 @@
+// Tests of the project fixes of 11/12/2026 (T7-AVG). Run: npm test   (node --experimental-strip-types --test tests/)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { plateOf, authorityOf } from "../lib/app-plate.ts";
+import { guessPivot } from "../lib/pivot-guess.ts";
+import { parseLenient, mergeChanges } from "../lib/plan-merge.ts";
+import { answerDecision, judgeAssumption, brief, decisionOf, assumptionOf } from "../lib/project-brief.ts";
+const page = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8");
+const actions = readFileSync(new URL("../app/(app)/proj/boards/actions.ts", import.meta.url), "utf8");
+
+test("1 · a verdict reaches the server: one action per button, no name/value to lose", () => {
+  assert.doesNotMatch(page, /name="v"/, "no button carries the verdict in name/value");
+  for (const a of ["judgeAssumptionTrue", "judgeAssumptionNotTrue", "judgeAssumptionToChange"]) { assert.match(page, new RegExp(`formAction=\\{${a}\\}`)); assert.match(actions, new RegExp(`export async function ${a}\\(`)); }
+  const d = "Summary.\n\nAssumptions: A pilot holds the rating. [not reviewed]\nSMAR accepts English. [not reviewed]";
+  const x = judgeAssumption(judgeAssumption(d, 0, "ok", ""), 1, "no", "French only");
+  const v = brief(x).assumptions.map((l) => assumptionOf(l).v);
+  assert.deepEqual(v, ["confirmed", "rejected: French only"]);
+  assert.equal(v.filter((s) => /^(confirm|reject|chang)/i.test(s)).length, 2, "the counter of assumptions confirmed or rejected follows");
+});
+
+test("2 · the authority comes from the form: SM xx = SMAR, CAD / CAME / SPA = TM-CAD", () => {
+  assert.equal(authorityOf({ title: "SM 15: Licence validation for pilots" }, "TM-CAD", "TM-CAD"), "SMAR");
+  assert.equal(authorityOf({ title: "SM 09, SM 76A, SM 100: Equipment forms" }, "TM-CAD", "TM-CAD"), "SMAR");
+  assert.equal(authorityOf({ title: "CAD 289: Amended NCC declaration" }, null, "TM-CAD"), "TM-CAD");
+  assert.equal(authorityOf({ title: "CAME revision: addition of T7-AVG to the CAMO fleet" }, null, "TM-CAD"), "TM-CAD");
+  assert.equal(authorityOf({ title: "SPA: Specific approval application to TM-CAD" }, null, "TM-CAD"), "TM-CAD");
+  assert.match(page, /authorityOf\(/, "the page (plates and time line) uses it");
+});
+
+test("3 · grouped forms are shown with all their numbers and the official name", () => {
+  assert.deepEqual(plateOf("SM 64A: Nominated Airworthiness Coordinator", "x"), { plate: "SM 64A", name: "Nominated Airworthiness Coordinator" });
+  assert.deepEqual(plateOf("SM 09, SM 76A, SM 100: Equipment forms: ELT, CAR OPS 2A equipment statement, radio", "x"), { plate: "SM 09 · SM 76A · SM 100", name: "Equipment forms: ELT, CAR OPS 2A equipment statement, radio" });
+  assert.deepEqual(plateOf("Form SM 113: Application for registration", "x"), { plate: "SM 113", name: "Application for registration" });
+  assert.equal(plateOf("CAME revision: addition of T7-AVG", "CAME").plate, "CAME");
+  const mig = readFileSync(new URL("../supabase/migrations/20261211100000_t7avg_fixes.sql", import.meta.url), "utf8");
+  assert.match(mig, /Nominated Airworthiness Coordinator/); assert.match(mig, /Equipment forms: ELT, CAR OPS 2A equipment statement, radio/); assert.match(mig, /certificate of airworthiness/i);
+});
+
+test("4 · a rework cut before the end is repaired, and merged as changes", () => {
+  const cut = '{"summary":"S","add":[{"key":"a1","title":"Add one","phase":"p1"},{"key":"a2","title":"Add tw';
+  const r = parseLenient(cut); assert.ok(r); assert.equal(r.add.length, 1);
+  const cur = { summary: "old", risks: [], assumptions: ["x"], questions: ["q"], phases: [{ key: "p1", label: "One" }], tasks: Array.from({ length: 45 }, (_, i) => ({ key: `t${i}`, phase: "p1", title: `Task ${i}`, deps: i ? [`t${i - 1}`] : [] })) };
+  const next = mergeChanges(cur, { add: [{ key: "n1", title: "New", phase: "p1", deps: ["t3"] }], change: [{ key: "t2", days: 9 }, { key: "t0", title: "locked, not changed" }], drop: ["t5", "t0"] }, new Set(["t0"]));
+  assert.equal(next.tasks.length, 45); assert.equal(next.tasks.find((t) => t.key === "t2").days, 9);
+  assert.equal(next.tasks.find((t) => t.key === "t0").title, "Task 0"); assert.ok(!next.tasks.some((t) => t.key === "t5"));
+  assert.deepEqual(next.tasks.find((t) => t.key === "t6").deps, [], "a dropped task leaves the others' after");
+  assert.equal(next.summary, "old"); assert.deepEqual(next.questions, ["q"]);
+  const pp = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8"); assert.match(pp, /parseLenient/); assert.match(pp, /mergeChanges/);
+});
+
+test("5 · an answer shows at once: the action sends back to the page, freshly drawn", () => {
+  const body = actions.slice(actions.indexOf("export async function answerDecisionLine"), actions.indexOf("export async function answerDecisionLine") + 1400);
+  assert.match(body, /redirect\(`\/proj\/boards\/\$\{p\.id\}/);
+  const d = "S.\n\nDecisions: Is the contract signed? (open)";
+  assert.deepEqual(decisionOf(brief(answerDecision(d, 0, "Yes")).decisions[0]), { q: "Is the contract signed?", a: "Yes", open: false });
+});
+
+test("6 · the aircraft is read from the title when the settings are empty", () => {
+  assert.deepEqual(guessPivot("Integration of Global XRS T7-AVG operated NCC by Astonjet Ltd"), { aircraft_type: "BD-700-1A10", aircraft_reg: "T7-AVG" });
+  assert.deepEqual(guessPivot("Integration of the 4th Citation Latitude — 9H-ASJ"), { aircraft_type: "680A", aircraft_reg: "9H-ASJ" });
+  assert.deepEqual(guessPivot("Revision of the MSM, OM-A chapter 1"), {});
+  assert.match(readFileSync(new URL("../app/(app)/proj/boards/plan/actions.ts", import.meta.url), "utf8"), /guessPivot\(/, "set at creation");
+});
+
+test("7 · deleting a task asks first, and the button stands apart from Save", () => {
+  assert.doesNotMatch(page, /formAction=\{deleteTask\} title="Delete this task">Delete<\/button>/);
+  assert.match(page, /<ConfirmButton formAction=\{deleteTask\} message=\{`Delete the task/);
+});

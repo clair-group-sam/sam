@@ -5,8 +5,8 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isCmm } from "@/lib/revisions";
 import { fr, today } from "@/lib/authority";
 import type { Project } from "@/lib/projects";
-import { researchPlan, sanitizePlan, type Plan } from "@/lib/project-plan";
-import { briefAfter, currentPlan, diff, ownerFeedback, type Rework } from "@/lib/project-rework";
+import { sanitizePlan, type Plan } from "@/lib/project-plan";
+import { briefAfter, currentPlan, diff, ownerFeedback, reworkPlan, type Rework } from "@/lib/project-rework";
 
 /* PRJ-04 · rework of an existing project with the owner's answers: the proposal, then what the owner ticked. */
 async function guard(id: string) {
@@ -30,7 +30,7 @@ export async function proposeRework(id: string, extra?: string): Promise<{ ok: t
     if (!fb.answered && !fb.judged && more.length < 6) return { ok: false, error: "Answer a decision, give a verdict on an assumption, or say what must change: there is nothing to rework yet." };
     const { data: born } = await db.from("audit_log").select("after").eq("object_type", "project").eq("object_id", p.id).eq("action", "project_created_from_sam_plan").order("at", { ascending: false }).limit(1);
     const first = (((born ?? []) as { after: { goal?: string; context?: string } | null }[])[0]?.after ?? {}) as { goal?: string; context?: string };
-    const r = await researchPlan(db, { personId: s.person?.id ?? null }, { entity: p.entity, title: p.title, goal: first.goal || cur.plan.summary || p.title, context: first.context || undefined, target: p.target_date, web: false, previous: cur.plan, feedback: [fb.text, more ? `The owner also asks: ${more}` : ""].filter(Boolean).join("\n") });
+    const r = await reworkPlan(db, { personId: s.person?.id ?? null }, p, cur, [first.goal ? `What the project must achieve: ${first.goal}` : "", first.context ? `Context: ${first.context}` : "", fb.text, more ? `The owner also asks: ${more}` : ""].filter(Boolean).join("\n"));
     return { ok: true, r: { plan: r.plan, ...diff(cur, r.plan), summaryBefore: cur.plan.summary, model: r.model } };
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "S.A.M. could not rework the plan." }; }
 }

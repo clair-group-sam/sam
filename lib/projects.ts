@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authorityOf } from "@/lib/app-plate";
 import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { openDraft } from "@/lib/revisions-server";
 
@@ -105,7 +106,8 @@ export async function openFileForProjectTask(db: SupabaseClient, who: Who, p: Pr
   const type = ty as FileType;
   const route = routeFor(type, p.entity);
   const pivotTxt = [p.pivot?.aircraft_type, p.pivot?.aircraft_reg, p.pivot?.np_post_code].filter(Boolean).join(" ");
-  const row = { entity: p.entity, type_code: type.code, title: `${task.title}${pivotTxt ? `, ${pivotTxt}` : ""}`, stage: "draft", category: route.category, authority: route.authority, portal: route.portal,
+  const row = { entity: p.entity, type_code: type.code, title: `${task.title}${pivotTxt ? `, ${pivotTxt}` : ""}`, stage: "draft", category: route.category, authority: authorityOf(task, route.authority, route.authority), portal: authorityOf(task, route.authority, route.authority) === route.authority ? route.portal : null, // 11/12 · SM xx forms go to the SMAR
+   
     owner_role: task.owner_role ?? type.default_owner_role ?? "CMM", trigger_kind: "other", trigger_note: `Project: ${p.title}`, aircraft_reg: p.pivot?.aircraft_reg ?? null, np_post_code: p.pivot?.np_post_code ?? null,
     project_id: p.id, triggered_at: today(), target_date: addDays(today(), type.target_days + 14), created_by: who.personId };
   const { data: created, error } = await db.from("authority_files").insert(row).select("*").single();

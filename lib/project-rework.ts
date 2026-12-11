@@ -6,7 +6,9 @@
  * for a change. A task "no longer needed" is not deleted: it becomes Not needed, with its reason. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Dep, Phase, Project, Task } from "@/lib/projects";
-import type { Plan, PlanTask } from "@/lib/project-plan";
+import { contextFor, sanitizePlan, type Plan, type PlanTask } from "@/lib/project-plan";
+import { callClaudeResearch } from "@/lib/ai";
+import { mergeChanges, parseLenient } from "@/lib/plan-merge";
 import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 
 export type Current = { phases: Phase[]; tasks: Task[]; deps: Dep[]; plan: Plan; keyOf: Map<string, string>; idOf: Map<string, string>; locked: Set<string>; dropped: Task[] };
@@ -93,4 +95,33 @@ export function briefAfter(p: Project, next: Plan): string {
   const decisions = [...kept, ...next.questions.filter((q) => !has(kept, q, (x) => decisionOf(x).q)).map((q) => `${q} (open)`)];
   const assumptions = [...judged, ...next.assumptions.filter((a) => !has(judged, a, (x) => assumptionOf(x).a)).map((a) => `${a} [not reviewed]`)];
   return [next.summary || b.summary.join("\n\n"), assumptions.length ? `Assumptions: ${assumptions.join("\n")}` : "", next.risks.length ? `Risks: ${next.risks.join("\n")}` : "", decisions.length ? `Decisions: ${decisions.join("\n")}` : ""].filter(Boolean).join("\n\n");
+}
+
+/* 11/12 (Guillaume) · "The plan was cut before the end" on a project of 40+ tasks: S.A.M. no longer writes the whole plan again,
+ * only its changes (add / change / drop), merged here into the project as it stands. The answer stays short whatever the size. */
+const REWORK = `You adjust the plan of a project that is UNDER WAY in an aviation organisation of Clair Group (EASA rules; TM-CAD for Astonjet Ltd, DSAC/OSAC in France; a project may also file with a foreign authority such as the San Marino CAA, SMAR).
+You receive the project as it stands (tasks with their keys) and what its owner has settled. Return ONLY the changes, as one JSON object, nothing before or after:
+{"summary":"2 or 3 sentences, 60 words at most: where the project stands and where its critical path runs","questions":["decisions still open, max 6"],"assumptions":["assumptions still to review, max 6"],"risks":["max 4"],"phases":[{"key":"new_phase_key","label":"only for a NEW phase"}],
+ "add":[{"key":"short_key","phase":"phase key","title":"…","detail":"…","owner_role":"POST","days":5,"deps":["key"],"link_kind":"authority_file","link_ref":"","basis":"…"}],
+ "change":[{"key":"existing key","title":"only the fields that change","owner_role":"…","days":3,"deps":["key"],"phase":"…","detail":"…"}],
+ "drop":["keys of tasks no longer needed"]}
+Rules:
+- Change, add or drop only what an answer of the owner requires. Do not reword, re-estimate or reorder anything else. A task left out of "change" and "drop" stays as it is.
+- Never change nor drop a task marked "locked": it is started, finished or tied to a real file.
+- Never add again a task the owner declared not needed.
+- One application = ONE official form of ONE authority, under its official name ("SM 64A: Nominated Airworthiness Coordinator"). Never group several forms, never name an application after a document attached to it.
+- Same task rules as the plan: title starts with a verb (except applications), one post, realistic days, real deps on existing or added keys.
+- "questions" and "assumptions" are the full lists AFTER the change: remove what the owner answered or judged, keep what is still open.`;
+
+export async function reworkPlan(db: SupabaseClient, who: { personId: string | null }, p: Project, cur: Current, instruction: string): Promise<{ plan: Plan; model: string }> {
+  const ctx = await contextFor(db, p.entity);
+  const compact = { summary: cur.plan.summary, questions: cur.plan.questions, assumptions: cur.plan.assumptions, risks: cur.plan.risks, phases: cur.plan.phases,
+    tasks: cur.plan.tasks.map((t) => ({ key: t.key, phase: t.phase, title: t.title, owner_role: t.owner_role, days: t.days, deps: t.deps, link_kind: t.link_kind, ...(cur.locked.has(t.key) ? { locked: true } : {}) })) };
+  const user = [`PROJECT: ${p.title} (target ${p.target_date ?? "none"}, today ${new Date().toISOString().slice(0, 10)})`, `THE PROJECT AS IT STANDS (JSON):\n${JSON.stringify(compact)}`, `WHAT THE OWNER HAS SETTLED:\n${instruction}`, `WHAT S.A.M. HOLDS:\n${ctx.text.slice(0, 9000)}`].join("\n\n");
+  const r = await callClaudeResearch({ agent: "plan", personId: who.personId, entity: p.entity, system: REWORK, user, maxTokens: 16000, web: false, maxSearches: 0 });
+  const raw = parseLenient(r.text);
+  if (!raw) throw new Error("S.A.M. did not return the changes. Ask again.");
+  const plan = sanitizePlan(mergeChanges(cur.plan, raw, cur.locked), ctx);
+  if (!plan.tasks.length) throw new Error("S.A.M. returned an empty plan. Ask again.");
+  return { plan, model: r.model };
 }
