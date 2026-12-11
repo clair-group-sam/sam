@@ -1421,3 +1421,16 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 .kfilter{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .kchip{display:inline-flex;gap:5px;align-items:center;padding:3px 10px;border-radius:999px;border:1.5px solid var(--kc,var(--line2));background:var(--white);color:var(--kc,var(--navy));font-size:12.5px;font-weight:700}
 .kchip b{font-weight:600;opacity:.8}.kchip.on{background:var(--kc,var(--navy));color:#fff}.kchip.all{--kc:var(--navy)}
+
+/* 12/12 · decisions answered / assumptions reviewed in their own fold; an "Ask" task done with its answer */
+.pdraw .pdone{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}.pdraw .pdone>summary{cursor:pointer;font-size:13px;color:var(--slate6);font-weight:600}
+.pdraw .pdone li{color:var(--slate6)}
+.segwrap{display:inline-flex;gap:4px;align-items:center;position:relative}
+.askdone>summary{list-style:none;cursor:pointer;padding:4px 10px;border-radius:var(--r-sm);font-size:12.5px;font-weight:700;color:var(--slate6);background:var(--blue1)}.askdone>summary::-webkit-details-marker{display:none}
+.askdone[open]>summary{background:var(--green-s);color:var(--green-ink)}
+.askform{position:absolute;right:0;top:32px;z-index:40;width:420px;max-width:80vw;display:grid;gap:8px;padding:12px;background:var(--white);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.card:has(.askdone[open]){overflow:visible}
+
+/* 12/12 · the brief for the owner's Claude on an application card */
+.forclaude>summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--navy);display:flex;gap:8px;align-items:center}
+.cbrief{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.45;max-height:300px;overflow:auto;background:var(--field);padding:10px;border-radius:var(--r);margin:0}

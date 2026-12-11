@@ -143,3 +143,40 @@ test("15 · mail drafts: the right is asked again, the token kept for the super 
   assert.match(cb, /"SUPERADMIN"\)\) await saveTokens/);
   assert.match(draft, /\/me\/messages"/); assert.doesNotMatch(draft, /\/send\b|sendMail/, "no sending, drafts only");
 });
+
+test("16 · after a rework, what an answer settled joins the record; what is open stays open", async () => {
+  const { mergeBrief } = await import("../lib/project-brief.ts");
+  const d = "Old.\n\nAssumptions: SMAR accepts English. [not reviewed]\nPilots hold the rating. [confirmed]\n\nDecisions: Is the CAMO contract signed? (open)\nWhich base? → LFPB";
+  const x = mergeBrief(d, { summary: "New.", questions: ["How many pilots?"], assumptions: [], risks: ["Late docs"] },
+    [{ question: "Is the CAMO contract signed?", answer: "Yes, 02/12", from: "Ask SMAR: confirm…" }], [{ assumption: "SMAR accepts English.", verdict: "confirmed", from: "Ask SMAR" }]);
+  const b = brief(x);
+  assert.deepEqual(b.decisions.map((l) => decisionOf(l).open), [false, false, true]);
+  assert.match(b.decisions[1], /Is the CAMO contract signed\? → Yes, 02\/12 \(from Ask SMAR/);
+  assert.equal(b.assumptions.length, 2); assert.ok(b.assumptions.every((l) => !/not reviewed/.test(l)));
+  assert.equal(b.summary[0], "New.");
+});
+
+test("17 · the brief S.A.M. hands to the owner's Claude: SMAR by e-mail (draft, never sent), TM-CAD on Centrik with the skill", async () => {
+  const { claudeBrief, addressesFor, subjectFor } = await import("../lib/claude-brief.ts");
+  const SMAR = { code: "SMAR", name: "San Marino CAA", channel: "email", portal_name: null, portal_url: null, email_to: "registration@smar.aero", email_cc: ["operations@smar.aero"], contact_name: "Marco Stefanelli", form_emails: { "SM 15": "licensing@smar.aero" }, skills: {}, notes: null };
+  assert.deepEqual(addressesFor(SMAR, "SM 15"), { to: ["licensing@smar.aero"], cc: ["operations@smar.aero"] });
+  assert.deepEqual(addressesFor(SMAR, "SM 09 · SM 76A · SM 100").to, ["registration@smar.aero"]);
+  assert.equal(subjectFor({ reg: "T7-AVG", plate: "SM 15", name: "Licence validation for pilots" }), "T7-AVG – Form SM 15 – Licence validation for pilots");
+  const base = { entityName: "Astonjet Ltd", reg: "T7-AVG", aircraftType: "BD-700-1A10", project: "T7", plate: "SM 15", name: "Licence validation for pilots", detail: null, typeCode: null, authorityCode: "SMAR", prepared: [{ title: "Ask SMAR", answer: "OK" }], documents: [{ name: "lic.pdf", url: "https://sam/api/files/evidence/x" }], signer: { name: "Guillaume FOURNIE", post: "Compliance Monitoring Manager" } };
+  const m = claudeBrief({ ...base, authority: SMAR });
+  assert.match(m, /DRAFT in my Outlook\. Do NOT send it/); assert.match(m, /To: licensing@smar\.aero/); assert.match(m, /Cc: operations@smar\.aero/); assert.match(m, /Subject: T7-AVG – Form SM 15 – Licence validation for pilots/); assert.match(m, /lic\.pdf: https/);
+  const TM = { ...SMAR, code: "TM-CAD", channel: "portal", portal_name: "Centrik TM-CAD", portal_url: "https://tmcad.centrik.net", skills: { "*": "tmcad-omd-submission" } };
+  const t = claudeBrief({ ...base, authority: TM, plate: "CAME", name: "CAME revision" });
+  assert.match(t, /with my skill « tmcad-omd-submission »/); assert.match(t, /NEVER click Submit/); assert.doesNotMatch(t, /Outlook/);
+});
+
+test("18 · answered decisions and reviewed assumptions fold apart; an Ask task is done with its answer, then S.A.M. proposes", () => {
+  assert.match(page, /className="pdone"><summary>Answered/); assert.match(page, /className="pdone"><summary>Reviewed/);
+  assert.match(page, /guessKind\(t\) === "ask" && t\.status !== "done" && canWork && <details className="askdone">/);
+  assert.match(actions, /export async function setAskDone\(/); assert.match(actions, /\?answer=\$\{task\.id\}#rework/);
+  assert.match(page, /<ProjectRework auto=\{autoRework\}/);
+  const rw = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8");
+  assert.match(rw, /Answers received to the "Ask" tasks/); assert.match(rw, /"settled":\[/);
+  assert.match(page, /s\.superadmin && active && a\.status !== "not_needed" && !granted/, "the brief for Claude: super admin only");
+  assert.match(actions, /export async function markAppSent\(/);
+});

@@ -248,6 +248,27 @@ async function setTaskState(formData: FormData, st: "todo" | "in_progress" | "do
   await audit(db, s, p, st === "done" ? "task_done" : task.status === "done" ? "task_reopened" : `task_${st}`, { task: task.title, from: task.status });
   paths(p.id); revalidatePath("/home/tasks");
 }
+/** 12/12 (Guillaume) · an "Ask" task is done with the answer received; the owner is sent to the proposal of S.A.M. (nothing applied). */
+export async function setAskDone(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.status === "not_needed") return;
+  const answer = str(formData, "answer").slice(0, 1500); if (answer.length < 3) fail("Write the answer received.");
+  const now = new Date().toISOString();
+  await db.from("project_tasks").update({ status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), answer, answered_at: now, updated_at: now }).eq("id", task.id);
+  await audit(db, s, p, "task_answered", { task: task.title, answer });
+  paths(p.id); revalidatePath("/home/tasks");
+  redirect(cmm || owner ? `/proj/boards/${p.id}?answer=${task.id}#rework` : `/proj/boards/${p.id}`);
+}
+/** 12/12 · an application sent outside S.A.M. (the owner's Claude, e-mail or portal): recorded as sent on the owner's word only. */
+export async function markAppSent(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!s.superadmin && !cmm && !owner) fail("Not allowed");
+  const task = await taskOf(db, p, str(formData, "task_id")); if (!task || task.link_kind !== "authority_file" || task.status === "not_needed") return;
+  const at = opt(formData, "sent_at") ?? today();
+  await db.from("project_tasks").update({ sent_at: at, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? at, updated_at: new Date().toISOString() }).eq("id", task.id);
+  await audit(db, s, p, "application_sent", { task: task.title, sent_at: at });
+  paths(p.id);
+}
 export async function setTaskTodo(formData: FormData) { return setTaskState(formData, "todo"); }
 export async function setTaskInProgress(formData: FormData) { return setTaskState(formData, "in_progress"); }
 export async function setTaskDone(formData: FormData) { return setTaskState(formData, "done"); }

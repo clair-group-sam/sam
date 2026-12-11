@@ -9,12 +9,16 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, uploadTaskFile, answerDecisionLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
 import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
+import CopyButton from "@/components/CopyButton";
+import { claudeBrief } from "@/lib/claude-brief";
+import { loadAuthorities } from "@/lib/authorities";
+import { headers } from "next/headers";
 import { authorityOf, plateOf } from "@/lib/app-plate";
 import { guessPivot } from "@/lib/pivot-guess";
 import { TASK_KIND, TASK_KINDS, guessKind, isKind } from "@/lib/task-kind";
@@ -28,11 +32,11 @@ const TONES = ["tone-a", "tone-b", "tone-c", "tone-d"];
 const APP_STEPS = ["Preparing", "Filed", "With the authority", "Granted"];
 
 export const maxDuration = 300; // PRJ-04 · the rework of the plan by S.A.M. can take a minute or two
-export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; kind?: string }> }) {
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; kind?: string; answer?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/login");
   const { id } = await params;
-  const { view = "tasks", kind: kindQ } = await searchParams;
+  const { view = "tasks", kind: kindQ, answer: answerQ } = await searchParams;
   const db = supabaseAdmin();
   const loaded = await loadProject(db, id);
   if (!loaded) notFound();
@@ -62,6 +66,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const apps = tasks.filter((t) => t.link_kind === "authority_file");
   const appTypes = apps.length ? new Map((await loadTypes(db)).map((t) => [t.code, t])) : new Map();
   const { data: afData } = await db.from("authority_files").select("*").eq("project_id", p.id);
+  const auths = s.superadmin ? await loadAuthorities(db) : new Map();
+  const hh = await headers(); const origin = `${hh.get("x-forwarded-proto") ?? "https"}://${hh.get("x-forwarded-host") ?? hh.get("host")}`;
   const files = (afData ?? []) as AuthorityFile[];
   const personIds = [...new Set([p.owner_person, ...tasks.map((t) => t.done_by), ...tasks.map((t) => t.owner_person)].filter((x): x is string => !!x))];
   const { data: people } = personIds.length ? await db.from("people").select("id,display_name").in("id", personIds) : { data: [] };
@@ -69,6 +75,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pivotTxt = Object.entries(p.pivot ?? {}).map(([k, v]) => `${PIVOT_LABEL[k] ?? k} ${v}`).join(", ");
   // PRJ-06 · the type of each task, and the list filtered by type (?kind=ask)
   const kindF = isKind(kindQ) ? kindQ : null;
+  // 12/12 · back from "Done, with this answer": S.A.M. proposes at once what the answer changes
+  const answered = answerQ ? tasks.find((t) => t.id === answerQ && t.answer) : undefined;
+  const autoRework = answered ? { label: answered.title, instruction: `Answer received to the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks to add, change or drop, and the decisions and assumptions it settles.` } : null;
   const kindCount = new Map<string, number>(); for (const t of work) if (t.status !== "not_needed") { const k = guessKind(t); kindCount.set(k, (kindCount.get(k) ?? 0) + 1); }
   const groups = DEPARTMENTS.map((d) => ({ dept: d, tasks: work.filter((t) => departmentOf(t.owner_role) === d && (!kindF || guessKind(t) === kindF)).sort((a, b) => (proj.get(a.id)!.start < proj.get(b.id)!.start ? -1 : proj.get(a.id)!.start > proj.get(b.id)!.start ? 1 : a.ord - b.ord)) })).filter((g) => g.tasks.length);
   const readyIds = new Set(ready.map((t) => t.id));
@@ -81,7 +90,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // 11/12 (Guillaume) · the applications in the order they are sent: the date filed when it is, otherwise the day it can go (its
   // preparation done); those not needed at the bottom
   const fileOf = (a: Task) => files.find((x) => x.id === a.link_id);
-  const sendAt = (a: Task) => (fileOf(a)?.submitted_at ?? proj.get(a.id)!.start).slice(0, 10);
+  const sendAt = (a: Task) => (fileOf(a)?.submitted_at ?? a.sent_at ?? proj.get(a.id)!.start).slice(0, 10);
   const appRows = apps.sort((a, b) => Number(a.status === "not_needed") - Number(b.status === "not_needed") || sendAt(a).localeCompare(sendAt(b)) || proj.get(a.id)!.end.localeCompare(proj.get(b.id)!.end)).map((a) => {
     const f = files.find((x) => x.id === a.link_id);
     const up = upstream(a.id, deps, byId).filter((t) => t.status !== "not_needed");
@@ -124,20 +133,29 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <section className="card pbrief mb-4">
           {b.summary.length > 0 && <p className="psum">{b.summary.join("\n\n")}</p>}
           {(b.decisions.length > 0 || b.assumptions.length > 0 || b.risks.length > 0) && <div className="pdraws" id="decisions">
-            {b.decisions.length > 0 && <details className="pdraw"><summary>Decisions {n(b.decisions)}{b.decisions.some((x) => /\(open\)\s*$/.test(x)) && <span className="pill amber">some open</span>}</summary><ul>{b.decisions.map((x, i) => { const { q, a, open } = decisionOf(x); return <li key={i}>{q} {open ? <span className="pill amber">open</span> : a ? <b>{a}</b> : null}
+            {b.decisions.length > 0 && (() => { const D = b.decisions.map((x, i) => ({ i, ...decisionOf(x) })); const openD = D.filter((d) => d.open), doneD = D.filter((d) => !d.open);
+              // 12/12 (Guillaume) · what is answered goes into its own fold; the list shows what is still to decide
+              const L = ({ q, a, open, i }: { q: string; a: string; open: boolean; i: number }) => <li key={i}>{q} {open ? <span className="pill amber">open</span> : a ? <b>{a}</b> : null}
               {/* 10/12 (Guillaume) · a decision is answered here, after the project exists: the answer is kept in the summary and in the audit log */}
               {mayEdit && (open ? <form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} placeholder="Your answer" required style={{ flex: 1 }} /><button className="btn sm">Answer</button></form>
-                : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the answer</summary><form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} defaultValue={a} placeholder="Leave empty to open it again" style={{ flex: 1 }} /><button className="btn sm">Save</button></form></details>)}</li>; })}</ul></details>}
-            {b.assumptions.length > 0 && <details className="pdraw"><summary>Assumptions {n(b.assumptions)}{b.assumptions.some((x) => /\[not reviewed\]\s*$/.test(x)) && <span className="pill amber">not all reviewed</span>}</summary><ul>{b.assumptions.map((x, i) => { const { a, v } = assumptionOf(x); const todo = !v || /^not reviewed/i.test(v); const F = (
+                : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the answer</summary><form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} defaultValue={a} placeholder="Leave empty to open it again" style={{ flex: 1 }} /><button className="btn sm">Save</button></form></details>)}</li>;
+              return <details className="pdraw" open={openD.length > 0}><summary>Decisions {openD.length > 0 ? <span className="n">{openD.length}</span> : null}{openD.length > 0 ? <span className="pill amber">to decide</span> : <span className="pill green">all answered</span>}</summary>
+                {openD.length > 0 && <ul>{openD.map((d) => <L key={d.i} {...d} />)}</ul>}
+                {doneD.length > 0 && <details className="pdone"><summary>Answered <span className="n">{doneD.length}</span></summary><ul>{doneD.map((d) => <L key={d.i} {...d} />)}</ul></details>}</details>; })()}
+            {b.assumptions.length > 0 && (() => { const A = b.assumptions.map((x, i) => ({ x, i, todo: (() => { const v = assumptionOf(x).v; return !v || /^not reviewed/i.test(v); })() })); const openA = A.filter((y) => y.todo), doneA = A.filter((y) => !y.todo);
+              const L = ({ x, i }: { x: string; i: number }) => { const { a, v } = assumptionOf(x); const todo = !v || /^not reviewed/i.test(v); const F = (
                 <form action={judgeAssumptionToChange} className="flex gap-2 mt-1" style={{ flexWrap: "wrap" }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} />
                   <button className="btn sm" formAction={judgeAssumptionTrue}>True</button><button className="btn sm" formAction={judgeAssumptionNotTrue}>Not true</button><button className="btn sm" formAction={judgeAssumptionToChange}>To change</button>
                   <input name="text" className="inp" maxLength={300} placeholder="What is true instead (for Not true / To change)" style={{ flex: 1, minWidth: 180 }} /></form>);
               return <li key={i}>{a} {v && <span className={"pill " + (/^confirm/i.test(v) ? "green" : /^reject/i.test(v) ? "red" : /^not reviewed/i.test(v) ? "amber" : "")}>{v}</span>}
-                {mayEdit && (todo ? F : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the verdict</summary>{F}</details>)}</li>; })}</ul></details>}
+                {mayEdit && (todo ? F : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the verdict</summary>{F}</details>)}</li>; };
+              return <details className="pdraw" open={openA.length > 0}><summary>Assumptions {openA.length > 0 ? <span className="n">{openA.length}</span> : null}{openA.length > 0 ? <span className="pill amber">to review</span> : <span className="pill green">all reviewed</span>}</summary>
+                {openA.length > 0 && <ul>{openA.map((y) => <L key={y.i} x={y.x} i={y.i} />)}</ul>}
+                {doneA.length > 0 && <details className="pdone"><summary>Reviewed <span className="n">{doneA.length}</span></summary><ul>{doneA.map((y) => <L key={y.i} x={y.x} i={y.i} />)}</ul></details>}</details>; })()}
             {b.risks.length > 0 && <details className="pdraw"><summary>Risks {n(b.risks)}</summary><ul>{b.risks.map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
           </div>}
           {/* PRJ-04 · the plan reworked with the answers, once the project exists: S.A.M. proposes, the owner ticks */}
-          {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0) && <ProjectRework id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}
+          {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0 || tasks.some((t) => t.answer)) && <ProjectRework auto={autoRework} id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}
         </section>); })()}
       {/* PRJ-05 · the folder of documents of the project: those put here and those attached to a task, their text read by S.A.M. */}
       <ProjectFiles id={p.id} entity={p.entity} mayEdit={mayEdit && active} files={[...taskFiles].sort((x, y) => y.at.localeCompare(x.at)).map((f) => ({ id: f.id, name: f.name, path: f.path, size: f.size, at: f.at, task: f.task_id ? tasks.find((t) => t.id === f.task_id)?.title ?? "a task" : null, status: f.text_status ?? null, note: f.text_note ?? null, text: (f.text ?? "").slice(0, 120000), readable: !!READABLE[mimeOf(f.name, f.mime)] }))} />
@@ -220,6 +238,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       <div className="min-w-0">
                         <div className="tt">{(() => { const k = guessKind(t); return <span className="ktag" style={{ ["--kc" as string]: TASK_KIND[k].color }} title={t.kind ? TASK_KIND[k].label : `${TASK_KIND[k].label} (read from the title)`}>{TASK_KIND[k].label}</span>; })()}{t.title}</div>
                         {t.detail && open && !later && <div className="mini" style={{ marginTop: 2 }}>{t.detail}</div>}
+                        {t.answer && <div className="mini" style={{ marginTop: 2 }}><b>Answer{t.answered_at ? ` (${fr(t.answered_at.slice(0, 10))})` : ""}:</b> {t.answer}</div>}
                         {t.status === "not_needed" && t.not_needed_reason && <div className="mini">Not needed: {t.not_needed_reason}</div>}
                         <div className="tmeta">
                           <span className="post">{t.owner_person ? nameOf.get(t.owner_person) : t.owner_role ?? "no post"}</span>
@@ -236,9 +255,15 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       <div className="tstate">
                         {t.status === "not_needed" ? <span className="pill">Not needed</span>
                           : later && t.status === "todo" ? <span className="pill later" title={`After: ${openDs.map((d) => d.title).join(", ")}`}>Later</span>
-                          : <form className="seg" aria-label="State of the task"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
-                              {([["todo", "To do", setTaskTodo], ["in_progress", "In progress", setTaskInProgress], ["done", "Done", setTaskDone]] as const).map(([k, l, act]) => { const on = t.status === k || (k === "in_progress" && (t.status === "waiting" || t.status === "blocked")); return <button key={k} type="submit" formAction={act} className={on ? "on" + (k === "done" ? " dn" : k === "in_progress" ? " ip" : "") : ""} aria-pressed={on} disabled={!canWork || on}>{l}</button>; })}
-                            </form>}
+                          : <span className="segwrap"><form className="seg" aria-label="State of the task"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
+                              {([["todo", "To do", setTaskTodo], ["in_progress", "In progress", setTaskInProgress], ["done", "Done", setTaskDone]] as const).filter(([k]) => !(k === "done" && guessKind(t) === "ask" && t.status !== "done")).map(([k, l, act]) => { const on = t.status === k || (k === "in_progress" && (t.status === "waiting" || t.status === "blocked")); return <button key={k} type="submit" formAction={act} className={on ? "on" + (k === "done" ? " dn" : k === "in_progress" ? " ip" : "") : ""} aria-pressed={on} disabled={!canWork || on}>{l}</button>; })}
+                            </form>
+                              {/* 12/12 (Guillaume) · an "Ask" task is done with the answer received; S.A.M. then proposes what it changes */}
+                              {guessKind(t) === "ask" && t.status !== "done" && canWork && <details className="askdone"><summary>Done…</summary>
+                                <form action={setAskDone} className="askform"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
+                                  <label><span className="mini">The answer received</span><textarea name="answer" className="inp" rows={3} required minLength={3} maxLength={1500} placeholder="e.g. SMAR confirms SM 02 then SM 28; inspection on site; 15 working days" /></label>
+                                  <button className="btn primary sm" type="submit">Done, with this answer</button><span className="mini">S.A.M. then proposes what it changes in the project; nothing is applied without you.</span></form></details>}
+                            </span>}
                       </div>
                       <div className="ttools">
                         {(canWork || tf.length > 0) && (
@@ -309,7 +334,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             <div className="cb grid gap-3">
               {appRows.map(({ a, f, up, doneUp, ty, where, tone }) => {
                 const granted = (f && ["approved", "published", "closed"].includes(f.stage)) || (!f && a.status === "done");
-                const step = granted ? 4 : !f ? -1 : f.stage === "submitted" || f.stage === "remarks" ? 2 : 0; // index of the current step; 4 = all done, -1 = not opened yet
+                const step = granted ? 4 : a.sent_at && !f ? 2 : !f ? -1 : f.stage === "submitted" || f.stage === "remarks" ? 2 : 0; // index of the current step; 4 = all done, -1 = not opened yet
                 const canOpen = mayWork(a) && !a.link_id && a.status !== "done" && a.status !== "not_needed" && active;
                 const canSkip = mayEdit && a.status !== "not_needed" && !a.link_id && active;
                 const canDone = cmm && a.status !== "done" && a.status !== "not_needed" && !a.link_id && active;
@@ -323,7 +348,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                     <div className="apphead">
                       <span className="plate">{plate}</span>
                       <div className="flex-1 min-w-0">
-                        {where && <div className="appauth">{where}{a.status !== "not_needed" && <span className="appsend"> · {fileOf(a)?.submitted_at ? `sent ${fr(fileOf(a)!.submitted_at!)}` : granted ? "granted" : `to send ${fr(sendAt(a))}`}</span>}</div>}
+                        {where && <div className="appauth">{where}{a.status !== "not_needed" && <span className="appsend"> · {fileOf(a)?.submitted_at ? `sent ${fr(fileOf(a)!.submitted_at!)}` : a.sent_at ? `sent ${fr(a.sent_at)}` : granted ? "granted" : `to send ${fr(sendAt(a))}`}</span>}</div>}
                         <b className="appname">{f ? <Link className="underline" href={`/proj/auth/${f.id}`}>{name}</Link> : name}</b>
                       </div>
                       {(canOpen || canSkip || canDone || canReopen) && (
@@ -338,6 +363,15 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       )}
                     </div>
                     {what && <p className="appwhat">{what}</p>}
+                    {/* 12/12 (Guillaume) · the third way: S.A.M. prepares, the super admin's own Claude files or drafts the e-mail; nobody else */}
+                    {s.superadmin && active && a.status !== "not_needed" && !granted && (() => { const au = auths.get(where) ?? null;
+                      const brief = claudeBrief({ entityName: ENT[p.entity]?.name ?? p.entity, reg: p.pivot?.aircraft_reg ?? null, aircraftType: p.pivot?.aircraft_type ?? null, project: p.title, plate, name, detail: a.detail, typeCode: a.link_ref, authority: au, authorityCode: where,
+                        prepared: up.filter((t) => t.status === "done").map((t) => ({ title: t.title, answer: t.answer })), documents: taskFiles.filter((x) => x.task_id === a.id || up.some((t) => t.id === x.task_id)).map((x) => ({ name: x.name, url: x.path ? `${origin}/api/files/${x.path}` : null })),
+                        signer: { name: s.name, post: "Compliance Monitoring Manager" } });
+                      return <details className="forclaude"><summary>{au?.channel === "email" ? "Prepare the e-mail for Claude" : `Prepare for Claude${au?.portal_name ? ` (${au.portal_name})` : ""}`}{a.sent_at ? <span className="pill green">sent {fr(a.sent_at)}</span> : null}</summary>
+                        <div className="grid gap-2 mt-2"><div className="flex items-center gap-2"><CopyButton text={brief} label="Copy the brief" /><span className="mini">{au ? "Paste it into your Claude." : `No “${where}” in References › Authorities: add its channel and addresses.`}</span></div>
+                          <pre className="cbrief">{brief}</pre>
+                          {!a.sent_at && !f?.submitted_at && <form action={markAppSent} className="flex items-center gap-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="date" name="sent_at" className="inp" style={{ width: 160 }} defaultValue={t0} /><button className="btn sm" type="submit">I sent it</button><span className="mini">Only then it shows as filed.</span></form>}</div></details>; })()}
                     {a.status === "not_needed" ? <div className="mini"><span className="pill">Not needed</span> {a.not_needed_reason ?? ""}</div> : (<>
                       <div className="appsteps">{APP_STEPS.map((l, i) => <span key={l} className={i < step ? "done" : i === step ? "cur" : ""}>{l}</span>)}</div>
                       <div className="mini flex items-center gap-2 flex-wrap">

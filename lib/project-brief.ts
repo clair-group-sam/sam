@@ -37,3 +37,19 @@ function rewrite(d: string, k: Key, i: number, f: (line: string) => string): str
   });
   return done ? parts.join("\n\n") : null;
 }
+
+export type Settled = { question: string; answer: string; from?: string };
+export type Judged = { assumption: string; verdict: "confirmed" | "rejected" | "changed"; text?: string; from?: string };
+const same = (a: string, b: string) => flat(a).toLowerCase() === flat(b).toLowerCase();
+/** The summary after a rework: what the owner already settled stays as a record; what S.A.M. settled from an answer (a task "Ask"
+ *  closed with its answer) joins the record with its source; what is still open is what S.A.M. still asks. */
+export function mergeBrief(d: string, next: { summary: string; questions: string[]; assumptions: string[]; risks: string[] }, settled: Settled[] = [], judged: Judged[] = []): string {
+  const b = brief(d);
+  const kept = b.decisions.filter((x) => !decisionOf(x).open);
+  for (const s of settled) if (s.question && s.answer && !kept.some((x) => same(decisionOf(x).q, s.question))) kept.push(`${flat(s.question)} → ${flat(s.answer).slice(0, 300)}${s.from ? ` (from ${flat(s.from).slice(0, 80)})` : ""}`);
+  const done = b.assumptions.filter((x) => { const v = assumptionOf(x).v; return !!v && !/^not reviewed/i.test(v); });
+  for (const j of judged) if (j.assumption && !done.some((x) => same(assumptionOf(x).a, j.assumption))) done.push(`${flat(j.assumption)} [${j.verdict}${j.text ? `: ${flat(j.text).slice(0, 300)}` : ""}${j.from ? ` (from ${flat(j.from).slice(0, 80)})` : ""}]`);
+  const decisions = [...kept, ...next.questions.filter((q) => !kept.some((x) => same(decisionOf(x).q, q))).map((q) => `${flat(q)} (open)`)];
+  const assumptions = [...done, ...next.assumptions.filter((a) => !done.some((x) => same(assumptionOf(x).a, a))).map((a) => `${flat(a)} [not reviewed]`)];
+  return [next.summary || b.summary.join("\n\n"), assumptions.length ? `Assumptions: ${assumptions.join("\n")}` : "", next.risks.length ? `Risks: ${next.risks.join("\n")}` : "", decisions.length ? `Decisions: ${decisions.join("\n")}` : ""].filter(Boolean).join("\n\n");
+}

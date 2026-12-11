@@ -7,6 +7,7 @@ import { fr, today } from "@/lib/authority";
 import type { Project } from "@/lib/projects";
 import { sanitizePlan, type Plan } from "@/lib/project-plan";
 import { isKind } from "@/lib/task-kind";
+import type { Judged, Settled } from "@/lib/project-brief";
 import { briefAfter, currentPlan, diff, ownerFeedback, reworkPlan, type Rework } from "@/lib/project-rework";
 
 /* PRJ-04 · rework of an existing project with the owner's answers: the proposal, then what the owner ticked. */
@@ -32,12 +33,12 @@ export async function proposeRework(id: string, extra?: string): Promise<{ ok: t
     const { data: born } = await db.from("audit_log").select("after").eq("object_type", "project").eq("object_id", p.id).eq("action", "project_created_from_sam_plan").order("at", { ascending: false }).limit(1);
     const first = (((born ?? []) as { after: { goal?: string; context?: string } | null }[])[0]?.after ?? {}) as { goal?: string; context?: string };
     const r = await reworkPlan(db, { personId: s.person?.id ?? null }, p, cur, [first.goal ? `What the project must achieve: ${first.goal}` : "", first.context ? `Context: ${first.context}` : "", fb.text, more ? `The owner also asks: ${more}` : ""].filter(Boolean).join("\n"));
-    return { ok: true, r: { plan: r.plan, ...diff(cur, r.plan), summaryBefore: cur.plan.summary, model: r.model } };
+    return { ok: true, r: { plan: r.plan, settled: r.settled, judged: r.judged, ...diff(cur, r.plan), summaryBefore: cur.plan.summary, model: r.model } };
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "S.A.M. could not rework the plan." }; }
 }
 
 /** What the owner ticked is written: tasks added, changed, set to Not needed; the summary, when asked. */
-export async function applyRework(input: { id: string; plan: Plan; add: string[]; change: string[]; drop: string[]; summary: boolean; model?: string }): Promise<{ ok: true; done: { added: number; changed: number; dropped: number } } | { ok: false; error: string }> {
+export async function applyRework(input: { id: string; plan: Plan; add: string[]; change: string[]; drop: string[]; summary: boolean; model?: string; settled?: Settled[]; judged?: Judged[] }): Promise<{ ok: true; done: { added: number; changed: number; dropped: number } } | { ok: false; error: string }> {
   const g = await guard(String(input.id)); if (!g) return { ok: false, error: "Not allowed, or the project is closed." };
   const { s, db, p } = g;
   const next = sanitizePlan(input.plan, null); const cur = await currentPlan(db, p); const d = diff(cur, next); // recomputed here: only what is still true is applied
@@ -78,7 +79,7 @@ export async function applyRework(input: { id: string; plan: Plan; add: string[]
   const why = `Plan reworked on ${fr(today())} with the owner's answers: no longer needed`;
   for (const x of drop) { const id = idOf.get(x.key); if (id) await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: why, updated_at: now }).eq("id", id).eq("status", "todo"); }
   const patch: Record<string, unknown> = { updated_at: now };
-  if (input.summary) patch.description = briefAfter(p, next);
+  if (input.summary) patch.description = briefAfter(p, next, (input.settled ?? []).slice(0, 12), (input.judged ?? []).slice(0, 12));
   await db.from("projects").update(patch).eq("id", p.id);
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: p.entity, object_type: "project", object_id: p.id, action: "project_reworked_with_sam", before: input.summary ? { description: p.description } : null,
     after: { model: String(input.model ?? "").slice(0, 80), added: add.map((t) => t.title), changed: change.map((c) => ({ task: c.title, what: c.what })), not_needed: drop.map((x) => x.title), summary_updated: !!input.summary, proposed: { add: d.add.length, change: d.change.length, drop: d.drop.length } } });
