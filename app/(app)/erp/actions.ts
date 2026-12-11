@@ -11,7 +11,7 @@ import { openCrisisChat } from "@/lib/erp-teams";
 /* ERP · activation mode: start (alert or activation, real or exercise), log, tick the checklists, close. The log is append-only. */
 const db = () => supabaseAdmin();
 export async function mayActivate(s: Session): Promise<boolean> {
-  return s.role === "cmm" || s.role === "np" || s.role === "am" || s.roles.map(basePost).some((r) => ["AM", "CMM", "SM", "SUPERADMIN"].includes(r));
+  return s.role === "cmm" || (s.role === "np" || s.role === "ism") || s.role === "am" || s.roles.map(basePost).some((r) => ["AM", "CMM", "SM", "SUPERADMIN"].includes(r));
 }
 async function me(): Promise<Session> { const s = await getSession(); if (!s) redirect("/login"); if (!(await mayActivate(s))) fail("Your post cannot activate the ERP."); return s; }
 async function inScope(s: Session, activationId: string): Promise<{ id: string; entity: string; status: string; title: string; exercise: boolean }> {
@@ -56,12 +56,16 @@ export async function startActivation(fd: FormData) {
   // FB-123 · say who was really reached: a post whose holder has no S.A.M. account receives nothing and must be phoned
   const reached: string[] = [], silent: string[] = [];
   for (const role of cell) { const ps = await recipientsOf(db(), { owner_person: null, owner_role: role, entity }); if (ps.length) reached.push(`${role} (${ps.map((x) => x.display_name).join(", ")})`); else silent.push(role); }
-  await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "contact", text: `${reached.length ? `Reached in S.A.M. (Inbox and Teams): ${reached.join(", ")}.` : "Nobody of the unit could be reached in S.A.M."}${silent.length ? ` NOT REACHED, no S.A.M. account, call them by phone now (Crisis directory): ${silent.join(", ")}.` : ""}` });
+  // S12-17 · the numbers are written in the log itself: in a crisis nobody goes and looks for them in another screen
+  const dir = (((await db().from("erp_contacts").select("post,name,crisis_role,phone").eq("entity", entity).eq("active", true)).data) ?? []) as { post: string | null; name: string | null; crisis_role: string; phone: string | null }[];
+  await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "contact", text: `${reached.length ? `Reached in S.A.M. (Inbox and Teams): ${reached.join(", ")}.` : "Nobody of the unit could be reached in S.A.M."}${silent.length ? ` NOT REACHED, no S.A.M. account, call them by phone now: ${silent.map((r) => { const c = dir.filter((x) => x.post === r && x.phone); return c.length ? `${r} (${c.map((x) => `${x.name ?? x.crisis_role} ${x.phone}`).join(", ")})` : `${r} (no number in the Crisis directory)`; }).join("; ")}.` : ""}` });
   // the response unit's Teams group chat, with the alert card (best effort: the reason is logged when it cannot be opened)
   const chat = await openCrisisChat(db(), { id, entity, title, exercise, level, scenario, info: Object.keys(info).length ? info : null }, cell);
   if (chat.ok) {
     await db().from("erp_activations").update({ teams_chat_id: chat.chatId, teams_chat_url: chat.url }).eq("id", id);
-    await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "contact", text: `Teams crisis chat opened with ${chat.members} members of the unit; alert card posted.` });
+    // S12-17 · the numbers are written in the log itself: in a crisis nobody goes and looks for them in another screen
+  const dir = (((await db().from("erp_contacts").select("post,name,crisis_role,phone").eq("entity", entity).eq("active", true)).data) ?? []) as { post: string | null; name: string | null; crisis_role: string; phone: string | null }[];
+  await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "contact", text: `Teams crisis chat opened with ${chat.members} members of the unit; alert card posted.` });
   } else await db().from("erp_events").insert({ activation_id: id, person_id: null, kind: "log", text: `Teams crisis chat not opened: ${chat.reason}`.slice(0, 2000) });
   await db().from("audit_log").insert({ actor: s.person?.id ?? null, entity, object_type: "erp_activation", object_id: id, action: exercise ? "erp_exercise_started" : "erp_activation_started", after: { level, scenario, title, cell } });
   revalidatePath("/erp/activate"); revalidatePath("/home/tasks"); revalidatePath("/safe/isinc");

@@ -37,6 +37,48 @@ export async function deleteTestObject(fd: FormData) {
     if (!isTestData(x.scenario)) fail("Only an exercise whose scenario says “test” can be deleted");
     entity = x.entity; label = `ERP exercise ${x.scenario}`; back = "/erp/exer";
     gone((await db.from("erp_exercises").delete().eq("id", x.id)).error);
+  } else if (kind === "action") {
+    const { data } = await db.from("safety_actions").select("id,entity,number,title,report_id").eq("id", id).maybeSingle();
+    const a = data as { id: string; entity: string; number: string; title: string; report_id: string | null } | null; if (!a) fail("Action not found");
+    if (!isTestData(a.title)) fail("Only an action whose title says “test” can be deleted");
+    entity = a.entity; label = `action ${a.number} ${a.title}`; back = "/safe/actions";
+    await db.from("tasks").update({ status: "done" }).like("link", `/safe/actions/${a.id}%`).eq("status", "open");
+    gone((await db.from("safety_actions").delete().eq("id", a.id)).error);
+  } else if (kind === "project") {
+    const { data } = await db.from("projects").select("id,entity,title,created_at").eq("id", id).maybeSingle();
+    const pr = data as { id: string; entity: string; title: string; created_at: string } | null; if (!pr) fail("Project not found");
+    if (!isTestData(pr.title)) fail("Only a project whose title says “test” can be deleted");
+    entity = pr.entity; label = `project ${pr.title}`; back = "/proj/boards";
+    // the CAA application files opened from the test project go with it (a file that existed before the project is kept)
+    const { data: fl } = await db.from("authority_files").select("id,title").eq("project_id", pr.id).gte("created_at", pr.created_at);
+    for (const f of (fl ?? []) as { id: string; title: string }[]) {
+      await db.from("tasks").update({ status: "done" }).like("link", `/proj/auth/${f.id}%`).eq("status", "open");
+      gone((await db.from("authority_files").delete().eq("id", f.id)).error); label += `; CAA file ${f.title}`;
+    }
+    await db.from("tasks").update({ status: "done" }).like("link", `/proj/boards/${pr.id}%`).eq("status", "open");
+    gone((await db.from("projects").delete().eq("id", pr.id)).error);
+  } else if (kind === "communication") {
+    const { data } = await db.from("communications").select("id,entity,title").eq("id", id).maybeSingle();
+    const c = data as { id: string; entity: string; title: string } | null; if (!c) fail("Communication not found");
+    if (!isTestData(c.title)) fail("Only a communication whose title says “test” can be deleted");
+    entity = c.entity; label = `communication ${c.title}`; back = "/comm/camp";
+    await db.from("tasks").update({ status: "done" }).like("link", `/comm/camp?c=${c.id}%`).eq("status", "open");
+    gone((await db.from("communications").delete().eq("id", c.id)).error);
+  } else if (kind === "finding") {
+    const { data } = await db.from("findings").select("id,entity,number,title").eq("id", id).maybeSingle();
+    const f = data as { id: string; entity: string; number: string; title: string } | null; if (!f) fail("Finding not found");
+    if (!isTestData(f.title)) fail("Only a finding whose title says “test” can be deleted");
+    entity = f.entity; label = `finding ${f.number} ${f.title}`; back = "/comp/find";
+    await db.from("tasks").update({ status: "done" }).like("link", `/comp/find/${f.id}%`).eq("status", "open");
+    gone((await db.from("findings").delete().eq("id", f.id)).error);
+  } else if (kind === "activation") {
+    const { data } = await db.from("erp_activations").select("id,entity,title,exercise,status").eq("id", id).maybeSingle();
+    const a = data as { id: string; entity: string; title: string; exercise: boolean; status: string } | null; if (!a) fail("Activation not found");
+    if (!a.exercise || !isTestData(a.title)) fail("Only an exercise whose title says “test” can be deleted");
+    if (a.status !== "closed") fail("Close the exercise first");
+    entity = a.entity; label = `ERP exercise activation ${a.title}`; back = "/erp/exer";
+    await db.from("tasks").update({ status: "done" }).eq("kind", "erp").eq("ref_id", a.id).eq("status", "open");
+    gone((await db.from("erp_activations").delete().eq("id", a.id)).error);
   } else fail("Unknown kind");
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity, object_type: kind, object_id: id, action: "test_object_deleted", after: { what: label, by: s.name } });
   revalidatePath(back); revalidatePath("/home/tasks");

@@ -28,7 +28,7 @@ const ROW = 24;
 
 /** "Deadlines, the next 45 days": the band of CODIR / SRB, also on top of the Inbox. */
 export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: string; from: string; to: string }; lanes: string[] }) {
-  const late = dues.filter((d) => d.state === "late").length, soon = dues.filter((d) => d.state === "soon").length;
+  const late = dues.filter((d) => d.state === "late" && d.ball !== "authority").length, lateAuth = dues.filter((d) => d.state === "late" && d.ball === "authority").length, soon = dues.filter((d) => d.state === "soon").length;
   const many = lanes.length > 1;
   const pct = (d: string) => Math.min(100, Math.max(0, ((ms(d) - ms(win.from)) / Math.max(1, ms(win.to) - ms(win.from))) * 100));
   const tp = pct(win.t0);
@@ -43,7 +43,7 @@ export default function DueBand({ dues, win, lanes }: { dues: Due[]; win: { t0: 
     </div>);
   return (
     <section className="card mb-4">
-      <div className="ch"><span className="eyebrow">Deadlines, the next 45 days</span><span className="mini">{late} past, {soon} within 15 days. <Link className="underline" href="/home/due">Open the calendar</Link></span></div>
+      <div className="ch"><span className="eyebrow">Deadlines, the next 45 days</span><span className="mini">{late} past on our side{lateAuth ? `, ${lateAuth} past with the authority` : ""}, {soon} within 15 days. <Link className="underline" href="/home/due">Open the calendar</Link></span></div>
       <div className="cb">
         {!dues.length && <p className="mini">Nothing dated in the next 45 days.</p>}
         {lanes.map((l) => {

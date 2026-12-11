@@ -42,6 +42,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     if (seen.has(d.entity + "|" + d.href.split(/[?#]/)[0])) continue; // the task on the same object already says it
     items.push({ key: "d:" + d.key, domain: DOMAIN_OF_DUE[d.kind] ?? "Other", date: d.date, title: `${d.ref ? d.ref + " · " : ""}${d.title}`, what: d.todo || DUE_KIND[d.kind]?.label || d.kind, link: d.href, entity: d.entity, mine: false, authority: d.ball === "authority" });
   }
+  // S12-07 · the Late tile and the deadline strip below count the same deadlines: a task that is also a deadline of the strip
+  // counts as a deadline, and the tile says how many of each it adds up
+  const dueKeys = new Set(dues.filter((d) => d.ball !== "authority").map((d) => d.entity + "|" + d.href.split(/[?#]/)[0]));
+  const isDue = (i: Item) => !i.mine || (!!i.link && dueKeys.has(i.entity + "|" + i.link.split(/[?#]/)[0]));
   const late = (i: Item) => !!i.date && i.date < t0 && !i.authority;
   const week = (i: Item) => !!i.date && i.date >= t0 && i.date <= in7;
   const month = (i: Item) => !!i.date && i.date > in7 && i.date <= in31;
@@ -56,7 +60,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="hdtiles mb-4">
         {Object.entries(F).map(([k, [l, t, fn]]) => { const n = items.filter(fn).length; return (
           <Link key={k} href={sp.f === k ? "/home/dash" : `/home/dash?f=${k}`} className={"hdtile " + (n ? t : "") + (sp.f === k ? " on" : "")}>
-            <span className="hdl">{l}</span><span className="hdn">{n}</span><span className="mini">{k === "late" ? "past their date, on our side" : k === "week" ? `up to ${fr(in7)}` : k === "month" ? `up to ${fr(in31)}` : "tasks addressed to you"}</span></Link>); })}
+            <span className="hdl">{l}</span><span className="hdn">{n}</span><span className="mini">{k === "late" ? (pilot && n ? `${items.filter((i) => late(i) && isDue(i)).length} deadlines on our side, ${items.filter((i) => late(i) && !isDue(i)).length} other tasks of yours` : "past their date, on our side") : k === "week" ? `up to ${fr(in7)}` : k === "month" ? `up to ${fr(in31)}` : "tasks addressed to you"}</span></Link>); })}
       </div>
       {band && <DueBand dues={band.dues} win={band.win} lanes={ents} />}
       {DOMAINS.map((dom) => { const L = shown.filter((i) => i.domain === dom).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999")); if (!L.length) return null;

@@ -45,7 +45,7 @@ function Attention({ rows, date }: { rows: Fig[]; date: string }) {
   const clear = rows.filter((r) => !(r.tone === "red" || r.tone === "amber"));
   return (
     <section className="card">
-      <div className="ch"><span className="eyebrow">Attention today</span><span className="mini">{date}</span></div>
+      <div className="ch"><span className="eyebrow">Attention today</span><span className="mini">{/^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10).split("-").reverse().join("/") : date}</span></div>
       <div className="attlist">
         {hot.map((r) => {
           const row = <><b className="attn">{r.value}</b><span className="attl">{r.label}{r.hint && <small>{r.hint}</small>}</span><span className="atts">{SEV[r.tone ?? ""] ?? ""}</span></>;
@@ -102,6 +102,7 @@ function EntityColumn({ d, compact }: { d: EntityDash; compact: boolean }) {
         <Area title="Documents" link={{ href: "/docs/drafts", label: "Open drafts" }} figs={[
           { label: "manuals", value: d.docs.manuals, href: "/docs/lib" },
           { label: "in revision", value: d.docs.drafts, href: "/docs/drafts", hint: steps.map(([k, v]) => `${v} ${STEP_LABEL[k] ?? k}`).join(", ") || undefined },
+          ...(d.docs.imported ? [{ label: "imported drafts", value: d.docs.imported, href: "/docs/drafts", hint: "opened by the Web Manuals import, not started" }] : []),
           { label: "with civil aviation", value: d.docs.atAuthority, tone: d.docs.atAuthority ? "amber" : undefined, href: "/proj/auth" },
         ]} />
         <Area title="CAA applications" link={{ href: "/proj/auth", label: "Open all files" }} figs={[

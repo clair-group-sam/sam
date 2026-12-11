@@ -131,7 +131,7 @@ export async function moveStep(formData: FormData) {
   const internal = !!(manual as Manual & { internal?: boolean }).internal;
   if (t.from === "draft" && t.to === "published") {
     if (!internal) fail("A regulated manual goes through NP and Compliance approval.");
-    if (!(rev as Revision & { review?: unknown }).review) fail("Run the review before publishing.");
+    // S12-08 (Guillaume 11/12) · an internal document may be published without S.A.M.'s review: the tick of the author is the decision
   }
   const cmm = isCmm(s), owner = ownsManual(s, manual.owner_role);
   if (!(t.by === "cmm" ? cmm : t.by === "owner" ? owner : owner || cmm)) fail("Not allowed for your role");

@@ -6,7 +6,7 @@ import { PROMO_KIND } from "@/lib/promotion-shared";
 export * from "@/lib/promotion-shared";
 
 /** The safety desk writes and publishes; NP and AM may write a draft too. */
-export const mayWrite = (s: Session) => isSafetyDesk(s) || s.role === "np" || s.role === "am";
+export const mayWrite = (s: Session) => isSafetyDesk(s) || (s.role === "np" || s.role === "ism") || s.role === "am";
 export const mayPublish = (s: Session) => isSafetyDesk(s);
 
 const OFFICE_NONE = new Set(["USER", "CREW", "EXT", ""]);

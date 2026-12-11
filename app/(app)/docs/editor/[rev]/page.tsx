@@ -235,14 +235,14 @@ export default async function Editor({ params, searchParams }: { params: Promise
           <section className="card pubcard">
             <div className="ch"><span className="eyebrow">Publication, internal document</span><span className="pill">{STEP_LABEL[rev.step]}</span></div>
             <div className="cb">
-              {rev.step === "draft" && !rev.review && <p className="mini mb-3">Run the review (below) first. Its comments are yours to use or to ignore.</p>}
+              {rev.step === "draft" && !rev.review && <p className="mini mb-3">S.A.M. can review the document before you publish (below). The review is optional: its comments are yours to use or to ignore.</p>}
               {transitions.map((t) => (
                 <form key={t.to} action={moveStep} className="mb-3 p-3 border border-line rounded-lg">
                   <input type="hidden" name="revision_id" value={rev.id} /><input type="hidden" name="to" value={t.to} />
                   {t.to === "published" && (() => { /* FB-131 · publishing cannot be undone and notifies the readers: one deliberate tick, with what is still open */
                     const majors = ((rev.review as { comments?: { severity?: string }[] } | null)?.comments ?? []).filter((c) => c.severity === "major").length;
-                    return <label className="flex items-start gap-2 mini mb-2"><input type="checkbox" required className="mt-0.5" /><span>I publish Rev {rev.rev} as it is. {majors ? <b style={{ color: "var(--red)" }}>The review raised {majors} major comment{majors === 1 ? "" : "s"}. </b> : null}{!rev.summary?.trim() ? <b style={{ color: "var(--amber-ink)" }}>The revision summary is empty: readers will see “Initial issue” or nothing in “What changed”. </b> : null}Publication cannot be undone; a correction is a new revision.</span></label>; })()}
-                  <div className="flex items-center gap-3"><button className="btn primary" type="submit" disabled={t.to === "published" && !rev.review}>{t.label}</button><span className="mini">No authority approval or notification. The update notice goes to every reader of the document.</span></div>
+                    return <label className="flex items-start gap-2 mini mb-2"><input type="checkbox" required className="mt-0.5" /><span>I publish Rev {rev.rev} as it is. {!rev.review ? <b style={{ color: "var(--amber-ink)" }}>No review was run. </b> : null}{majors ? <b style={{ color: "var(--red)" }}>The review raised {majors} major comment{majors === 1 ? "" : "s"}. </b> : null}{!rev.summary?.trim() ? <b style={{ color: "var(--amber-ink)" }}>The revision summary is empty: readers will see “Initial issue” or nothing in “What changed”. </b> : null}Publication cannot be undone; a correction is a new revision.</span></label>; })()}
+                  <div className="flex items-center gap-3"><button className="btn primary" type="submit">{t.label}</button><span className="mini">No authority approval or notification. The update notice goes to every reader of the document.</span></div>
                 </form>
               ))}
               {notices.map((n, i) => <p key={i} className="mini">Update notice · {frdt(n.sent_at)} · {n.recipients} reader{n.recipients === 1 ? "" : "s"} · e-mail: {n.email_status === "sent" ? `${n.emailed} sent` : n.email_status}</p>)}

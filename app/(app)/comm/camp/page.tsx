@@ -1,3 +1,5 @@
+import { DeleteTest } from "@/components/DeleteTest";
+import { isTestData as isTestObj } from "@/lib/testdata";
 import Link from "next/link";
 import { MsgToggle } from "@/components/MsgToggle";
 import { redirect } from "next/navigation";
@@ -61,6 +63,7 @@ export default async function Communications({ searchParams }: { searchParams: P
               {mine.get(open.id) && open.require_ack && !mine.get(open.id)!.acknowledged_at && <form action={acknowledgeComm}><input type="hidden" name="id" value={open.id} /><button className="btn primary" type="submit">I have read and understood</button></form>}
               {mine.get(open.id)?.acknowledged_at && <span className="pill green">Acknowledged on {fr(mine.get(open.id)!.acknowledged_at)}</span>}
               {office && open.status === "draft" && <Link className="btn primary" href={`/comm/new?id=${open.id}`}>Edit and send</Link>}
+              {s.superadmin && !s.viewAs && isTestObj(open.title) && <DeleteTest kind="communication" id={open.id} what={open.title} />}
               {office && st && <Link className="btn" href={`/comm/track?c=${open.id}`}>Read tracking: {st.ack} of {st.n} acknowledged</Link>}
               {office && <form action={archiveComm}><input type="hidden" name="id" value={open.id} /><button className="btn" type="submit">{open.status === "draft" ? "Delete the draft" : "Archive"}</button></form>}
             </div>

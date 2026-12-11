@@ -2,7 +2,10 @@ import { supabaseServer } from "@/lib/supabase-server";
 import type { Session } from "@/lib/session";
 
 export type Manual = { id: string; entity: string; code: string; title: string; owner_role: string; needs_signature: boolean; to_tmcad_repository: boolean; path: string | null };
-export type Revision = { id: string; manual_id: string; issue: number; rev: string; step: string; authority_route: string | null; authority_ref: string | null; summary: string | null; published_at: string | null; created_at: string; pdf_path?: string | null };
+export type Revision = { id: string; manual_id: string; issue: number; rev: string; step: string; authority_route: string | null; authority_ref: string | null; summary: string | null; published_at: string | null; created_at: string; pdf_path?: string | null; source?: unknown };
+/** S12-09 · a draft opened by the Web Manuals import (it carries the import source) and still at the draft step: it waits for
+ *  someone, it is not a revision being written. Counted apart from the revisions in progress. */
+export const isImportDraft = (r: { step: string; source?: unknown }) => r.step === "draft" && r.source != null;
 export type Section = { id: string; ord: number; ref: string; title: string | null; body: { html?: string; text?: string; pages?: string[]; headings?: Heading[]; structured?: boolean }; changed: boolean };
 export type Certificate = { id: string; entity: string; scope: string; registration: string | null; kind: string; title: string; issuer: string | null; valid_until: string | null; file_path: string | null };
 

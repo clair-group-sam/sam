@@ -14,7 +14,7 @@ import { ENT } from "@/lib/nav";
 const db = () => supabaseAdmin();
 const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 export async function mayWriteComm(s: Session): Promise<boolean> {
-  return s.role === "cmm" || s.role === "np" || s.roles.map(basePost).some((r) => ["AM", "CMM", "SM", "SUPERADMIN"].includes(r));
+  return s.role === "cmm" || (s.role === "np" || s.role === "ism") || s.roles.map(basePost).some((r) => ["AM", "CMM", "SM", "SUPERADMIN"].includes(r));
 }
 async function me(): Promise<Session> { const s = await getSession(); if (!s) redirect("/login"); if (!(await mayWriteComm(s))) fail("Your post cannot send communications."); return s; }
 const KINDS = ["information", "instruction", "safety", "urgent"];

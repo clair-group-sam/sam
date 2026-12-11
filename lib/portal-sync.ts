@@ -8,6 +8,9 @@ const frd = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
  * autorite/assessor, niveau/level, echeance/due, balle/turn, dernier/last_exchange, a_faire/next_task, qui/who.
  * Nothing is changed by the plan: it lists, per line, what S.A.M. holds and what would change. The desk ticks, then applies.
  * A stage is never moved by a reading (the stage carries tasks and signatures): the portal's wording is stored beside it. */
+/** S12-14 · a title copied from a portal page carries the names of its icons ("mail_outline", "attach_file"…): font ligatures read
+ *  as text. They are removed, wherever they sit in the title. */
+export const noIconWords = (t: string) => t.replace(/(^|\s)(?:[a-z]+_)+(?:outline|outlined|file|more|less|circle|box|forward|back|right|left|up|down|new|alt|round|sharp|on|off)(?=\s|$)/g, " ").replace(/\s{2,}/g, " ").trim();
 export type PortalLine = { key: string; entity: string; kind: "file" | "finding" | "info"; number: string; title: string; status: string; assessor: string | null; level: string | null; due: string | null; turn: "us" | "authority" | null; last: string | null; lastOn: string | null; next: string | null; who: string | null; url: string | null; submitted: string | null; hint: string | null;
   /** a finding as the authority wrote it (METEOR): text, regulatory reference, date notified, surveillance act */ description: string | null; requirement: string | null; notified: string | null; origin: string | null;
   /** 24/11 · a finding the authority has closed: read only to say when S.A.M. still holds it open */ closed: boolean;
@@ -22,7 +25,7 @@ export function parseLines(raw: unknown): PortalLine[] {
     const kind: PortalLine["kind"] = nature === "info" ? "info" : /cart|finding/.test(nature) ? (counted ? "finding" : "info") : /dossier|file|application/.test(nature) ? (counted || /approuv|approved|clos/i.test(s(r.statut ?? r.status)) ? "file" : "info") : "info";
     const turn = s(r.balle ?? r.turn).toLowerCase();
     const due = s(r.echeance ?? r.due);
-    return { key: s(r.ref) || `L${i + 1}`, entity: ENT[s(r.entite ?? r.entity).toUpperCase()] ?? s(r.entite ?? r.entity), kind, number: s(r.numero ?? r.number), title: s(r.objet ?? r.title), status: s(r.statut ?? r.status),
+    return { key: s(r.ref) || `L${i + 1}`, entity: ENT[s(r.entite ?? r.entity).toUpperCase()] ?? s(r.entite ?? r.entity), kind, number: s(r.numero ?? r.number), title: noIconWords(s(r.objet ?? r.title)), status: s(r.statut ?? r.status),
       assessor: s(r.autorite ?? r.assessor) || null, level: s(r.niveau ?? r.level) || null, due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null,
       turn: (/nous|us|ours/.test(turn) ? "us" : /autorit|authority/.test(turn) ? "authority" : null) as PortalLine["turn"], last: s(r.dernier ?? r.last_exchange) || null, next: s(r.a_faire ?? r.next_task) || null, who: s(r.qui ?? r.who) || null,
       lastOn: day(r.last_exchange_on), url: /^https:\/\//.test(s(r.url)) ? s(r.url) : null, submitted: day(r.submitted_on), hint: s(r.type_hint) || null,

@@ -6,7 +6,7 @@ import type { Action } from "@/lib/actions-shared";
 export * from "@/lib/actions-shared";
 
 /** Raise and edit: the safety desk, the nominated persons and the AM. */
-export const mayManageActions = (s: Session) => isSafetyDesk(s) || s.role === "np" || s.role === "am";
+export const mayManageActions = (s: Session) => isSafetyDesk(s) || (s.role === "np" || s.role === "ism") || s.role === "am";
 /** Verification of what was done, and of its effectiveness: the safety desk (SM / CMM / FSO). */
 export const mayVerifyActions = (s: Session) => isSafetyDesk(s);
 /** The owner: the person named, or anyone holding the post in the entity. */

@@ -1,3 +1,5 @@
+import { DeleteTest } from "@/components/DeleteTest";
+import { isTestData as isTestObj } from "@/lib/testdata";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSession, basePost } from "@/lib/session";
@@ -353,6 +355,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <p className="mini" style={{ color: "var(--slate5)" }}>Tick what S.A.M. cannot see (contracts, inspections, training, systems). Manual lines follow their revision; documents are done when filed; applications open by themselves, with their checklist, when the tasks they need are done.</p>
         </div>
       </div>
+      {s.superadmin && !s.viewAs && isTestObj(p.title) && <DeleteTest kind="project" id={p.id} what={`${p.title}, with its tasks and the CAA application files opened from it`} />}
     </>
   );
 }

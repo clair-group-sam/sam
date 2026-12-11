@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/Page";
 import { ENT, ENT_COLOR, ENTS4 } from "@/lib/nav";
 import { addMonths, coverage, current, type Audit, type AuditModule, type Programme } from "@/lib/audit-programme";
 import { auditorByPost, holdsReviewPost, auditorRoster, controlOf, daysTo, nextDueOf, type Auditor, type CCheck, type Subcontractor, withProgrammeHistory } from "@/lib/compliance-registers";
+import { accreditationGaps, type Accreditation } from "@/lib/auditor-forms";
 import { CMM_TURN, NP_TURN, OPEN_STATUSES as FND_OPEN } from "@/lib/findings";
 import { Icon } from "@/lib/icons";
 import { authorityStep } from "@/lib/authority-audit";
@@ -51,6 +52,10 @@ export default async function ComplianceOverview() {
   const auditors = (aud ?? []) as Auditor[], subs = (sd ?? []) as Subcontractor[], mods = (md ?? []) as AuditModule[];
   const cur = current(progs, t0);
   const kpis = Object.fromEntries(await Promise.all(scope.map(async (e) => [e, (await computeKpis(db, e, t0)).values] as const)));
+  // S12-06 · same count as the Internal auditors page: the lines of the list (ENR-CM-09) whose accreditation file has a gap, plus the people named in audits with no file
+  const { data: accd } = await supabaseAdmin().from("auditor_accreditations").select("*").in("entity", scope);
+  const accs = ((accd ?? []) as Accreditation[]).filter((x) => x.kind === "auditor" && x.status !== "withdrawn");
+  const nDocs = (auditorId: string) => ((dcs ?? []) as { auditor_id: string }[]).filter((d) => d.auditor_id === auditorId).length;
   const byPost = await auditorByPost(supabaseAdmin(), scope); // FB-147 · same rule as the Auditors page: the holder of the review post needs no file
   const cards = scope.map((e) => {
     const alerts: Alert[] = [];
@@ -90,8 +95,10 @@ export default async function ComplianceOverview() {
     if (kOff) alerts.push({ tone: "red", text: `${kOff} indicator${kOff > 1 ? "s" : ""} off target`, href: `/comp/kpi?ent=${e}` });
     if (p && p.next_review_on && p.next_review_on < t0) alerts.push({ tone: "red", text: "Annual review of the programme past due", href: `/comp/prog/${p.id}` });
     const roster = auditorRoster(auditors.filter((a) => a.entities.includes(e)), (ppl ?? []) as { id: string; display_name: string; roles: string[] | null; home_entity: string | null }[], audits.filter((a) => a.entity === e) as never, (its ?? []) as { auditor_id: string; done: boolean }[], (dcs ?? []) as { auditor_id: string }[], t0);
-    for (const r of roster) if (holdsReviewPost(byPost, e, r.auditor?.person_id ?? (r.key.startsWith("p:") ? r.key.slice(2) : null), r.name)) r.missing = [];
-    const auOk = roster.filter((r) => !r.missing.length).length, auBad = roster.length - auOk;
+    const listed = accs.filter((x) => x.entity === e);
+    const gapped = listed.filter((x) => x.status === "active" && accreditationGaps(x, nDocs(x.auditor_id)).length).length;
+    const noFile = roster.filter((r) => !r.auditor && !holdsReviewPost(byPost, e, r.key.startsWith("p:") ? r.key.slice(2) : null, r.name)).length;
+    const auBad = gapped + noFile, auOk = listed.length - gapped;
     if (auBad) alerts.push({ tone: "amber", text: `${auBad} auditor file${auBad > 1 ? "s" : ""} incomplete`, href: "/comp/auditors" });
     const re = regs.filter((r) => r.entities.includes(e));
     alerts.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "red" ? -1 : 1));

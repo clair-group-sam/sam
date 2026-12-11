@@ -56,6 +56,7 @@ export function roleKeyFrom(roles: string[]): RoleKey {
   const r = roles.map(basePost);
   if (r.some((x) => ["SUPERADMIN", "CMM", "SM", "COMPLIANCE"].includes(x))) return "cmm";
   if (r.includes("AM")) return "am";
+  if (r.includes("ISM")) return "ism"; // S12-04 · the ISM: the screens of a nominated person, plus Part-IS
   if (r.some((x) => NP_ROLES.includes(x) || x.startsWith("NP"))) return "np";
   return "user";
 }

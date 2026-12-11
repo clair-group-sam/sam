@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { readableReports } from "@/lib/report-access";
 import { SafeTabs } from "@/components/SafeTabs";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
@@ -21,7 +22,8 @@ export default async function Mor({ searchParams }: { searchParams: Promise<{ t?
   if (!s) redirect("/login");
   const sp = await searchParams; const scope = s.entity === "ALL" ? s.entities : [s.entity]; const now = Date.now();
   const { data } = await supabaseAdmin().from("reports").select("id,entity,headline,headline_en,received_at,event_date,source,external_no,mor_ref,mor_filed_at,mor_authority,mor_followup_at,mor_followup_ref,mor_final_at,mor_final_ref,status,report_analysis(mor_status,confirmed_at)").in("entity", scope).order("received_at", { ascending: false }).limit(3000);
-  const all = ((data ?? []) as unknown as R[]).filter((r) => !/^\s*test\b/i.test(r.headline)).map((r) => { const a = Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis; return { ...r, a }; });
+  const readable = await readableReports(s, scope); // S12-05 · a nominated person sees the MORs of their domain, the AM and the desk all of them
+  const all = ((data ?? []) as unknown as R[]).filter((r) => !/^\s*test\b/i.test(r.headline) && (!readable || readable.has(r.id))).map((r) => { const a = Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis; return { ...r, a }; });
   // in the register: S.A.M. reports classified as mandatory (or filed), and every imported report (mirror of the source tool / ECCAIRS)
   const reg = all.filter((r) => (r.source ?? "sam") !== "sam" || r.mor_filed_at || (r.a?.confirmed_at && r.a.mor_status === "mandatory")).map((r) => ({ ...r, st: stageOf(r, now) as Stage }));
   const todo = reg.filter((r) => ["to_file", "late", "followup", "final"].includes(r.st));

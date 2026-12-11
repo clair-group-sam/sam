@@ -44,7 +44,7 @@ function Fig({ label, value, tone: t, href, hint }: { label: string; value: stri
 function Area({ title, link, tone: t, children }: { title: string; link?: { href: string; label: string }; tone: Tone; children: React.ReactNode }) {
   return <div className={"area st-" + t}><div className="areah"><b>{title}</b>{link && <Link href={link.href}>{link.label}</Link>}</div><div className="areafigs">{children}</div></div>;
 }
-const d10 = (x: string | null | undefined) => (x ? x.slice(0, 10) : "");
+const d10 = (x: string | null | undefined) => (x ? x.slice(0, 10).split("-").reverse().join("/") : ""); // S12-14 · dd/mm/yyyy as everywhere else
 
 function Headline({ r, compact }: { r: Review; compact?: boolean }) {
   const p = r.safety; const k = r.kpi;

@@ -13,6 +13,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { ENTS4 } from "@/lib/nav";
 import FolderTree, { type TNode } from "@/components/FolderTree";
 import { isTestData, TEST_PILL_TITLE } from "@/lib/testdata";
+import { isImportDraft } from "@/lib/docs";
 import { Icon } from "@/lib/icons";
 
 const FAMILY_COLORS: Record<string, string> = { "1": "var(--violet-ink)", "2": "var(--cyan-ink)", "3": "var(--green-ink)", "4": "var(--amber-ink)", "5": "var(--orange-ink)", "6": "var(--indigo-ink)" };
@@ -79,7 +80,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   }
   const realRows = rows.filter((r) => !isTestData(r.manual.code, r.manual.title)); // FB-024
   const testRows = rows.length - realRows.length;
-  const published = realRows.filter((r) => r.current).length, drafts = realRows.filter((r) => r.workings.length).length, never = realRows.filter((r) => !r.current).length;
+  const published = realRows.filter((r) => r.current).length, drafts = realRows.filter((r) => r.workings.some((w) => !isImportDraft(w))).length, importDrafts = realRows.filter((r) => r.workings.length && r.workings.every(isImportDraft)).length, never = realRows.filter((r) => !r.current).length;
 
   // Search: the manuals of the working entity, or every manual of the scope in group view; published text only. Results grouped by manual,
   // each with the chapters where the words are found (one line per passage, a passage repeated in several chapters shown once).
@@ -205,7 +206,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       {!q && <><div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="Manuals" value={realRows.length} hint={`structured, revisable${testRows ? `, + ${testRows} test` : ""}${certCount ? `, + ${certCount} certificate${certCount > 1 ? "s" : ""} in the folders` : ""}`} />
         <Metric label="Published" value={published} hint="current revision available" />
-        <Metric label="Revisions in progress" value={drafts} tone={drafts ? "amber" : undefined} hint="draft, review or authority" />
+        <Metric label="Revisions in progress" value={drafts} tone={drafts ? "amber" : undefined} hint={importDrafts ? `draft, review or authority; plus ${importDrafts} imported from Web Manuals, not started` : "draft, review or authority"} />
         <Metric label="Never published" value={never} tone={never ? "red" : undefined} hint="to clean or publish" />
       </div>
       <div className="flex gap-4 items-start">
@@ -226,7 +227,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
                   <td><Link href={`/docs/manual/${manual.id}`}><b>{manual.title}</b></Link>{(manual as typeof manual & { internal?: boolean }).internal && <span className="nature ml-2">internal</span>}{isTestData(manual.code, manual.title) && <span className="pill ml-2" title={TEST_PILL_TITLE}>test</span>}{!folder && <div className="mini">{manual.path}</div>}</td>
                   <td className="mini">{manual.owner_role}</td>
                   <td className="mono">{current ? `Iss ${current.issue} Rev ${current.rev}` : "—"}{current?.published_at && <div className="mini">{frd(current.published_at)}</div>}</td>
-                  <td>{current ? <span className="pill green">Published</span> : <span className="pill red">Never published</span>}{workings.map((w) => <span key={w.id} className="pill amber ml-1">Rev {w.rev}, {STEP_LABEL[w.step]}</span>)}</td>
+                  <td>{current ? <span className="pill green">Published</span> : <span className="pill red">Never published</span>}{workings.map((w) => <span key={w.id} className={"pill ml-1" + (isImportDraft(w) ? "" : " amber")} title={isImportDraft(w) ? "Draft opened by the Web Manuals import, not started" : undefined}>Rev {w.rev}, {isImportDraft(w) ? "imported draft" : STEP_LABEL[w.step]}</span>)}</td>
                 </tr>
               ))}
               {!inFolder.length && <tr><td colSpan={6} className="p-6 text-slate6">No manual in this folder yet. Add one with <b>Drop a document</b> or <b>New manual</b>.</td></tr>}

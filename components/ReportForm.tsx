@@ -32,7 +32,9 @@ export default function ReportForm({ entities, defaultEntity, registrations = []
   }
   async function send(withPrecisions: boolean) {
     setBusy(true); setErr(null);
-    const res = await submitReport({ ...r, precisions: withPrecisions ? r.precisions : {} });
+    // S12-11 · the question asked travels with its answer (the key alone reads "crew effects")
+    const labels = Object.fromEntries(items.filter((q) => (r.precisions[q.key] ?? "").trim()).map((q) => [q.key, q.label]));
+    const res = await submitReport({ ...r, precisions: withPrecisions ? { ...r.precisions, ...(Object.keys(labels).length ? { _labels: JSON.stringify(labels) } : {}) } : {} });
     setBusy(false);
     if (res.ok) { setSentId(res.id); setStep("sent"); } else setErr(res.error);
   }

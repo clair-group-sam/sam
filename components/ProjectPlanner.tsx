@@ -85,7 +85,7 @@ export default function ProjectPlanner({ entity: ent0, entities }: { entity: str
       {plan && res && (
         <>
           <section className="card">
-            <div className="ch"><span className="eyebrow"><Icon name="bulb" size={14} /> The plan in short</span><span className="mini">{res.model}</span></div>
+            <div className="ch"><span className="eyebrow"><Icon name="bulb" size={14} /> The plan in short</span></div>
             <div className="cb grid gap-4">
               <p style={{ maxWidth: "76ch", fontSize: 15 }}>{plan.summary}</p>
               <div className="grid grid-cols-4 gap-3">

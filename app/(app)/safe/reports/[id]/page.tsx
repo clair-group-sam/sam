@@ -17,6 +17,9 @@ import type { Suggestion } from "@/lib/risk-match";
 import { ACTION_STATUS } from "@/lib/actions-shared";
 import { acknowledge, askReporter, classify, recordMor, rerunAnalysis, sendFeedback, setErc, setReportStatus } from "./actions";
 import { eccairsConfig, eccairsEnv } from "@/lib/eccairs";
+import { precisionLines } from "@/lib/safety-shared";
+import { mayReadReport, reportReach } from "@/lib/report-access";
+import ReportReadOnly from "./ReadOnly";
 import { Icon } from "@/lib/icons";
 
 export const maxDuration = 60;
@@ -30,11 +33,15 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!isSafetyDesk(s)) redirect("/safe/mine");
   const db = supabaseAdmin();
   const { data } = await db.from("reports").select("*").eq("id", id).maybeSingle();
   const r = data as Rep | null;
   if (!r || !s.entities.includes(r.entity)) notFound();
+  // S12-03 / S12-05 · the AM and the nominated person of the domain read the report, anonymised; nobody else opens it
+  if (!isSafetyDesk(s)) {
+    if (!(await mayReadReport(s, r))) redirect("/safe/mine");
+    return <ReportReadOnly r={r as never} why={reportReach(s) === "entity" ? "You read it as Accountable Manager." : "You read it because it is linked to a hazard of your domain."} />;
+  }
   if (r.status === "received") { await acknowledge(id); r.status = "acknowledged"; }
   const [{ data: an }, { data: evs }, rep] = await Promise.all([
     db.from("report_analysis").select("*").eq("report_id", id).maybeSingle(),
@@ -80,7 +87,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           {erc != null && <span className={"pill " + ercTone(erc)}>ERC {erc}</span>}</span>}
         sub={`Received ${when(r.received_at)}, the 72 h run from receipt (EU 376/2014 art. 4(8)), deadline ${when(clock.deadline.toISOString())}`}
         right={<Link href="/safe/reports" className="btn">All reports</Link>} />
-      {!closed && <div className="lockbar mb-4" style={{ margin: "0 0 16px" }}><b>Next step:</b> {nextStep}</div>}
+      {!closed && <div className={(clock.state === "late" || (clock.state === "running" && clock.left <= 24) ? "lockbar" : "nextbar") + " mb-4"} style={{ margin: "0 0 16px" }}><b>Next step:</b> {nextStep}</div>}
 
       <div className="repgrid2">
         <div>
@@ -93,7 +100,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                 <tr><td className="mini">Phase, where</td><td>{r.phase ?? "—"} {r.location ? "· " + r.location : ""}</td></tr>
               </tbody></table>
               <div className="narr">{translated ? r.narrative_en : r.narrative}</div>
-              {Object.keys(r.complements ?? {}).length > 0 && <><div className="eyebrow mt-4 mb-1">Precisions given before sending</div><ul className="mini">{Object.entries(r.complements).filter(([k]) => k !== "teams_thread" && k !== "teams_messages").map(([k, v]) => <li key={k}><b>{k.replace(/_/g, " ")}:</b> {v}</li>)}</ul>
+              {precisionLines(r.complements).length > 0 && <><div className="eyebrow mt-4 mb-1">Precisions given before sending</div><ul className="mini">{precisionLines(r.complements).map(([k, v]) => <li key={k}><b>{k}:</b> {v}</li>)}</ul>
                 {/* FB-160 · the Teams conversation a report was drafted from is no longer stored nor shown */}</>}
               {r.contributing && <><div className="eyebrow mt-4 mb-1">Contributing factors in the reporter&apos;s view</div><p>{r.contributing}</p></>}
               {translated && <details className="mt-4"><summary className="mini underline cursor-pointer">Original text ({r.language})</summary><div className="narr mt-2">{r.narrative}</div></details>}
@@ -165,7 +172,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           <section className="card mb-4">
             <div className="ch"><span className="eyebrow">MOR, Regulation (EU) 376/2014 &amp; 2015/1018</span><span className={"pill " + (clock.state === "late" ? "red" : clock.state === "running" || clock.state === "filed_late" ? "amber" : "green")}>{clock.label}</span></div>
             <div className="cb">
-              {a?.mor_status && <p className="mb-2">SAM&apos;s view: <b>{a.mor_status === "mandatory" ? "mandatory occurrence" : a.mor_status === "likely" ? "probably mandatory" : "voluntary report"}</b>{a.mor_basis ? ", " + a.mor_basis : ""}</p>}
+              {a?.mor_status && <p className="mb-2">{a.confirmed_at ? "Decided by the Safety Manager" : "SAM\u2019s view"}: <b>{a.mor_status === "mandatory" ? "mandatory occurrence" : a.mor_status === "likely" ? "probably mandatory" : "voluntary report"}</b>{a.mor_basis ? ", " + a.mor_basis : ""}</p>}
               {!a?.confirmed_at && !closed ? (
                 <form action={classify} className="mt-2"><input type="hidden" name="id" value={r.id} />
                   <input name="basis" className="inp mb-2" defaultValue={a?.mor_basis ?? ""} placeholder="Basis (2015/1018 annex item, or why not reportable)" />

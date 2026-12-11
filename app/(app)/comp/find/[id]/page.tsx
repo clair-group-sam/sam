@@ -1,3 +1,5 @@
+import { DeleteTest } from "@/components/DeleteTest";
+import { isTestData as isTestObj } from "@/lib/testdata";
 import NoOwner from "@/components/NoOwner";
 import { fr } from "@/lib/dates";
 import { frdt } from "@/lib/dates";
@@ -320,6 +322,7 @@ export default async function FindingSheet({ params }: { params: Promise<{ id: s
           {f.closed_at && <section className="card"><div className="ch"><span className="eyebrow">{f.status === "cancelled" ? "Cancelled" : "Closed"}</span><span className="mini">{f.status === "closed" && f.effective_closed_on ? <>effective {frd(f.effective_closed_on)}, decided {frd(f.closed_at)}</> : frd(f.closed_at)}, {name(f.closed_by)}</span></div>{(f.closed_note || (f.status === "closed" && f.effective_closed_on)) && <div className="cb">{f.status === "closed" && f.effective_closed_on && <p className="mini">Closure date = date of the last approval / acknowledgement / publication of the plan (MSM §2.3), not the day the text was written.</p>}{f.closed_note}</div>}</section>}
         </div>
       </div>
+      {s.superadmin && !s.viewAs && isTestObj(f.title) && <DeleteTest kind="finding" id={f.id} what={`${f.number}, ${f.title}`} />}
     </>
   );
 }

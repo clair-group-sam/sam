@@ -42,6 +42,10 @@ export async function classify(fd: FormData) {
   const id = String(fd.get("id")); const mor = String(fd.get("mor")); const basis = String(fd.get("basis") ?? "").trim();
   const { s, db } = await desk(id);
   if (!["mandatory", "voluntary"].includes(mor)) return;
+  // S12-13 · the decision replaces S.A.M.'s view on the card: what S.A.M. thought is kept in the journal
+  const { data: before } = await db.from("report_analysis").select("mor_status,mor_basis,confirmed_at").eq("report_id", id).maybeSingle();
+  const was = before as { mor_status: string | null; mor_basis: string | null; confirmed_at: string | null } | null;
+  if (was?.mor_status && !was.confirmed_at) await ev(db, id, s.person?.id ?? null, "analysis", `S.A.M.'s view before the decision: ${was.mor_status === "mandatory" ? "mandatory occurrence" : was.mor_status === "likely" ? "probably mandatory" : "voluntary report"}${was.mor_basis ? ", " + was.mor_basis : ""}`, false);
   await db.from("report_analysis").upsert({ report_id: id, mor_status: mor, mor_basis: basis || null, confirmed_at: new Date().toISOString(), confirmed_by: s.person?.id ?? null }, { onConflict: "report_id" });
   await db.from("reports").update({ status: "classified", classified_at: new Date().toISOString() }).eq("id", id);
   await ev(db, id, s.person?.id ?? null, "status", mor === "mandatory" ? "Classified — mandatory occurrence report (MOR) to file" : "Classified — kept as a voluntary report (not a mandatory occurrence)", true);

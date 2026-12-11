@@ -1366,3 +1366,9 @@ html[data-theme="dark"] .toc .tocch.on .fold{color:var(--navy)}
 .pline .pm:hover .ptip,.pline .pm:focus .ptip{display:grid;gap:6px}
 .pline .pm .pti{display:grid;gap:1px}
 .card:has(.pline){overflow:visible}
+/* ───────────── S12 · test session of 09–10/12/2026 (claude/test-session-12-2026-12-10.md) ───────────── */
+/* S12-01 · labels kept for screen readers (.sr-only) are absolute: without a positioned ancestor inside the scroller they lengthened
+   the document under the screen and the whole frame could slide. The scroller is their frame. */
+main{position:relative}
+/* S12-23 · the next step of a record: plain, the alert colour is kept for what is late */
+.nextbar{padding:10px 14px;border-radius:var(--r);background:var(--blue1);color:var(--navy);font-size:14px;border-left:3px solid var(--cyan)}

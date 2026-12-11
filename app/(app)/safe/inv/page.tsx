@@ -1,4 +1,5 @@
 import { fr } from "@/lib/dates";
+import { readableReports } from "@/lib/report-access";
 import { SafeTabs } from "@/components/SafeTabs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -17,7 +18,8 @@ export default async function Investigations({ searchParams }: { searchParams: P
   const scope = s.entity === "ALL" ? s.entities : [s.entity];
   const db = supabaseAdmin();
   const { data } = await db.from("investigations").select("*").in("entity", scope).order("created_at", { ascending: false }).limit(300);
-  const all = ((data ?? []) as Investigation[]).filter((i) => mayRead(s, i));
+  const readable = await readableReports(s, scope); // S12-05 · a nominated person also reads the investigations opened on a report of their domain
+  const all = ((data ?? []) as Investigation[]).filter((i) => mayRead(s, i) || (!!readable && !!i.report_id && readable.has(i.report_id)));
   const { data: acts } = all.length ? await db.from("safety_actions").select("investigation_id,status").in("investigation_id", all.map((i) => i.id)) : { data: [] };
   const nAct = (id: string) => ((acts ?? []) as { investigation_id: string; status: string }[]).filter((a) => a.investigation_id === id);
   const open = all.filter((i) => !["closed", "cancelled"].includes(i.status));

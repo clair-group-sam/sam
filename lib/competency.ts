@@ -194,4 +194,4 @@ export function mayValidate(s: Session, a: Pick<Assessment, "entity" | "person_i
   return a.status !== "signed" && deskOf(s, a.entity) && a.person_id !== (s.person?.id ?? "-");
 }
 /** A nominated person (or deputy) may open their own sheet to pre-fill it. */
-export const mayStartOwn = (s: Session) => !!s.person && (s.role === "np" || s.role === "cmm");
+export const mayStartOwn = (s: Session) => !!s.person && ((s.role === "np" || s.role === "ism") || s.role === "cmm");

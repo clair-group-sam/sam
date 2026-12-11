@@ -272,6 +272,10 @@ const TYPE_RULES: [string, RegExp][] = [
 /** S.A.M.'s proposal: the first family whose words appear in the title, text or rule cited. A guess, shown as such. */
 export function guessType(f: Pick<Finding, "title" | "description" | "requirement">): string {
   const t = `${f.title} ${f.description ?? ""} ${f.requirement ?? ""}`;
+  // S12-18 · a procedure that is missing from, or not referenced in, a manual is a documentation finding: what must change is
+  // the manual, whatever other words the text carries ("procedure", "record"…)
+  if (/(proc[ée]dure|process|instruction|policy|politique|r[ée]f[ée]rence|chapter|chapitre|paragraph)[^.]{0,80}\b(missing|absent|not (described|referenced|defined|documented|included|covered|mentioned)|non (d[ée]crit|r[ée]f[ée]renc|d[ée]fini|document|mentionn|pr[ée]vu)|manquant|n'est pas (d[ée]crit|r[ée]f[ée]renc|d[ée]fini|mentionn))[^.]{0,80}\b(manual|manuel|MSM|OM-?[A-D]?|CAME|CAE|MOE|GOM|document)/iu.test(t)
+    || /\b(manual|manuel|MSM|OM-?[A-D]?|CAME|CAE|MOE|GOM)\b[^.]{0,80}\b(does not|doesn't|ne (d[ée]crit|contient|r[ée]f[ée]rence|mentionne|pr[ée]voit) pas|no (procedure|reference|description)|without (a )?(procedure|reference)|lacks?|omits?)/iu.test(t)) return "documentation";
   let best = "procedure", n = 0;
   for (const [k, re] of TYPE_RULES) { const m = (t.match(new RegExp(re.source, "giu")) ?? []).length; if (m > n) { best = k; n = m; } }
   return best;

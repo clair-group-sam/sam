@@ -366,7 +366,7 @@ function TopBar({ session, ent, mode, crumb }: { session: Session; ent: string; 
   );
 }
 function roleTitle(s: Session): string {
-  return s.role === "cmm" ? "CMM / SM" : s.role === "am" ? "Accountable Manager" : s.role === "np" ? "Nominated person" : (s.entities[0] ? ENT[s.entities[0]]?.name ?? "" : "");
+  return s.role === "cmm" ? "CMM / SM" : s.role === "am" ? "Accountable Manager" : (s.role === "np" || s.role === "ism") ? "Nominated person" : (s.entities[0] ? ENT[s.entities[0]]?.name ?? "" : "");
 }
 
 function useDelayedHover(openMs: number, closeMs: number) {

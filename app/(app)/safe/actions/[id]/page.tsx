@@ -1,3 +1,5 @@
+import { DeleteTest } from "@/components/DeleteTest";
+import { isTestData as isTestObj } from "@/lib/testdata";
 import NoOwner from "@/components/NoOwner";
 import Link from "next/link";
 import { fr as frd } from "@/lib/dates";
@@ -46,7 +48,7 @@ export default async function ActionPage({ params }: { params: Promise<{ id: str
       <PageHeader eyebrow={`Safety, Actions, ${ENT[a.entity]?.name ?? a.entity}`} title={`${a.number}, ${a.title}`}
         tag={<span className="flex gap-2 items-center"><span className={"pill " + (ACTION_STATUS[a.status]?.[1] ?? "")}>{ACTION_STATUS[a.status]?.[0]}</span>{isLate(a, today) && <span className="pill red">overdue</span>}<span className="pill">{ACTION_KINDS[a.kind]}</span>{a.effectiveness && <span className={"pill " + (a.effectiveness === "effective" ? "green" : "red")}>{a.effectiveness === "effective" ? "effective" : "not effective"}</span>}</span>}
         sub={`Owner ${a.owner_person ? nameOf.get(a.owner_person) ?? "—" : a.owner_role ?? "—"}, due ${frd(a.due)}, from ${ACTION_SOURCES[a.source_kind]}`}
-        right={<Link className="btn" href="/safe/actions">All actions</Link>} />
+        right={<span className="flex gap-2">{a.report_id && <Link className="btn primary" href={`/safe/reports/${a.report_id}`}>Back to the report</Link>}<Link className="btn" href="/safe/actions">All actions</Link></span>} />
       <NoOwner show={!a.owner_role && !a.owner_person && ["open", "in_progress"].includes(a.status)} what="safety action" where="in “Owner, post” below" />
       <div className="repgrid2">
         <div>
@@ -126,6 +128,7 @@ export default async function ActionPage({ params }: { params: Promise<{ id: str
               <form action={cancelAction} className="cb grid gap-2"><input type="hidden" name="id" value={a.id} /><input name="note" className="inp" required placeholder="Why (e.g. duplicate of ACT-…, no longer applicable)" /><button className="btn">Cancel the action</button></form></details>)}
         </div>
       </div>
+      {s.superadmin && !s.viewAs && isTestObj(a.title) && <DeleteTest kind="action" id={a.id} what={`${a.number}, ${a.title}`} />}
     </>
   );
 }
