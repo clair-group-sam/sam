@@ -198,3 +198,7 @@ test("20 · every task has a reference <project code>-<number>, shown on the lin
   assert.match(page, /className="tref mono" title="Reference of the task"/); assert.match(page, /ref: taskRef\(p\.code, a\.num\)/);
   assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /taskRef\(/);
 });
+
+test("21 · the application cards say « Prepare the application (e-mail / Centrik TM-CAD …) »", () => {
+  assert.match(page, /`Prepare the application \(\$\{au\?\.channel === "email" \? "e-mail"/); assert.doesNotMatch(page, /Prepare the e-mail for Claude|Prepare for Claude/);
+});
