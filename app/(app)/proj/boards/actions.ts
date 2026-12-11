@@ -71,6 +71,7 @@ export async function saveProject(formData: FormData) {
   if (!cmm && !owner) fail("Not allowed");
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   for (const k of ["title", "description", "owner_role", "target_date", "started_at", "lessons"]) if (formData.has(k)) patch[k] = opt(formData, k);
+  if (formData.has("code")) { const c = str(formData, "code").toUpperCase().replace(/[^A-Z0-9-]/g, ""); if (c.length < 2) fail("A code of 2 to 16 letters or digits."); const { data: dup } = await db.from("projects").select("id").eq("code", c).neq("id", p.id).maybeSingle(); if (dup) fail(`Code ${c} is already used by another project.`); patch.code = c; }
   if (formData.has("status")) {
     const st = str(formData, "status");
     if (["open", "on_hold", "closed"].includes(st)) { patch.status = st; patch.closed_at = st === "closed" ? today() : null; }

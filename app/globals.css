@@ -1437,3 +1437,6 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 
 /* 12/12 · answers waiting for a rework */
 .rwpend{color:var(--amber-ink)}
+
+/* 12/12 · the reference of a task (T7AVG-014) */
+.tref{font-size:11.5px;color:var(--slate6);letter-spacing:.02em}

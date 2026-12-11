@@ -17,6 +17,7 @@ import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import CopyButton from "@/components/CopyButton";
 import { claudeBrief } from "@/lib/claude-brief";
+import { taskRef } from "@/lib/task-ref";
 import { syncReworkTask } from "@/lib/rework-pending";
 import { loadAuthorities } from "@/lib/authorities";
 import { headers } from "next/headers";
@@ -115,7 +116,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const critOpen = tasks.filter((t) => t.link_kind !== "authority_file" && t.status !== "done" && t.status !== "not_needed" && proj.get(t.id)?.critical);
   const critDone = new Set<string>(); for (const t of tasks.filter((x) => proj.get(x.id)?.critical && x.status !== "not_needed")) for (const u of upstream(t.id, deps, byId)) if (u.status === "done" && u.link_kind !== "authority_file") critDone.add(u.id);
   const taskMarks = [...critOpen, ...tasks.filter((t) => critDone.has(t.id))].map((t) => { const done = t.status === "done"; const pj = proj.get(t.id)!;
-    return { id: t.id, title: t.title, who: t.owner_role ?? "", done, late: !done && pj.late, at: (done && t.done_at ? t.done_at : pj.end).slice(0, 10) }; });
+    return { id: t.id, ref: taskRef(p.code, t.num), title: t.title, who: t.owner_role ?? "", done, late: !done && pj.late, at: (done && t.done_at ? t.done_at : pj.end).slice(0, 10) }; });
   const taskGroups = [...new Set(taskMarks.map((m) => m.at))].sort().map((at) => ({ at, list: taskMarks.filter((m) => m.at === at) }));
   const markGroups = [...new Set(appMarks.map((m) => m.at))].sort().map((at) => ({ at, list: appMarks.filter((m) => m.at === at) }));
 
@@ -126,6 +127,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         tag={<div className="pchips">
           <span className={"ent " + p.entity} style={{ borderRadius: 999, padding: "2px 10px", fontSize: 13, fontWeight: 600 }}>{ENT[p.entity]?.name ?? p.entity}</span>
           {pivotTxt && <span className="pchip">{pivotTxt}</span>}
+          {p.code && <span className="pchip mono" title="Code of the project, prefix of its task references">{p.code}</span>}
           <span className="pchip"><i>Owner</i>{p.owner_person ? nameOf.get(p.owner_person) ?? "" : p.owner_role ?? "not set"}</span>
           <span className="pchip"><i>Started</i>{fr(p.started_at)}</span>
           {p.target_date && <span className="pchip"><i>Target</i>{fr(p.target_date)}</span>}
@@ -193,7 +195,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             return <span key={`t${g.at}`} className={"pm pt " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.title}, ${y.done ? "done" : "planned"} ${fr(g.at)}`).join("; ")}>
               <i className={"dot" + (all ? " done" : late ? " late" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
               <span className="ptip" role="tooltip"><span className="mini">Critical path · {all ? "done" : late ? "late, planned" : "planned"} {fr(g.at)}</span>
-                {g.list.map((y) => <span key={y.id} className="pti">{y.title}<span className="mini">{y.who}{y.who ? " · " : ""}{y.done ? "done" : y.late ? "late" : "to do"}</span></span>)}</span>
+                {g.list.map((y) => <span key={y.id} className="pti">{y.title}<span className="mini">{y.ref ? `${y.ref} · ` : ""}{y.who}{y.who ? " · " : ""}{y.done ? "done" : y.late ? "late" : "to do"}</span></span>)}</span>
             </span>; })}
         </div>
         {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span className="mini">applications, placed at their projected date</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
@@ -243,6 +245,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                         {t.answer && <div className="mini" style={{ marginTop: 2 }}><b>Answer{t.answered_at ? ` (${fr(t.answered_at.slice(0, 10))})` : ""}:</b> {t.answer}</div>}
                         {t.status === "not_needed" && t.not_needed_reason && <div className="mini">Not needed: {t.not_needed_reason}</div>}
                         <div className="tmeta">
+                          {taskRef(p.code, t.num) && <span className="tref mono" title="Reference of the task">{taskRef(p.code, t.num)}</span>}
                           <span className="post">{t.owner_person ? nameOf.get(t.owner_person) : t.owner_role ?? "no post"}</span>
                           {t.status === "done" ? <span className="green">done {fr(t.done_at)}</span> : t.status === "not_needed" ? null : <span className={pj.late ? "red" : ""}>{fr(pj.start)} to {fr(pj.end)}{t.days ? `, ${t.days} d` : ""}{t.due ? ", fixed date" : ""}</span>}
                           {openDs.length > 0 && <span title={`Waits for: ${openDs.map((d) => d.title).join(", ")}`}>after {openDs[0].title.length > 44 ? openDs[0].title.slice(0, 42) + "…" : openDs[0].title}{openDs.length > 1 ? ` and ${openDs.length - 1} more` : ""}</span>}
@@ -350,7 +353,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                     <div className="apphead">
                       <span className="plate">{plate}</span>
                       <div className="flex-1 min-w-0">
-                        {where && <div className="appauth">{where}{a.status !== "not_needed" && <span className="appsend"> · {fileOf(a)?.submitted_at ? `sent ${fr(fileOf(a)!.submitted_at!)}` : a.sent_at ? `sent ${fr(a.sent_at)}` : granted ? "granted" : `to send ${fr(sendAt(a))}`}</span>}</div>}
+                        {where && <div className="appauth">{taskRef(p.code, a.num) && <span className="tref mono">{taskRef(p.code, a.num)} · </span>}{where}{a.status !== "not_needed" && <span className="appsend"> · {fileOf(a)?.submitted_at ? `sent ${fr(fileOf(a)!.submitted_at!)}` : a.sent_at ? `sent ${fr(a.sent_at)}` : granted ? "granted" : `to send ${fr(sendAt(a))}`}</span>}</div>}
                         <b className="appname">{f ? <Link className="underline" href={`/proj/auth/${f.id}`}>{name}</Link> : name}</b>
                       </div>
                       {(canOpen || canSkip || canDone || canReopen) && (
@@ -367,7 +370,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                     {what && <p className="appwhat">{what}</p>}
                     {/* 12/12 (Guillaume) · the third way: S.A.M. prepares, the super admin's own Claude files or drafts the e-mail; nobody else */}
                     {s.superadmin && active && a.status !== "not_needed" && !granted && (() => { const au = auths.get(where) ?? null;
-                      const brief = claudeBrief({ entityName: ENT[p.entity]?.name ?? p.entity, reg: p.pivot?.aircraft_reg ?? null, aircraftType: p.pivot?.aircraft_type ?? null, project: p.title, plate, name, detail: a.detail, typeCode: a.link_ref, authority: au, authorityCode: where,
+                      const brief = claudeBrief({ ref: taskRef(p.code, a.num), entityName: ENT[p.entity]?.name ?? p.entity, reg: p.pivot?.aircraft_reg ?? null, aircraftType: p.pivot?.aircraft_type ?? null, project: p.title, plate, name, detail: a.detail, typeCode: a.link_ref, authority: au, authorityCode: where,
                         prepared: up.filter((t) => t.status === "done").map((t) => ({ title: t.title, answer: t.answer })), documents: taskFiles.filter((x) => x.task_id === a.id || up.some((t) => t.id === x.task_id)).map((x) => ({ name: x.name, url: x.path ? `${origin}/api/files/${x.path}` : null })),
                         signer: { name: s.name, post: "Compliance Monitoring Manager" } });
                       return <details className="forclaude"><summary>{au?.channel === "email" ? "Prepare the e-mail for Claude" : `Prepare for Claude${au?.portal_name ? ` (${au.portal_name})` : ""}`}{a.sent_at ? <span className="pill green">sent {fr(a.sent_at)}</span> : null}</summary>
@@ -399,6 +402,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <details className="card"><summary className="ch" style={{ cursor: "pointer" }}><span className="eyebrow">Project settings</span><span className="mini">title, owner, dates, status</span></summary>
             <form action={saveProject} className="cb grid gap-2"><input type="hidden" name="id" value={p.id} />
               <label><span className="mini">Title</span><input name="title" className="inp" defaultValue={p.title} disabled={!mayEdit} /></label>
+              <label><span className="mini">Code (prefix of the task references)</span><input name="code" className="inp mono" defaultValue={p.code ?? ""} disabled={!mayEdit} maxLength={16} /></label>
               <label><span className="mini">Owner post</span><input name="owner_role" className="inp mono" defaultValue={p.owner_role ?? ""} disabled={!mayEdit} /></label>
               {["aircraft_type", "aircraft_reg", "np_post_code"].map((k) => { const g = (guessPivot(`${p.title} ${p.description ?? ""}`) as Record<string, string | undefined>)[k]; const v = p.pivot?.[k] ?? ""; return <label key={k}><span className="mini">{PIVOT_LABEL[k]}{!v && g ? " (read from the title: Save to keep it)" : ""}</span><input name={`pivot_${k}`} className="inp mono" defaultValue={v || g || ""} disabled={!mayEdit} /></label>; })}
               <div className="grid grid-cols-2 gap-2"><label><span className="mini">Start</span><input name="started_at" type="date" className="inp" defaultValue={p.started_at} disabled={!mayEdit} /></label><label><span className="mini">Target</span><input name="target_date" type="date" className="inp" defaultValue={p.target_date ?? ""} disabled={!mayEdit} /></label></div>

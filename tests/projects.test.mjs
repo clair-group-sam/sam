@@ -189,3 +189,12 @@ test("19 · answers since the last rework are counted; a rework or a discard cle
   assert.match(page, /pending=\{pendingN\}/); assert.match(page, /pendingN = mayEdit \? await syncReworkTask\(db, p\)/, "answers given before the deploy also reach the Inbox");
   assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /project_rework: \["Project, to rework"/);
 });
+
+test("20 · every task has a reference <project code>-<number>, shown on the line, the card, the time line, the Inbox and the brief", async () => {
+  const { taskRef } = await import("../lib/task-ref.ts");
+  assert.equal(taskRef("T7AVG", 14), "T7AVG-014"); assert.equal(taskRef("T7AVG", null), ""); assert.equal(taskRef(null, 3), "");
+  const mig = readFileSync(new URL("../supabase/migrations/20261212140000_task_refs.sql", import.meta.url), "utf8");
+  assert.match(mig, /aircraft_reg/); assert.match(mig, /create trigger project_tasks_num before insert/); assert.match(mig, /unique index if not exists project_tasks_num_unique/);
+  assert.match(page, /className="tref mono" title="Reference of the task"/); assert.match(page, /ref: taskRef\(p\.code, a\.num\)/);
+  assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /taskRef\(/);
+});

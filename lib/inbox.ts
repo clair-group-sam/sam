@@ -1,5 +1,6 @@
 // The Inbox list of one person (tasks addressed to them, their posts, deputies included, and their project tasks ready to start).
 // Shared by Home › Inbox and the three landing screens.
+import { taskRef } from "@/lib/task-ref";
 import { supabaseServer } from "@/lib/supabase-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { morClock } from "@/lib/safety";
@@ -48,7 +49,7 @@ export async function myInbox(s: Session): Promise<InboxItem[]> {
       for (const t of ptasks.filter((t) => t.project_id === p.id && t.link_kind !== "authority_file")) {
         const mine = t.owner_person ? t.owner_person === s.person?.id : t.owner_role ? postsIn(p.entity).has(basePost(t.owner_role)) : (p.owner_person ? p.owner_person === s.person?.id : !!p.owner_role && postsIn(p.entity).has(basePost(p.owner_role)));
         if (!mine || proj.get(t.id)?.openDeps.length) continue;
-        tasks.push({ id: t.id, title: t.title, ctx: p.title, ctxLink: `/proj/boards/${p.id}`, detail: t.status === "blocked" ? "blocked" : t.status === "waiting" ? "waiting" : null, due: t.status === "waiting" ? null : proj.get(t.id)?.end ?? null, entity: p.entity, kind: "project", status: "open", link: `/proj/boards/${p.id}`, owner_person: t.owner_person, owner_role: t.owner_role });
+        tasks.push({ id: t.id, title: `${taskRef((p as { code?: string | null }).code, (t as { num?: number | null }).num) ? taskRef((p as { code?: string | null }).code, (t as { num?: number | null }).num) + " · " : ""}${t.title}`, ctx: p.title, ctxLink: `/proj/boards/${p.id}`, detail: t.status === "blocked" ? "blocked" : t.status === "waiting" ? "waiting" : null, due: t.status === "waiting" ? null : proj.get(t.id)?.end ?? null, entity: p.entity, kind: "project", status: "open", link: `/proj/boards/${p.id}`, owner_person: t.owner_person, owner_role: t.owner_role });
       }
     }
     tasks.sort((a, b) => (a.due ?? "9999") < (b.due ?? "9999") ? -1 : 1);
