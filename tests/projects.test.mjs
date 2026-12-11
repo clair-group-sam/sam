@@ -135,13 +135,11 @@ test("14 · no fees in projects; the routes are keyed by today's entity codes", 
   assert.match(m, /when 'AJD' then 'ASJMT'/); assert.match(m, /record fees/); assert.match(m, /kind = 'other'/);
 });
 
-test("15 · mail drafts: the right is asked again, the token kept for the super admin only, drafts never sent", () => {
+test("15 · S.A.M. keeps no right on any mailbox: identity only at sign-in, no token kept, no draft created", () => {
   const login = readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8");
   const cb = readFileSync(new URL("../app/auth/callback/route.ts", import.meta.url), "utf8");
-  const draft = readFileSync(new URL("../lib/mail-draft.ts", import.meta.url), "utf8");
-  assert.match(login, /offline_access User\.Read Mail\.ReadWrite/);
-  assert.match(cb, /"SUPERADMIN"\)\) await saveTokens/);
-  assert.match(draft, /\/me\/messages"/); assert.doesNotMatch(draft, /\/send\b|sendMail/, "no sending, drafts only");
+  assert.doesNotMatch(login, /Mail\.ReadWrite|Mail\.Read/); assert.doesNotMatch(cb, /saveTokens/);
+  assert.match(readFileSync(new URL("../supabase/migrations/20261212100000_drop_graph_tokens.sql", import.meta.url), "utf8"), /drop table if exists graph_tokens/);
 });
 
 test("16 · after a rework, what an answer settled joins the record; what is open stays open", async () => {
