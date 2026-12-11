@@ -15,11 +15,13 @@ export function guessKind(t: { title: string; link_kind?: string | null; kind?: 
   if (t.link_kind === "moc") return "risk";
   if (t.link_kind === "authority_file") return "application";
   const x = t.title.trim();
-  if (/^ask\b/i.test(x)) return "ask";
-  if (/^(decide|confirm go|choose|arbitrate|approve the (plan|budget|scope))\b|\bgo\s*\/\s*no[- ]go\b/i.test(x)) return "decision";
+  if (/^ask\b/i.test(x) || /^(get|obtain|request)\b.*\b(confirm\w*|answer|written|whether|lead time)\b/i.test(x)) return "ask";
+  if (/^file\b.*\b(approvals?|applications?|declaration|notification)\b/i.test(x)) return "application";
+  if (/^(decide|confirm go|choose|arbitrate|approve the (plan|budget|scope))\b|\bgo\s*\/\s*no[- ]go\b|\brelease\b.*\bfor (its )?first\b/i.test(x)) return "decision";
   if (/\b(contract|agreement|sign|order|subscri\w*|insurance|lease|purchase|quotation)\b/i.test(x)) return "contract";
   if (/\b(train\w*|qualif\w*|type rating|rating|licen[cs]e|validation|LIFUS|line check|course|instructor)\b/i.test(x)) return "training";
   if (/\b(risk|hazard|MOC|management of change|safety assessment)\b/i.test(x)) return "risk";
+  if (/\bSM ?\d{1,3}[A-Z]?\b/.test(x)) return "application"; // a step of a San Marino form
   if (/\b(manual|procedure|OM-[A-D]|MSM|CAME|MOE|MEL|AMP|checklist|revis\w*|publish)\b/i.test(x)) return "document";
   if (/\b(application|dossier|form[s]?|evidence|assemble|file the)\b/i.test(x)) return "application";
   if (/\b(aircraft|inspection|equipment|install\w*|ELT|radio|weigh\w*|survey|tech(nical)? log|EFB|S\/N|documentation|ferry|first flight|fly)\b/i.test(x)) return "aircraft";

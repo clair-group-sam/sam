@@ -119,6 +119,12 @@ test("13 · each task has a type (tag and filter), given by S.A.M. or read from 
   assert.equal(k("Obtain the Bombardier documentation for S/N 9351"), "aircraft");
   assert.equal(k("Fly first NCC flight of T7-AVG operated by Astonjet Ltd"), "aircraft");
   assert.equal(k("Ask SMAR", null, "contract"), "contract", "the type set by hand wins");
+  assert.equal(k("Get TM-CAD written confirmation that the T7-AVG MEL is approved by SMAR only"), "ask");
+  assert.equal(k("File TM-CAD specific approvals for T7-AVG", "certificate"), "application");
+  assert.equal(k("Have the new owner appoint the San Marino domiciled representative for SM 27"), "application");
+  assert.equal(k("Check all approvals held and release T7-AVG for its first NCC flight"), "decision");
+  assert.equal(k("Sign San Marino CAMO contract for T7-AVG"), "contract");
+  assert.match(page, /plateOf\(a\.title, a\.link_ref \?\? where/, "without a form number the plate is the authority it goes to");
   assert.match(page, /className="ktag"/); assert.match(page, /\?kind=\$\{k\}/); assert.match(page, /<select name="kind"/);
   assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /- kind: what the task is/);
 });

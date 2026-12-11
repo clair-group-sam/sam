@@ -314,7 +314,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 const canSkip = mayEdit && a.status !== "not_needed" && !a.link_id && active;
                 const canDone = cmm && a.status !== "done" && a.status !== "not_needed" && !a.link_id && active;
                 const canReopen = cmm && a.status === "done" && !a.link_id && active;
-                const { plate, name } = plateOf(a.title, a.link_ref ?? ENT[p.entity]?.auth ?? "CAA");
+                const { plate, name } = plateOf(a.title, a.link_ref ?? where ?? "CAA"); // without a form number, the plate is the authority it goes to
                 const what = a.detail ?? ty?.notes ?? null;
                 const left = up.filter((t) => t.status !== "done");
                 return (
