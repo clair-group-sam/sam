@@ -74,7 +74,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pos = (d: string) => Math.min(100, Math.max(0, Math.round(((dnum(d) - d0) / span) * 1000) / 10));
   // one colour per place an application is filed (authority portal), shared by the plates and the diamonds of the time line
   const toneKeys: string[] = [];
-  const appRows = apps.sort((a, b) => (proj.get(a.id)!.start < proj.get(b.id)!.start ? -1 : 1)).map((a) => {
+  // 11/12 (Guillaume) · the applications in the order they are sent: the date filed when it is, otherwise the day it can go (its
+  // preparation done); those not needed at the bottom
+  const fileOf = (a: Task) => files.find((x) => x.id === a.link_id);
+  const sendAt = (a: Task) => (fileOf(a)?.submitted_at ?? proj.get(a.id)!.start).slice(0, 10);
+  const appRows = apps.sort((a, b) => Number(a.status === "not_needed") - Number(b.status === "not_needed") || sendAt(a).localeCompare(sendAt(b)) || proj.get(a.id)!.end.localeCompare(proj.get(b.id)!.end)).map((a) => {
     const f = files.find((x) => x.id === a.link_id);
     const up = upstream(a.id, deps, byId).filter((t) => t.status !== "not_needed");
     const ty = a.link_ref ? appTypes.get(a.link_ref) : undefined;
@@ -203,7 +207,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 <summary><span className="dname">{g.dept}</span>{live > 0 ? <span className="pill amber">{live} to do now</span> : done === counted && counted > 0 ? <span className="pill green">all done</span> : <span className="pill later">later</span>}<span className="bar" style={{ marginLeft: "auto" }}><i style={{ width: `${counted ? Math.round((100 * done) / counted) : 0}%` }} /></span><span className="mini mono">{done} / {counted}</span></summary>
                 <div className="trows">
                   {g.tasks.map((t) => { const pj = proj.get(t.id)!; const lk = links.get(t.id); const ds = depsOf(t); const openDs = ds.filter((d) => pj.openDeps.includes(d.id)); const canWork = mayWork(t) && active; const tf = taskFiles.filter((f) => f.task_id === t.id); const open = t.status !== "done" && t.status !== "not_needed"; const later = t.status === "todo" && pj.openDeps.length > 0; return (
-                    <div key={t.id} id={`t-${t.id}`} className={"trow t2" + (t.status === "done" ? " isdone" : t.status === "not_needed" ? " muted" : later ? " later" : "")}>
+                    <div key={t.id} id={`t-${t.id}`} className={"trow t2" + (t.status === "done" ? " isdone" : t.status === "in_progress" || t.status === "waiting" || t.status === "blocked" ? " isprog" : t.status === "not_needed" ? " muted" : later ? " later" : "")}>
                       <div className="min-w-0">
                         <div className="tt">{t.title}</div>
                         {t.detail && open && !later && <div className="mini" style={{ marginTop: 2 }}>{t.detail}</div>}
@@ -224,7 +228,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                         {t.status === "not_needed" ? <span className="pill">Not needed</span>
                           : later && t.status === "todo" ? <span className="pill later" title={`After: ${openDs.map((d) => d.title).join(", ")}`}>Later</span>
                           : <form className="seg" aria-label="State of the task"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
-                              {([["todo", "To do", setTaskTodo], ["in_progress", "In progress", setTaskInProgress], ["done", "Done", setTaskDone]] as const).map(([k, l, act]) => { const on = t.status === k || (k === "in_progress" && (t.status === "waiting" || t.status === "blocked")); return <button key={k} type="submit" formAction={act} className={on ? "on" + (k === "done" ? " dn" : "") : ""} aria-pressed={on} disabled={!canWork || on}>{l}</button>; })}
+                              {([["todo", "To do", setTaskTodo], ["in_progress", "In progress", setTaskInProgress], ["done", "Done", setTaskDone]] as const).map(([k, l, act]) => { const on = t.status === k || (k === "in_progress" && (t.status === "waiting" || t.status === "blocked")); return <button key={k} type="submit" formAction={act} className={on ? "on" + (k === "done" ? " dn" : k === "in_progress" ? " ip" : "") : ""} aria-pressed={on} disabled={!canWork || on}>{l}</button>; })}
                             </form>}
                       </div>
                       <div className="ttools">
@@ -309,7 +313,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                     <div className="apphead">
                       <span className="plate">{plate}</span>
                       <div className="flex-1 min-w-0">
-                        {where && <div className="appauth">{where}</div>}
+                        {where && <div className="appauth">{where}{a.status !== "not_needed" && <span className="appsend"> · {fileOf(a)?.submitted_at ? `sent ${fr(fileOf(a)!.submitted_at!)}` : granted ? "granted" : `to send ${fr(sendAt(a))}`}</span>}</div>}
                         <b className="appname">{f ? <Link className="underline" href={`/proj/auth/${f.id}`}>{name}</Link> : name}</b>
                       </div>
                       {(canOpen || canSkip || canDone || canReopen) && (

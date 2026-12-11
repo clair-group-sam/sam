@@ -91,3 +91,16 @@ test("10 · a task line has one control (To do / In progress / Done) and two too
   assert.match(page, /More options: detail, phase, linked object, what it waits for/);
   assert.match(page, /Not needed for this project/);
 });
+
+test("11 · applications in the order they are sent, those not needed at the bottom and hatched", () => {
+  assert.match(page, /Number\(a\.status === "not_needed"\) - Number\(b\.status === "not_needed"\) \|\| sendAt\(a\)\.localeCompare\(sendAt\(b\)\)/);
+  assert.match(page, /submitted_at \?\? proj\.get\(a\.id\)!\.start/);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.appc\.off\{opacity:1;[^}]*repeating-linear-gradient\(135deg/);
+});
+
+test("12 · a task in progress is highlighted in light orange, a done one in green", () => {
+  assert.match(page, /k === "in_progress" \? " ip"/); assert.match(page, /" isprog"/);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.trow\.t2\.isprog\{background:var\(--amber-s\)\}/); assert.match(css, /\.trow\.isdone\{background:var\(--green-s\)\}/);
+});

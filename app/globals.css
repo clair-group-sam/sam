@@ -1405,3 +1405,12 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 .trow.t2 .ttools{display:flex;gap:6px}.trow.t2 details.more>summary{display:inline-flex;align-items:center;justify-content:center;gap:2px;width:auto;min-width:28px;padding:0 5px}
 .trow.t2 .tn{font-size:11px}.morepanel.sm{width:420px}
 @media (max-width:900px){.trow.t2{grid-template-columns:minmax(0,1fr)}.trow.t2 .ttools{justify-content:flex-end}}
+
+/* 11/12 · an application not needed: at the bottom, hatched in grey, its name struck through */
+.appc.off{opacity:1;border-top-color:var(--slate6);background:repeating-linear-gradient(135deg,var(--field) 0 8px,var(--line) 8px 10px);color:var(--slate6)}
+.appc.off .plate{background:var(--slate6);color:var(--white)}.appc.off .appname,.appc.off .apphead b{text-decoration:line-through}
+.appc .appsend{font-weight:400;color:var(--slate6)}
+
+/* 11/12 · a task in progress shows in light orange, as a done one shows in green */
+.trow.t2 .tstate .seg button.on.ip{background:var(--amber-s);color:var(--amber-ink);box-shadow:0 0 0 1px var(--amber-line)}
+.trow.t2.isprog{background:var(--amber-s)}
