@@ -234,6 +234,21 @@ export async function tickTask(formData: FormData) {
   await audit(db, s, p, done ? "task_done" : "task_reopened", { task: task.title });
   paths(p.id); revalidatePath("/home/tasks");
 }
+/** 11/12 (Guillaume) · the one control of a task line: To do, In progress, Done (one action per button, see judgeAssumption*). */
+async function setTaskState(formData: FormData, st: "todo" | "in_progress" | "done") {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.status === "not_needed" || task.status === st) return;
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = st === "done" ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: now }
+    : st === "in_progress" ? { status: "in_progress", done_at: null, done_by: null, started_at: task.started_at ?? today(), updated_at: now }
+    : { status: "todo", done_at: null, done_by: null, updated_at: now };
+  await db.from("project_tasks").update(patch).eq("id", task.id);
+  await audit(db, s, p, st === "done" ? "task_done" : task.status === "done" ? "task_reopened" : `task_${st}`, { task: task.title, from: task.status });
+  paths(p.id); revalidatePath("/home/tasks");
+}
+export async function setTaskTodo(formData: FormData) { return setTaskState(formData, "todo"); }
+export async function setTaskInProgress(formData: FormData) { return setTaskState(formData, "in_progress"); }
+export async function setTaskDone(formData: FormData) { return setTaskState(formData, "done"); }
 /** Start by hand (it also starts by itself when a linked object is touched or a document is attached). */
 export async function startTask(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));

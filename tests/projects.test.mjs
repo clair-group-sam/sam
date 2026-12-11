@@ -82,3 +82,12 @@ test("9 · the project line shows the internal tasks of the critical path, ticke
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.pline \.dot\.done/);
 });
+
+test("10 · a task line has one control (To do / In progress / Done) and two tools, the edit form reduced", () => {
+  for (const a of ["setTaskTodo", "setTaskInProgress", "setTaskDone"]) { assert.match(actions, new RegExp(`export async function ${a}\\(`)); }
+  assert.match(page, /\["todo", "To do", setTaskTodo\], \["in_progress", "In progress", setTaskInProgress\], \["done", "Done", setTaskDone\]/);
+  assert.doesNotMatch(page, /className=\{"chk" \+ \(t\.status === "done"/, "the left checkbox is gone");
+  assert.doesNotMatch(page, /<select name="status"/, "no list of six states in the edit form");
+  assert.match(page, /More options: detail, phase, linked object, what it waits for/);
+  assert.match(page, /Not needed for this project/);
+});

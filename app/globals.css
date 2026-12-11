@@ -1397,3 +1397,11 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 .pline .dot.done,.plegend .dot.done{background:var(--green);border-color:var(--green)}.pline .dot.late{border-color:var(--state-red)}
 .pline .pm.pt:hover .dot,.pline .pm.pt:focus-visible .dot{box-shadow:0 0 0 3px var(--line2)}
 .pline .lab:not(.up){top:60px}
+
+/* 11/12 · a task line: its text, one state control (To do / In progress / Done), the document and edit tools */
+.trow.t2{grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+.trow.t2 .tstate .seg button{padding:4px 10px;font-size:12.5px}.trow.t2 .tstate .seg button:disabled{cursor:default}
+.trow.t2 .tstate .seg button.on.dn{background:var(--green);color:var(--white)}
+.trow.t2 .ttools{display:flex;gap:6px}.trow.t2 details.more>summary{display:inline-flex;align-items:center;justify-content:center;gap:2px;width:auto;min-width:28px;padding:0 5px}
+.trow.t2 .tn{font-size:11px}.morepanel.sm{width:420px}
+@media (max-width:900px){.trow.t2{grid-template-columns:minmax(0,1fr)}.trow.t2 .ttools{justify-content:flex-end}}

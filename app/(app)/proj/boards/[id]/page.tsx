@@ -9,7 +9,7 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, uploadTaskFile, answerDecisionLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, uploadTaskFile, answerDecisionLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
@@ -203,9 +203,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 <summary><span className="dname">{g.dept}</span>{live > 0 ? <span className="pill amber">{live} to do now</span> : done === counted && counted > 0 ? <span className="pill green">all done</span> : <span className="pill later">later</span>}<span className="bar" style={{ marginLeft: "auto" }}><i style={{ width: `${counted ? Math.round((100 * done) / counted) : 0}%` }} /></span><span className="mini mono">{done} / {counted}</span></summary>
                 <div className="trows">
                   {g.tasks.map((t) => { const pj = proj.get(t.id)!; const lk = links.get(t.id); const ds = depsOf(t); const openDs = ds.filter((d) => pj.openDeps.includes(d.id)); const canWork = mayWork(t) && active; const tf = taskFiles.filter((f) => f.task_id === t.id); const open = t.status !== "done" && t.status !== "not_needed"; const later = t.status === "todo" && pj.openDeps.length > 0; return (
-                    <div key={t.id} id={`t-${t.id}`} className={"trow" + (t.status === "done" ? " isdone" : t.status === "not_needed" ? " muted" : later ? " later" : "")}>
-                      <form action={tickTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
-                        <button type="submit" className={"chk" + (t.status === "done" ? " on" : "")} disabled={!canWork || t.status === "not_needed"} aria-label={t.status === "done" ? "Reopen" : "Mark as done"} title={t.status === "done" ? "Done, click to reopen" : "Mark as done"}>{t.status === "done" ? <Icon name="check" size={14} /> : ""}</button></form>
+                    <div key={t.id} id={`t-${t.id}`} className={"trow t2" + (t.status === "done" ? " isdone" : t.status === "not_needed" ? " muted" : later ? " later" : "")}>
                       <div className="min-w-0">
                         <div className="tt">{t.title}</div>
                         {t.detail && open && !later && <div className="mini" style={{ marginTop: 2 }}>{t.detail}</div>}
@@ -221,49 +219,59 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                           {tf.length > 0 && <span title={tf.map((f) => f.name).join(", ")}><Icon name="clip" size={13} /> {tf.length}</span>}
                         </div>
                       </div>
-                      <div>
-                        {later ? <span className="pill later" title={`After: ${openDs.map((d) => d.title).join(", ")}`}>Later</span>
-                          : t.status === "todo" && canWork ? <form action={startTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button type="submit" className="pill startbtn" title="Start now, it also starts by itself when the linked manual or a document is touched">Start</button></form>
-                          : <span className={"pill " + STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</span>}
+                      {/* 11/12 (Guillaume) · one control: To do, In progress, Done. A task that waits for another says so instead. */}
+                      <div className="tstate">
+                        {t.status === "not_needed" ? <span className="pill">Not needed</span>
+                          : later && t.status === "todo" ? <span className="pill later" title={`After: ${openDs.map((d) => d.title).join(", ")}`}>Later</span>
+                          : <form className="seg" aria-label="State of the task"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
+                              {([["todo", "To do", setTaskTodo], ["in_progress", "In progress", setTaskInProgress], ["done", "Done", setTaskDone]] as const).map(([k, l, act]) => { const on = t.status === k || (k === "in_progress" && (t.status === "waiting" || t.status === "blocked")); return <button key={k} type="submit" formAction={act} className={on ? "on" + (k === "done" ? " dn" : "") : ""} aria-pressed={on} disabled={!canWork || on}>{l}</button>; })}
+                            </form>}
                       </div>
-                      <div>
+                      <div className="ttools">
                         {(canWork || tf.length > 0) && (
-                          <details className="more"><summary title="Documents, details, edit">⋯</summary>
+                          <details className="more"><summary title={tf.length ? `${tf.length} document${tf.length > 1 ? "s" : ""}` : "Attach a document"}><Icon name="clip" size={13} />{tf.length > 0 && <b className="tn">{tf.length}</b>}</summary>
+                            <div className="morepanel sm">
+                              {tf.map((f) => <div key={f.id} className="mini flex items-center gap-2"><Icon name="clip" size={13} /> {f.path ? <a className="underline" href={`/api/files/${f.path}`} target="_blank" rel="noreferrer">{f.name}</a> : <>{f.name} <span>(on the server)</span></>}{f.size ? <span>{Math.round(f.size / 1024)} KB</span> : null}<span>{fr(f.at)}</span>{mayEdit && <form action={removeTaskFile}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="file_id" value={f.id} /><button className="linkbtn" type="submit">remove</button></form>}</div>)}
+                              {canWork && open && (
+                                <form action={uploadTaskFile} className="flex items-center gap-2 flex-wrap" encType="multipart/form-data"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
+                                  <input type="file" name="file" className="inp" style={{ maxWidth: 280 }} /><button className="btn primary" type="submit">Attach</button></form>
+                              )}
+                              {!tf.length && !(canWork && open) && <span className="mini">No document.</span>}
+                            </div>
+                          </details>)}
+                        {mayEdit && active && (
+                          <details className="more"><summary title="Edit the task"><Icon name="pencil" size={13} /></summary>
                             <div className="morepanel">
                               {t.link_kind === "manual" && !t.link_id && canWork && open && (
                                 <form action={startDraftForTask} className="flex items-center gap-2 flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button className="btn" type="submit">Start the draft of {t.link_ref} now</button><span className="mini">{pj.openDeps.length ? "otherwise S.A.M. opens it once the previous tasks are done" : ""}</span></form>
                               )}
                               {ds.length > 0 && <div className="mini">After: {ds.map((d) => `${d.title}${d.status === "done" ? " (done)" : ""}`).join(", ")}</div>}
                               {t.source && <div className="mini">{/^https?:/.test(t.source) ? <a className="underline" href={t.source} target="_blank" rel="noreferrer">Source</a> : t.source}</div>}
-                              {t.note && <div className="mini"><Icon name="pencil" size={12} /> {t.note}</div>}
-                              {tf.map((f) => <div key={f.id} className="mini flex items-center gap-2"><Icon name="clip" size={13} /> {f.path ? <a className="underline" href={`/api/files/${f.path}`} target="_blank" rel="noreferrer">{f.name}</a> : <>{f.name} <span>(on the server)</span></>}{f.size ? <span>{Math.round(f.size / 1024)} KB</span> : null}<span>{fr(f.at)}</span>{mayEdit && <form action={removeTaskFile}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="file_id" value={f.id} /><button className="linkbtn" type="submit">remove</button></form>}</div>)}
-                              {canWork && open && (
-                                <form action={uploadTaskFile} className="flex items-center gap-2 flex-wrap" encType="multipart/form-data"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
-                                  <input type="file" name="file" className="inp" style={{ maxWidth: 280 }} /><input name="name" className="inp" style={{ maxWidth: 240 }} placeholder="or the name of a file kept on the server" /><button className="btn" type="submit">Attach a document</button></form>
-                              )}
-                              {mayEdit && active && (
-                                <form action={updateTask} className="grid grid-cols-6 gap-2 mt-1">
-                                  <input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="deps_edit" value="1" />
-                                  <label className="col-span-3"><span className="mini">Title</span><input name="title" className="inp" defaultValue={t.title} /></label>
-                                  <label><span className="mini">Owner post</span><input name="owner_role" className="inp mono" defaultValue={t.owner_role ?? ""} /></label>
-                                  <label><span className="mini">Days</span><input name="days" type="number" className="inp" defaultValue={t.days ?? ""} /></label>
-                                  <label><span className="mini">Due (fixed)</span><input name="due" type="date" className="inp" defaultValue={t.due ?? ""} /></label>
-                                  <label className="col-span-3"><span className="mini">Detail</span><input name="detail" className="inp" defaultValue={t.detail ?? ""} /></label>
-                                  <label><span className="mini">Phase (timeline)</span><select name="phase_id" className="inp" defaultValue={t.phase_id ?? ""}>{phases.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
-                                  <label><span className="mini">Linked object</span><select name="link_kind" className="inp" defaultValue={t.link_kind ?? ""}><option value="">none</option>{Object.entries(LINK_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-                                  <label><span className="mini">Code / type / kind</span><input name="link_ref" className="inp mono" defaultValue={t.link_ref ?? ""} placeholder="OM-A, AC-NEW, insurance" /></label>
-                                  <label className="col-span-3"><span className="mini">Depends on</span><select name="depends_on" multiple className="inp" size={4} defaultValue={ds.map((d) => d.id)}>{tasks.filter((x) => x.id !== t.id).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
-                                  <label className="col-span-2"><span className="mini">Note</span><input name="note" className="inp" defaultValue={t.note ?? ""} /></label>
-                                  <label><span className="mini">Status</span><select name="status" className="inp" defaultValue={t.status}>{STATUSES.map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}</select></label>
-                                  <label className="col-span-4"><span className="mini">If not needed, why (kept for the authority)</span><input name="not_needed_reason" className="inp" defaultValue={t.not_needed_reason ?? ""} /></label>
-                                  <div className="col-span-2 flex gap-2 items-end"><button className="btn primary" type="submit">Save</button>
-                                    {/* 11/12 · kept apart from Save, and asked before it acts */}
-                                    <span style={{ marginLeft: "auto" }}><ConfirmButton formAction={deleteTask} message={`Delete the task “${t.title}”? It is removed with its dependencies; this cannot be undone. To keep a trace, set it to Not needed instead.`} className="btn sm" style={{ color: "var(--state-red)", borderColor: "var(--state-red)" }} title="Delete this task for good">Delete the task</ConfirmButton></span></div>
-                                </form>
-                              )}
+                              <form action={updateTask} className="grid grid-cols-6 gap-2">
+                                <input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
+                                <label className="col-span-3"><span className="mini">Title</span><input name="title" className="inp" defaultValue={t.title} /></label>
+                                <label><span className="mini">Post</span><input name="owner_role" className="inp mono" defaultValue={t.owner_role ?? ""} /></label>
+                                <label><span className="mini">Days</span><input name="days" type="number" className="inp" defaultValue={t.days ?? ""} /></label>
+                                <label><span className="mini">Fixed date</span><input name="due" type="date" className="inp" defaultValue={t.due ?? ""} /></label>
+                                <label className="col-span-6"><span className="mini">Note</span><input name="note" className="inp" defaultValue={t.note ?? ""} /></label>
+                                <details className="col-span-6"><summary className="mini underline" style={{ cursor: "pointer" }}>More options: detail, phase, linked object, what it waits for</summary>
+                                  <div className="grid grid-cols-6 gap-2 mt-2"><input type="hidden" name="deps_edit" value="1" />
+                                    <label className="col-span-6"><span className="mini">Detail</span><input name="detail" className="inp" defaultValue={t.detail ?? ""} /></label>
+                                    <label className="col-span-2"><span className="mini">Phase (timeline)</span><select name="phase_id" className="inp" defaultValue={t.phase_id ?? ""}>{phases.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+                                    <label className="col-span-2"><span className="mini">Linked object</span><select name="link_kind" className="inp" defaultValue={t.link_kind ?? ""}><option value="">none</option>{Object.entries(LINK_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                                    <label className="col-span-2"><span className="mini">Code / type / kind</span><input name="link_ref" className="inp mono" defaultValue={t.link_ref ?? ""} placeholder="OM-A, AC-NEW, insurance" /></label>
+                                    <label className="col-span-6"><span className="mini">Waits for</span><select name="depends_on" multiple className="inp" size={4} defaultValue={ds.map((d) => d.id)}>{tasks.filter((x) => x.id !== t.id).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
+                                  </div></details>
+                                <div className="col-span-6"><button className="btn primary" type="submit">Save</button></div>
+                              </form>
+                              {open && <details><summary className="mini underline" style={{ cursor: "pointer" }}>Not needed for this project</summary>
+                                <form action={updateTask} className="flex gap-2 mt-2" style={{ flexWrap: "wrap" }}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="status" value="not_needed" />
+                                  <input name="not_needed_reason" className="inp" style={{ flex: 1, minWidth: 220 }} placeholder="Why (kept for the authority)" required /><button className="btn" type="submit">Set as not needed</button></form></details>}
+                              {t.status === "not_needed" && <form action={updateTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="status" value="todo" /><button className="btn sm" type="submit">Needed again</button></form>}
+                              {/* kept apart, at the bottom, and asked before it acts */}
+                              <div style={{ borderTop: "1px solid var(--line)", paddingTop: 8, display: "flex", justifyContent: "flex-end" }}><form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><ConfirmButton formAction={deleteTask} message={`Delete the task “${t.title}”? It is removed with its dependencies; this cannot be undone. To keep a trace, set it to Not needed instead.`} className="btn sm" style={{ color: "var(--state-red)", borderColor: "var(--state-red)" }} title="Delete this task for good">Delete the task</ConfirmButton></form></div>
                             </div>
-                          </details>
-                        )}
+                          </details>)}
                       </div>
                     </div>); })}
                 </div>
