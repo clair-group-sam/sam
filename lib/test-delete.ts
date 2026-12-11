@@ -40,7 +40,10 @@ export async function deleteTestObject(fd: FormData) {
   } else if (kind === "action") {
     const { data } = await db.from("safety_actions").select("id,entity,number,title,report_id").eq("id", id).maybeSingle();
     const a = data as { id: string; entity: string; number: string; title: string; report_id: string | null } | null; if (!a) fail("Action not found");
-    if (!isTestData(a.title)) fail("Only an action whose title says “test” can be deleted");
+    // an action raised from a test report is a test action, whatever its own title says
+    const { data: src } = a.report_id ? await db.from("reports").select("headline,headline_en").eq("id", a.report_id).maybeSingle() : { data: null };
+    const fromTest = !!src && isTestData((src as { headline: string | null }).headline, (src as { headline_en: string | null }).headline_en);
+    if (!isTestData(a.title) && !fromTest) fail("Only an action whose title says “test”, or raised from a test report, can be deleted");
     entity = a.entity; label = `action ${a.number} ${a.title}`; back = "/safe/actions";
     await db.from("tasks").update({ status: "done" }).like("link", `/safe/actions/${a.id}%`).eq("status", "open");
     gone((await db.from("safety_actions").delete().eq("id", a.id)).error);

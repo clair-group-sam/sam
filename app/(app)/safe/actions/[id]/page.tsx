@@ -43,6 +43,8 @@ export default async function ActionPage({ params }: { params: Promise<{ id: str
   const today = new Date().toISOString().slice(0, 10);
   const effDue = a.status === "verified" && !a.effectiveness;
   const in3m = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+  const { data: srcRep } = a.report_id && s.superadmin && !s.viewAs ? await supabaseAdmin().from("reports").select("headline,headline_en").eq("id", a.report_id).maybeSingle() : { data: null };
+  const fromTestReport = !!srcRep && isTestObj((srcRep as { headline: string | null }).headline, (srcRep as { headline_en: string | null }).headline_en);
   return (
     <>
       <PageHeader eyebrow={`Safety, Actions, ${ENT[a.entity]?.name ?? a.entity}`} title={`${a.number}, ${a.title}`}
@@ -128,7 +130,7 @@ export default async function ActionPage({ params }: { params: Promise<{ id: str
               <form action={cancelAction} className="cb grid gap-2"><input type="hidden" name="id" value={a.id} /><input name="note" className="inp" required placeholder="Why (e.g. duplicate of ACT-…, no longer applicable)" /><button className="btn">Cancel the action</button></form></details>)}
         </div>
       </div>
-      {s.superadmin && !s.viewAs && isTestObj(a.title) && <DeleteTest kind="action" id={a.id} what={`${a.number}, ${a.title}`} />}
+      {s.superadmin && !s.viewAs && (isTestObj(a.title) || fromTestReport) && <DeleteTest kind="action" id={a.id} what={`${a.number}, ${a.title}`} />}
     </>
   );
 }
