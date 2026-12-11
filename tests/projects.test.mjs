@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { plateOf, authorityOf } from "../lib/app-plate.ts";
 import { guessPivot } from "../lib/pivot-guess.ts";
 import { parseLenient, mergeChanges } from "../lib/plan-merge.ts";
+import { guessKind, TASK_KINDS } from "../lib/task-kind.ts";
 import { answerDecision, judgeAssumption, brief, decisionOf, assumptionOf } from "../lib/project-brief.ts";
 const page = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8");
 const actions = readFileSync(new URL("../app/(app)/proj/boards/actions.ts", import.meta.url), "utf8");
@@ -103,4 +104,21 @@ test("12 · a task in progress is highlighted in light orange, a done one in gre
   assert.match(page, /k === "in_progress" \? " ip"/); assert.match(page, /" isprog"/);
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.trow\.t2\.isprog\{background:var\(--amber-s\)\}/); assert.match(css, /\.trow\.isdone\{background:var\(--green-s\)\}/);
+});
+
+test("13 · each task has a type (tag and filter), given by S.A.M. or read from its title", () => {
+  assert.deepEqual(TASK_KINDS, ["document", "application", "contract", "ask", "training", "aircraft", "risk", "decision", "other"]);
+  const k = (title, link_kind = null, kind = null) => guessKind({ title, link_kind, kind });
+  assert.equal(k("Ask SMAR: confirm form sequence, inspection need and lead time"), "ask");
+  assert.equal(k("Confirm go, scope and first-flight date for T7-AVG under NCC"), "decision");
+  assert.equal(k("Sign management agreement: no CAT, operated as NCC"), "contract");
+  assert.equal(k("Qualify the pilots on BD-700"), "training");
+  assert.equal(k("Revise OM-A for the T7"), "document");
+  assert.equal(k("Anything", "manual"), "document"); assert.equal(k("Anything", "moc"), "risk");
+  assert.equal(k("Assemble ownership and UBO chain evidence for SM 01A"), "application");
+  assert.equal(k("Obtain the Bombardier documentation for S/N 9351"), "aircraft");
+  assert.equal(k("Fly first NCC flight of T7-AVG operated by Astonjet Ltd"), "aircraft");
+  assert.equal(k("Ask SMAR", null, "contract"), "contract", "the type set by hand wins");
+  assert.match(page, /className="ktag"/); assert.match(page, /\?kind=\$\{k\}/); assert.match(page, /<select name="kind"/);
+  assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /- kind: what the task is/);
 });

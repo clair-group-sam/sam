@@ -17,6 +17,7 @@ import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import { authorityOf, plateOf } from "@/lib/app-plate";
 import { guessPivot } from "@/lib/pivot-guess";
+import { TASK_KIND, TASK_KINDS, guessKind, isKind } from "@/lib/task-kind";
 import { READABLE, mimeOf } from "@/lib/doc-text";
 import EntityBand from "@/components/EntityBand";
 import { Icon } from "@/lib/icons";
@@ -27,11 +28,11 @@ const TONES = ["tone-a", "tone-b", "tone-c", "tone-d"];
 const APP_STEPS = ["Preparing", "Filed", "With the authority", "Granted"];
 
 export const maxDuration = 300; // PRJ-04 · the rework of the plan by S.A.M. can take a minute or two
-export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }> }) {
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; kind?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/login");
   const { id } = await params;
-  const { view = "tasks" } = await searchParams;
+  const { view = "tasks", kind: kindQ } = await searchParams;
   const db = supabaseAdmin();
   const loaded = await loadProject(db, id);
   if (!loaded) notFound();
@@ -66,7 +67,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const { data: people } = personIds.length ? await db.from("people").select("id,display_name").in("id", personIds) : { data: [] };
   const nameOf = new Map(((people ?? []) as { id: string; display_name: string }[]).map((x) => [x.id, x.display_name]));
   const pivotTxt = Object.entries(p.pivot ?? {}).map(([k, v]) => `${PIVOT_LABEL[k] ?? k} ${v}`).join(", ");
-  const groups = DEPARTMENTS.map((d) => ({ dept: d, tasks: work.filter((t) => departmentOf(t.owner_role) === d).sort((a, b) => (proj.get(a.id)!.start < proj.get(b.id)!.start ? -1 : proj.get(a.id)!.start > proj.get(b.id)!.start ? 1 : a.ord - b.ord)) })).filter((g) => g.tasks.length);
+  // PRJ-06 · the type of each task, and the list filtered by type (?kind=ask)
+  const kindF = isKind(kindQ) ? kindQ : null;
+  const kindCount = new Map<string, number>(); for (const t of work) if (t.status !== "not_needed") { const k = guessKind(t); kindCount.set(k, (kindCount.get(k) ?? 0) + 1); }
+  const groups = DEPARTMENTS.map((d) => ({ dept: d, tasks: work.filter((t) => departmentOf(t.owner_role) === d && (!kindF || guessKind(t) === kindF)).sort((a, b) => (proj.get(a.id)!.start < proj.get(b.id)!.start ? -1 : proj.get(a.id)!.start > proj.get(b.id)!.start ? 1 : a.ord - b.ord)) })).filter((g) => g.tasks.length);
   const readyIds = new Set(ready.map((t) => t.id));
   const endLate = !!(end && p.target_date && end > p.target_date);
   // time line: from the start to the latest of target, projected end and today
@@ -199,6 +203,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <div className="col-span-2 grid gap-4">
           <div className="tabs"><Link href={`/proj/boards/${p.id}`} className={"tab" + (view === "tasks" ? " on" : "")}>Tasks by department</Link><Link href={`/proj/boards/${p.id}?view=gantt`} className={"tab" + (view === "gantt" ? " on" : "")}>Timeline</Link><span className="mini ml-auto">Dates are projected from durations and dependencies.</span></div>
           {view === "gantt" && <section className="card"><div className="ch"><span className="eyebrow">Timeline</span><span className="mini">projected, {fr(p.started_at)} → {end ? fr(end) : "—"}</span></div><div className="cb"><Gantt projectId={p.id} phases={phases} tasks={tasks} proj={proj} startedAt={p.started_at} target={p.target_date} /></div></section>}
+          {view === "tasks" && kindCount.size > 1 && <div className="kfilter" role="group" aria-label="Filter the tasks by type">
+            <Link href={`/proj/boards/${p.id}`} className={"kchip all" + (!kindF ? " on" : "")}>All</Link>
+            {TASK_KINDS.filter((k) => kindCount.has(k)).map((k) => <Link key={k} href={`/proj/boards/${p.id}?kind=${k}`} className={"kchip" + (kindF === k ? " on" : "")} style={{ ["--kc" as string]: TASK_KIND[k].color }}>{TASK_KIND[k].label} <b>{kindCount.get(k)}</b></Link>)}
+          </div>}
+          {view === "tasks" && kindF && !groups.length && <p className="mini">No task of this type.</p>}
           {view === "tasks" && groups.map((g) => {
             const done = g.tasks.filter((t) => t.status === "done").length, counted = g.tasks.filter((t) => t.status !== "not_needed").length;
             const live = g.tasks.filter((t) => readyIds.has(t.id) || proj.get(t.id)?.late).length;
@@ -209,7 +218,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                   {g.tasks.map((t) => { const pj = proj.get(t.id)!; const lk = links.get(t.id); const ds = depsOf(t); const openDs = ds.filter((d) => pj.openDeps.includes(d.id)); const canWork = mayWork(t) && active; const tf = taskFiles.filter((f) => f.task_id === t.id); const open = t.status !== "done" && t.status !== "not_needed"; const later = t.status === "todo" && pj.openDeps.length > 0; return (
                     <div key={t.id} id={`t-${t.id}`} className={"trow t2" + (t.status === "done" ? " isdone" : t.status === "in_progress" || t.status === "waiting" || t.status === "blocked" ? " isprog" : t.status === "not_needed" ? " muted" : later ? " later" : "")}>
                       <div className="min-w-0">
-                        <div className="tt">{t.title}</div>
+                        <div className="tt">{(() => { const k = guessKind(t); return <span className="ktag" style={{ ["--kc" as string]: TASK_KIND[k].color }} title={t.kind ? TASK_KIND[k].label : `${TASK_KIND[k].label} (read from the title)`}>{TASK_KIND[k].label}</span>; })()}{t.title}</div>
                         {t.detail && open && !later && <div className="mini" style={{ marginTop: 2 }}>{t.detail}</div>}
                         {t.status === "not_needed" && t.not_needed_reason && <div className="mini">Not needed: {t.not_needed_reason}</div>}
                         <div className="tmeta">
@@ -253,7 +262,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                               {t.source && <div className="mini">{/^https?:/.test(t.source) ? <a className="underline" href={t.source} target="_blank" rel="noreferrer">Source</a> : t.source}</div>}
                               <form action={updateTask} className="grid grid-cols-6 gap-2">
                                 <input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
-                                <label className="col-span-3"><span className="mini">Title</span><input name="title" className="inp" defaultValue={t.title} /></label>
+                                <label className="col-span-4"><span className="mini">Title</span><input name="title" className="inp" defaultValue={t.title} /></label>
+                                <label className="col-span-2"><span className="mini">Type</span><select name="kind" className="inp" defaultValue={t.kind ?? ""}><option value="">{TASK_KIND[guessKind({ ...t, kind: null })].label} (read from the title)</option>{TASK_KINDS.map((k) => <option key={k} value={k}>{TASK_KIND[k].label}</option>)}</select></label>
                                 <label><span className="mini">Post</span><input name="owner_role" className="inp mono" defaultValue={t.owner_role ?? ""} /></label>
                                 <label><span className="mini">Days</span><input name="days" type="number" className="inp" defaultValue={t.days ?? ""} /></label>
                                 <label><span className="mini">Fixed date</span><input name="due" type="date" className="inp" defaultValue={t.due ?? ""} /></label>

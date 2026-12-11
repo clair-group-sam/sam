@@ -39,7 +39,7 @@ export async function currentPlan(db: SupabaseClient, p: Project): Promise<Curre
     questions: b.decisions.map(decisionOf).filter((x) => x.open).map((x) => x.q),
     phases: phases.map((x) => ({ key: phaseKey.get(x.id)!, label: x.label })),
     tasks: tasks.map((t) => ({ key: keyFor(t), phase: (t.phase_id && phaseKey.get(t.phase_id)) || phaseKey.get(phases[0]?.id ?? "") || "tasks", title: t.title, detail: t.detail ?? undefined, owner_role: t.owner_role, days: t.days,
-      deps: deps.filter((d) => d.task_id === t.id).map((d) => keyOf.get(d.depends_on)).filter((x): x is string => !!x), link_kind: t.link_kind ?? undefined, link_ref: t.link_ref ?? undefined, basis: t.source ?? undefined, source: t.source ?? undefined })),
+      deps: deps.filter((d) => d.task_id === t.id).map((d) => keyOf.get(d.depends_on)).filter((x): x is string => !!x), kind: t.kind ?? undefined, link_kind: t.link_kind ?? undefined, link_ref: t.link_ref ?? undefined, basis: t.source ?? undefined, source: t.source ?? undefined })),
   };
   return { phases, tasks, deps, plan, keyOf, idOf, locked, dropped };
 }
@@ -102,7 +102,7 @@ export function briefAfter(p: Project, next: Plan): string {
 const REWORK = `You adjust the plan of a project that is UNDER WAY in an aviation organisation of Clair Group (EASA rules; TM-CAD for Astonjet Ltd, DSAC/OSAC in France; a project may also file with a foreign authority such as the San Marino CAA, SMAR).
 You receive the project as it stands (tasks with their keys) and what its owner has settled. Return ONLY the changes, as one JSON object, nothing before or after:
 {"summary":"2 or 3 sentences, 60 words at most: where the project stands and where its critical path runs","questions":["decisions still open, max 6"],"assumptions":["assumptions still to review, max 6"],"risks":["max 4"],"phases":[{"key":"new_phase_key","label":"only for a NEW phase"}],
- "add":[{"key":"short_key","phase":"phase key","title":"…","detail":"…","owner_role":"POST","days":5,"deps":["key"],"link_kind":"authority_file","link_ref":"","basis":"…"}],
+ "add":[{"key":"short_key","phase":"phase key","title":"…","detail":"…","owner_role":"POST","days":5,"deps":["key"],"link_kind":"authority_file","link_ref":"","kind":"application","basis":"…"}],
  "change":[{"key":"existing key","title":"only the fields that change","owner_role":"…","days":3,"deps":["key"],"phase":"…","detail":"…"}],
  "drop":["keys of tasks no longer needed"]}
 Rules:

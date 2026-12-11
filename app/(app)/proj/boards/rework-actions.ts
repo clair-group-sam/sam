@@ -6,6 +6,7 @@ import { isCmm } from "@/lib/revisions";
 import { fr, today } from "@/lib/authority";
 import type { Project } from "@/lib/projects";
 import { sanitizePlan, type Plan } from "@/lib/project-plan";
+import { isKind } from "@/lib/task-kind";
 import { briefAfter, currentPlan, diff, ownerFeedback, reworkPlan, type Rework } from "@/lib/project-rework";
 
 /* PRJ-04 · rework of an existing project with the owner's answers: the proposal, then what the owner ticked. */
@@ -59,7 +60,7 @@ export async function applyRework(input: { id: string; plan: Plan; add: string[]
   const idOf = new Map(cur.idOf); let tord = [...cur.tasks, ...cur.dropped].reduce((m, t) => Math.max(m, t.ord), 0);
   for (const t of add) {
     let key = t.key; while (idOf.has(key)) key += "_";
-    const { data, error } = await db.from("project_tasks").insert({ project_id: p.id, phase_id: await phaseOf(t.phase), ord: ++tord, key, title: t.title, detail: t.detail ?? null, source: t.basis ?? t.source ?? null, owner_role: t.owner_role ?? null, days: t.days ?? null, link_kind: t.link_kind ?? null, link_ref: t.link_ref ?? null }).select("id").single();
+    const { data, error } = await db.from("project_tasks").insert({ project_id: p.id, phase_id: await phaseOf(t.phase), ord: ++tord, key, title: t.title, detail: t.detail ?? null, source: t.basis ?? t.source ?? null, owner_role: t.owner_role ?? null, days: t.days ?? null, link_kind: t.link_kind ?? null, link_ref: t.link_ref ?? null, kind: isKind(t.kind) ? t.kind : null }).select("id").single();
     if (error || !data) return { ok: false, error: error?.message ?? "A task could not be added." };
     idOf.set(t.key, (data as { id: string }).id);
   }

@@ -1,17 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isKind } from "@/lib/task-kind";
 import { authorityOf } from "@/lib/app-plate";
 import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { openDraft } from "@/lib/revisions-server";
 
 /** PRJ-02 · Projects: any objective broken into phases and tasks, orchestrating the objects S.A.M. already tracks. */
-export type TemplateTask = { key: string; phase: string; title: string; owner_role?: string | null; days?: number | null; deps?: string[]; link_kind?: LinkKind; link_ref?: string; detail?: string; source?: string };
+export type TemplateTask = { kind?: string; key: string; phase: string; title: string; owner_role?: string | null; days?: number | null; deps?: string[]; link_kind?: LinkKind; link_ref?: string; detail?: string; source?: string };
 export type ProjectTemplate = { code: string; name: string; description: string | null; entities: string[]; phases: { key: string; label: string }[]; tasks: TemplateTask[]; pivots: string[]; active: boolean; ord: number };
 export type ProjectStatus = "open" | "on_hold" | "closed" | "cancelled";
 export type Project = { id: string; entity: string; template_code: string | null; title: string; description: string | null; owner_role: string | null; owner_person: string | null; status: ProjectStatus; pivot: Record<string, string>; started_at: string; target_date: string | null; closed_at: string | null; lessons: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type Phase = { id: string; project_id: string; ord: number; key: string | null; label: string };
 export type TaskStatus = "todo" | "in_progress" | "waiting" | "blocked" | "done" | "not_needed";
 export type LinkKind = "manual" | "authority_file" | "certificate" | "moc";
-export type Task = { id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
+export type Task = { kind?: string | null; id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
 export type Dep = { task_id: string; depends_on: string };
 export type TaskFile = { text?: string | null; text_status?: "done" | "partial" | "failed" | null; text_note?: string | null; text_at?: string | null; mime?: string | null; id: string; task_id: string | null; project_id: string; name: string; path: string | null; size: number | null; uploaded_by: string | null; at: string };
 
@@ -206,7 +207,7 @@ export async function instantiate(db: SupabaseClient, projectId: string, tpl: Pr
   const phases = tpl.phases.map((ph, i) => ({ project_id: projectId, ord: i + 1, key: ph.key, label: ph.label }));
   const { data: phRows } = await db.from("project_phases").insert(phases).select("id,key");
   for (const r of (phRows ?? []) as { id: string; key: string }[]) phaseIds.set(r.key, r.id);
-  const rows = tpl.tasks.map((t, i) => ({ project_id: projectId, phase_id: phaseIds.get(t.phase) ?? null, ord: i + 1, key: t.key, title: t.title, detail: t.detail ?? null, source: t.source ?? null, owner_role: t.owner_role ?? null, days: t.days ?? null, link_kind: t.link_kind ?? null, link_ref: t.link_ref ?? null }));
+  const rows = tpl.tasks.map((t, i) => ({ project_id: projectId, phase_id: phaseIds.get(t.phase) ?? null, ord: i + 1, key: t.key, title: t.title, detail: t.detail ?? null, source: t.source ?? null, owner_role: t.owner_role ?? null, days: t.days ?? null, link_kind: t.link_kind ?? null, link_ref: t.link_ref ?? null, kind: isKind(t.kind) ? t.kind : null }));
   const { data: tRows } = await db.from("project_tasks").insert(rows).select("id,key");
   const ids = new Map(((tRows ?? []) as { id: string; key: string }[]).map((r) => [r.key, r.id]));
   const deps: { task_id: string; depends_on: string }[] = [];

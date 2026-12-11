@@ -9,6 +9,7 @@ import { loadTypes } from "@/lib/authority";
 import { ruleCodesIn } from "@/lib/regulation-items";
 import { ENT } from "@/lib/nav";
 import { parseLenient } from "@/lib/plan-merge";
+import { isKind } from "@/lib/task-kind";
 
 export type PlanTask = TemplateTask & { basis?: string; unknown?: boolean; rules?: { code: string; found: boolean }[]; flags?: string[] };
 export type Plan = { summary: string; risks: string[]; assumptions: string[]; questions: string[]; phases: { key: string; label: string }[]; tasks: PlanTask[] };
@@ -33,6 +34,7 @@ What a good plan is:
 - One application = ONE official form of ONE authority, under its official name. Never group several forms in one application, and never name an application after a document attached to it (a contract attached to a nomination form is not the object of the form). When several forms must go together, make one application per form and link them with deps.
 - An application or notification to an authority (link_kind "authority_file") is shown on its own card: its title is NOT a verb phrase but the name of the application exactly as that authority gives it (form number and official title, e.g. "EASA Form 2: application for a Part-145 approval", "CAD 68: notification of …"); if you could not establish the official name, give the plainest name and write "official name to confirm" in basis. Its detail is required: ONE plain sentence, 25 words at most, saying what is asked of the authority and what the company holds once it is granted.
 - A change with a safety impact has a management of change with its risk assessment early in the plan, and the manuals affected are revised before the application that needs them.
+- kind: what the task is: "document" (write or revise a manual or procedure), "application" (prepare the file of an application to an authority), "contract" (contract, agreement, order, subscription), "ask" (get an answer from someone outside), "training" (training, qualification, licence validation), "aircraft" (inspection, equipment, aircraft documentation, flight), "risk" (management of change, risk assessment), "decision" (a choice of the AM or the owner), "other".
 - basis: where the task comes from: the rule (e.g. "ORO.GEN.130(b)"), the authority procedure, the template or lesson reused, or "good practice". One line.
 - detail: one or two sentences on what is expected, only when the title is not enough.
 - What you could not establish and that only someone OUTSIDE the company knows (the authority's real lead time or form, an airport's or a supplier's conditions, a manufacturer's data) is NEVER a question: make it a task at the right place in the plan, "Ask <who>: <what to confirm>", owned by the post that has the contact, with "unknown": true, and make the tasks that depend on the answer depend on it.
@@ -40,7 +42,7 @@ What a good plan is:
 - assumptions: what you assumed ABOUT THE PROJECT in the absence of an answer (max 6), each one a plain statement the owner can confirm or reject. Never an assumption about S.A.M. itself, its data or its fields. risks: what could make the project slip or fail (max 4, one line each).
 - summary: 2 or 3 short sentences, 60 words at most: what the project takes and where the critical path runs. No list, no figures you cannot support.
 Write in English. Answer ONLY with one JSON object, no text before or after:
-{"summary":"…","risks":["…"],"assumptions":["…"],"questions":["…"],"phases":[{"key":"short_key","label":"Phase label"}],"tasks":[{"key":"short_key","phase":"phase key","title":"…","detail":"…","owner_role":"POST","days":5,"deps":["key"],"link_kind":"manual","link_ref":"OM-A","basis":"…","unknown":false}]}`;
+{"summary":"…","risks":["…"],"assumptions":["…"],"questions":["…"],"phases":[{"key":"short_key","label":"Phase label"}],"tasks":[{"key":"short_key","phase":"phase key","title":"…","detail":"…","owner_role":"POST","days":5,"deps":["key"],"link_kind":"manual","link_ref":"OM-A","kind":"document","basis":"…","unknown":false}]}`;
 
 /** What S.A.M. holds that helps to plan: compact text for the prompt. */
 export async function contextFor(db: SupabaseClient, entity: string): Promise<{ text: string; posts: Set<string>; manuals: Set<string>; types: Set<string> }> {
@@ -93,6 +95,7 @@ export function sanitizePlan(raw: unknown, known: { posts: Set<string>; manuals:
     const detail = String(t?.detail ?? "").trim().slice(0, 600); if (detail) x.detail = detail;
     if (link_kind) x.link_kind = link_kind; if (link_ref) x.link_ref = link_ref; if (flags.length) x.flags = flags;
     if (t?.unknown === true) x.unknown = true;
+    if (isKind(t?.kind)) x.kind = t.kind as string;
     tasks.push(x); if (tasks.length >= 60) break;
   }
   // dependencies: on kept tasks only, never on itself, and no loop (a dependency that would close a loop is dropped)

@@ -28,7 +28,7 @@ export function mergeChanges(cur: Plan, raw: unknown, locked: Set<string>): Plan
   const c = (raw ?? {}) as Changes; const arr = <T,>(v: unknown) => (Array.isArray(v) ? (v as T[]) : []);
   const drop = new Set(arr<string>(c.drop).map(String).filter((k) => !locked.has(k)));
   const changes = new Map(arr<Partial<PlanTask> & { key: string }>(c.change).filter((x) => x && typeof x.key === "string" && !locked.has(x.key)).map((x) => [x.key, x]));
-  const FIELDS = ["title", "detail", "owner_role", "days", "phase", "deps", "basis"] as const;
+  const FIELDS = ["title", "detail", "owner_role", "days", "phase", "deps", "basis", "kind"] as const;
   const tasks: PlanTask[] = cur.tasks.filter((t) => !drop.has(t.key)).map((t) => {
     const x = changes.get(t.key); if (!x) return t;
     const n: PlanTask = { ...t }; for (const f of FIELDS) if (x[f] !== undefined && x[f] !== null) (n as Record<string, unknown>)[f] = x[f];

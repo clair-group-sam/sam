@@ -1414,3 +1414,10 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 /* 11/12 · a task in progress shows in light orange, as a done one shows in green */
 .trow.t2 .tstate .seg button.on.ip{background:var(--amber-s);color:var(--amber-ink);box-shadow:0 0 0 1px var(--amber-line)}
 .trow.t2.isprog{background:var(--amber-s)}
+
+/* PRJ-06 · the type of a task: a coloured tag before its title, and the filter of the list */
+.ktag{display:inline-block;vertical-align:1px;margin-right:7px;padding:0 7px;border-radius:4px;background:var(--kc);color:#fff;font-size:11px;font-weight:700;line-height:17px;white-space:nowrap}
+.trow.isdone .ktag,.trow.muted .ktag{opacity:.65}
+.kfilter{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.kchip{display:inline-flex;gap:5px;align-items:center;padding:3px 10px;border-radius:999px;border:1.5px solid var(--kc,var(--line2));background:var(--white);color:var(--kc,var(--navy));font-size:12.5px;font-weight:700}
+.kchip b{font-weight:600;opacity:.8}.kchip.on{background:var(--kc,var(--navy));color:#fff}.kchip.all{--kc:var(--navy)}

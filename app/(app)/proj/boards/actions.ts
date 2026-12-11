@@ -1,4 +1,5 @@
 "use server";
+import { isKind } from "@/lib/task-kind";
 import { answerDecision, brief, judgeAssumption } from "@/lib/project-brief";
 import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
@@ -126,6 +127,7 @@ export async function updateTask(formData: FormData) {
   }
   if (cmm || owner) {
     for (const k of ["title", "detail", "owner_role", "due", "days", "note", "link_ref", "phase_id"]) if (formData.has(k)) patch[k] = k === "days" ? (str(formData, k) ? Number(str(formData, k)) : null) : k === "owner_role" || k === "link_ref" ? opt(formData, k)?.toUpperCase() ?? null : opt(formData, k);
+    if (formData.has("kind")) { const k = opt(formData, "kind"); patch.kind = isKind(k) ? k : null; } // PRJ-06 · empty = read from the title
     if (formData.has("link_kind")) { const lk = opt(formData, "link_kind"); patch.link_kind = lk && ["manual", "authority_file", "certificate", "moc"].includes(lk) ? lk : null; if (!patch.link_kind) patch.link_id = null; }
     if (formData.has("deps_edit")) {
       const deps = formData.getAll("depends_on").map(String).filter((d) => d && d !== taskId);
