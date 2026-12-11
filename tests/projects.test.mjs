@@ -67,3 +67,11 @@ test("7 · deleting a task asks first, and the button stands apart from Save", (
   assert.doesNotMatch(page, /formAction=\{deleteTask\} title="Delete this task">Delete<\/button>/);
   assert.match(page, /<ConfirmButton formAction=\{deleteTask\} message=\{`Delete the task/);
 });
+
+test("8 · the milestones of the project line say what they are on hover, grouped by day", () => {
+  assert.match(page, /className="ptip" role="tooltip"/);
+  assert.match(page, /markGroups\.map/);
+  assert.doesNotMatch(page, /<div className="pline" aria-hidden="true">/, "the line is readable, also with the keyboard");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.pline \.pm:hover \.ptip/); assert.match(css, /\.card:has\(\.pline\)\{overflow:visible\}/);
+});

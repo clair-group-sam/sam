@@ -85,7 +85,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   });
   const isGranted = (r: (typeof appRows)[number]) => (r.f ? ["approved", "published", "closed"].includes(r.f.stage) : r.a.status === "done");
   const appsCounted = appRows.filter((r) => r.a.status !== "not_needed").length, appsGranted = appRows.filter(isGranted).length;
-  const appMarks = appRows.filter((r) => r.a.status !== "not_needed").map((r) => ({ id: r.a.id, title: r.a.title, tone: r.tone, done: isGranted(r), at: (isGranted(r) && r.a.done_at ? r.a.done_at : proj.get(r.a.id)!.end).slice(0, 10) }));
+  // 11/12 (Guillaume) · each milestone of the line says what it is on hover (or keyboard focus): the applications due the same day
+  // share one diamond, with their number, and the card lists them all
+  const appMarks = appRows.filter((r) => r.a.status !== "not_needed").map((r) => { const done = isGranted(r); const pl = plateOf(r.a.title, r.a.link_ref ?? r.where);
+    return { id: r.a.id, title: r.a.title, plate: pl.plate, name: pl.name, where: r.where, tone: r.tone, done, state: done ? "granted" : r.f ? STAGE_LABEL[r.f.stage as keyof typeof STAGE_LABEL] ?? "in progress" : "not filed yet", at: (done && r.a.done_at ? r.a.done_at : proj.get(r.a.id)!.end).slice(0, 10) }; });
+  const markGroups = [...new Set(appMarks.map((m) => m.at))].sort().map((at) => ({ at, list: appMarks.filter((m) => m.at === at) }));
 
   return (
     <>
@@ -134,10 +138,15 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             {apps.length > 0 && <div className="pfig"><b>{appsGranted} / {appsCounted}</b><span>applications granted</span></div>}
           </div>
         </div>
-        <div className="pline" aria-hidden="true">
+        <div className="pline">
           <div className="track" /><div className="fill" style={{ width: `${pos(t0)}%` }} />
-          {end && <span className="tick" style={{ left: `${pos(end)}%` }} title={`Projected end ${fr(end)}`} />}
-          {appMarks.map((m) => <span key={m.id} className={"dia " + m.tone + (m.done ? " done" : "")} style={{ left: `${pos(m.at)}%` }} title={`${m.title}, ${m.done ? "granted" : "expected"} ${fr(m.at)}`} />)}
+          {end && <span className="tick" style={{ left: `${pos(end)}%` }} title={`Projected end ${fr(end)}`} aria-hidden="true" />}
+          {markGroups.map((g) => { const m = g.list[0]; const x = pos(g.at); const side = x > 70 ? "r" : x < 30 ? "l" : "";
+            return <span key={g.at} className={"pm " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.plate} ${y.name}, ${y.where}, ${y.done ? "granted" : "expected"} ${fr(g.at)}`).join("; ")}>
+              <i className={"dia " + m.tone + (g.list.every((y) => y.done) ? " done" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
+              <span className="ptip" role="tooltip"><span className="mini">{g.list.every((y) => y.done) ? "Granted" : "Expected"} {fr(g.at)}</span>
+                {g.list.map((y) => <span key={y.id} className="pti"><b>{y.plate}</b> {y.name}<span className="mini">{y.where} · {y.state}</span></span>)}</span>
+            </span>; })}
           <span className="lab" style={{ left: 0, transform: "none" }}>{fr(p.started_at)}</span>
           {pos(t0) > 8 && pos(t0) < 100 && <span className="lab up" style={{ left: `${pos(t0)}%` }}>Today</span>}
           <span className="now" style={{ left: `${pos(t0)}%` }} />
