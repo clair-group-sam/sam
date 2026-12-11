@@ -1434,3 +1434,6 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 /* 12/12 · the brief for the owner's Claude on an application card */
 .forclaude>summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--navy);display:flex;gap:8px;align-items:center}
 .cbrief{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.45;max-height:300px;overflow:auto;background:var(--field);padding:10px;border-radius:var(--r);margin:0}
+
+/* 12/12 · answers waiting for a rework */
+.rwpend{color:var(--amber-ink)}

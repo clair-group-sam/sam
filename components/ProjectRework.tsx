@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import SamBusy from "@/components/SamBusy";
-import { applyRework, proposeRework } from "@/app/(app)/proj/boards/rework-actions";
+import { applyRework, dismissRework, proposeRework } from "@/app/(app)/proj/boards/rework-actions";
 import type { Rework } from "@/lib/project-rework";
 
 /* PRJ-04 (10/12, Guillaume) · on the page of a project: S.A.M. reworks the plan with the decisions answered and the assumptions
  * judged, shows what it would add, change and drop, and the owner ticks what is applied. Tasks started or finished are not touched. */
-export default function ProjectRework({ id, entity, answered, judged, auto }: { id: string; entity: string; answered: number; judged: number; auto?: { instruction: string; label: string } | null }) {
+export default function ProjectRework({ id, entity, answered, judged, auto, pending = 0 }: { id: string; entity: string; answered: number; judged: number; auto?: { instruction: string; label: string } | null; pending?: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"" | "ask" | "apply">(""); const [err, setErr] = useState(""); const [r, setR] = useState<Rework | null>(null); const [extra, setExtra] = useState(""); const [done, setDone] = useState("");
   const [add, setAdd] = useState<Set<string>>(new Set()); const [chg, setChg] = useState<Set<string>>(new Set()); const [drop, setDrop] = useState<Set<string>>(new Set()); const [sum, setSum] = useState(true);
@@ -33,9 +33,10 @@ export default function ProjectRework({ id, entity, answered, judged, auto }: { 
   const nothing = r && !r.add.length && !r.change.length && !r.drop.length;
   const box = { borderTop: "1px solid var(--line)", padding: "12px 18px" } as const;
   return (
-    <div style={box} id="rework">
+    <div style={pending > 0 && !r ? { ...box, background: "var(--amber-s)", borderTop: "2px solid var(--amber-line)" } : box} id="rework">
       {!r && <div className="flex items-center gap-3" style={{ flexWrap: "wrap" }}>
-        <span className="text-[13px]"><b>{answered}</b> decision{answered === 1 ? "" : "s"} answered, <b>{judged}</b> assumption{judged === 1 ? "" : "s"} confirmed or rejected.</span>
+        {pending > 0 ? <span className="text-[13px] rwpend"><b>{pending} new answer{pending > 1 ? "s" : ""}</b> since the last rework: rework the plan to take {pending > 1 ? "them" : "it"} into account.</span>
+          : <span className="text-[13px]"><span className="pill green">Up to date</span> the plan takes all your answers into account ({answered} decision{answered === 1 ? "" : "s"}, {judged} assumption{judged === 1 ? "" : "s"}).</span>}
         <input className="inp" style={{ flex: 1, minWidth: 220 }} value={extra} onChange={(e) => setExtra(e.target.value)} maxLength={2000} placeholder="Anything else that must change in the plan (optional)" disabled={!!busy} />
         <button type="button" className="btn primary" onClick={() => ask()} disabled={!!busy || !can}>{busy === "ask" ? <><SamBusy entity={entity} />Reworking…</> : "Rework the plan with my answers"}</button>
       </div>}
@@ -55,7 +56,7 @@ export default function ProjectRework({ id, entity, answered, judged, auto }: { 
           {r.judged.map((x, i) => <li key={`j${i}`}>{x.assumption} <span className={"pill " + (x.verdict === "confirmed" ? "green" : x.verdict === "rejected" ? "red" : "")}>{x.verdict}{x.text ? `: ${x.text}` : ""}</span></li>)}
         </ul><span className="mini">Kept in the record with their source when the summary below is applied.</span></div>}
         <div><div className="eyebrow mb-1">Summary</div><label className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" checked={sum} onChange={() => setSum((v) => !v)} style={{ marginTop: 3 }} /><span>{r.plan.summary || "No new summary."}<span className="mini block">Your answers and verdicts stay in the record; {r.plan.questions.length} decision{r.plan.questions.length === 1 ? "" : "s"} and {r.plan.assumptions.length} assumption{r.plan.assumptions.length === 1 ? "" : "s"} stay open.</span></span></label></div>
-        <div className="flex items-center gap-3"><button type="button" className="btn primary" onClick={apply} disabled={!!busy || (!add.size && !chg.size && !drop.size && !sum)}>{busy === "apply" ? "Applying…" : "Apply what is ticked"}</button><button type="button" className="btn" onClick={() => setR(null)} disabled={!!busy}>Discard</button><span className="mini">S.A.M. can be wrong: read each line before applying.</span></div>
+        <div className="flex items-center gap-3"><button type="button" className="btn primary" onClick={apply} disabled={!!busy || (!add.size && !chg.size && !drop.size && !sum)}>{busy === "apply" ? "Applying…" : "Apply what is ticked"}</button><button type="button" className="btn" onClick={async () => { setR(null); await dismissRework(id).catch(() => null); router.refresh(); }} disabled={!!busy}>Discard</button><span className="mini">S.A.M. can be wrong: read each line before applying.</span></div>
       </div>}
     </div>
   );

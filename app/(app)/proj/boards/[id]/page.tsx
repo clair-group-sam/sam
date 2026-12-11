@@ -17,6 +17,7 @@ import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import CopyButton from "@/components/CopyButton";
 import { claudeBrief } from "@/lib/claude-brief";
+import { pendingAnswers } from "@/lib/rework-pending";
 import { loadAuthorities } from "@/lib/authorities";
 import { headers } from "next/headers";
 import { authorityOf, plateOf } from "@/lib/app-plate";
@@ -75,6 +76,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pivotTxt = Object.entries(p.pivot ?? {}).map(([k, v]) => `${PIVOT_LABEL[k] ?? k} ${v}`).join(", ");
   // PRJ-06 · the type of each task, and the list filtered by type (?kind=ask)
   const kindF = isKind(kindQ) ? kindQ : null;
+  const pendingN = mayEdit ? await pendingAnswers(db, p.id) : 0; // 12/12 · answers given since the last rework
   // 12/12 · back from "Done, with this answer": S.A.M. proposes at once what the answer changes
   const answered = answerQ ? tasks.find((t) => t.id === answerQ && t.answer) : undefined;
   const autoRework = answered ? { label: answered.title, instruction: `Answer received to the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks to add, change or drop, and the decisions and assumptions it settles.` } : null;
@@ -155,7 +157,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             {b.risks.length > 0 && <details className="pdraw"><summary>Risks {n(b.risks)}</summary><ul>{b.risks.map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
           </div>}
           {/* PRJ-04 · the plan reworked with the answers, once the project exists: S.A.M. proposes, the owner ticks */}
-          {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0 || tasks.some((t) => t.answer)) && <ProjectRework auto={autoRework} id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}
+          {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0 || tasks.some((t) => t.answer)) && <ProjectRework auto={autoRework} pending={pendingN} id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}
         </section>); })()}
       {/* PRJ-05 · the folder of documents of the project: those put here and those attached to a task, their text read by S.A.M. */}
       <ProjectFiles id={p.id} entity={p.entity} mayEdit={mayEdit && active} files={[...taskFiles].sort((x, y) => y.at.localeCompare(x.at)).map((f) => ({ id: f.id, name: f.name, path: f.path, size: f.size, at: f.at, task: f.task_id ? tasks.find((t) => t.id === f.task_id)?.title ?? "a task" : null, status: f.text_status ?? null, note: f.text_note ?? null, text: (f.text ?? "").slice(0, 120000), readable: !!READABLE[mimeOf(f.name, f.mime)] }))} />

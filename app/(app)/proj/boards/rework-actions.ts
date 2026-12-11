@@ -7,6 +7,7 @@ import { fr, today } from "@/lib/authority";
 import type { Project } from "@/lib/projects";
 import { sanitizePlan, type Plan } from "@/lib/project-plan";
 import { isKind } from "@/lib/task-kind";
+import { syncReworkTask } from "@/lib/rework-pending";
 import type { Judged, Settled } from "@/lib/project-brief";
 import { briefAfter, currentPlan, diff, ownerFeedback, reworkPlan, type Rework } from "@/lib/project-rework";
 
@@ -83,6 +84,17 @@ export async function applyRework(input: { id: string; plan: Plan; add: string[]
   await db.from("projects").update(patch).eq("id", p.id);
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: p.entity, object_type: "project", object_id: p.id, action: "project_reworked_with_sam", before: input.summary ? { description: p.description } : null,
     after: { model: String(input.model ?? "").slice(0, 80), added: add.map((t) => t.title), changed: change.map((c) => ({ task: c.title, what: c.what })), not_needed: drop.map((x) => x.title), summary_updated: !!input.summary, proposed: { add: d.add.length, change: d.change.length, drop: d.drop.length } } });
+  await syncReworkTask(db, p);
   revalidatePath("/proj/boards"); revalidatePath(`/proj/boards/${p.id}`); revalidatePath("/home/tasks");
   return { ok: true, done: { added: add.length, changed: change.length, dropped: drop.length } };
+}
+
+/** The proposal is discarded: the answers count as seen (the block and the Inbox line clear), nothing changes in the plan. */
+export async function dismissRework(id: string): Promise<{ ok: boolean }> {
+  const g = await guard(String(id)); if (!g) return { ok: false };
+  const { s, db, p } = g;
+  await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: p.entity, object_type: "project", object_id: p.id, action: "project_rework_dismissed", after: null });
+  await syncReworkTask(db, p);
+  revalidatePath(`/proj/boards/${p.id}`); revalidatePath("/home/tasks");
+  return { ok: true };
 }

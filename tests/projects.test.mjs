@@ -178,3 +178,14 @@ test("18 · answered decisions and reviewed assumptions fold apart; an Ask task 
   assert.match(page, /s\.superadmin && active && a\.status !== "not_needed" && !granted/, "the brief for Claude: super admin only");
   assert.match(actions, /export async function markAppSent\(/);
 });
+
+test("19 · answers since the last rework are counted; a rework or a discard clears them; the Inbox has a line meanwhile", async () => {
+  const { pendingOf } = await import("../lib/rework-pending.ts");
+  const L = [{ action: "project_decision_answered", at: "2026-12-12T09:00" }, { action: "project_reworked_with_sam", at: "2026-12-12T10:00" }, { action: "project_assumption_judged", at: "2026-12-12T11:00" }, { action: "task_answered", at: "2026-12-12T12:00" }];
+  assert.equal(pendingOf(L), 2);
+  assert.equal(pendingOf([...L, { action: "project_rework_dismissed", at: "2026-12-12T13:00" }]), 0);
+  assert.equal(pendingOf(L.slice(0, 1)), 1);
+  assert.equal((actions.match(/await syncReworkTask\(db, p\);/g) ?? []).length, 3, "after an answer, a verdict and an Ask answer");
+  assert.match(page, /pending=\{pendingN\}/);
+  assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /project_rework: \["Project, to rework"/);
+});

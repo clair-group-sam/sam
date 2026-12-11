@@ -1,4 +1,5 @@
 "use server";
+import { syncReworkTask } from "@/lib/rework-pending";
 import { isKind } from "@/lib/task-kind";
 import { answerDecision, brief, judgeAssumption } from "@/lib/project-brief";
 import { fail } from "@/lib/fail";
@@ -256,6 +257,7 @@ export async function setAskDone(formData: FormData) {
   const now = new Date().toISOString();
   await db.from("project_tasks").update({ status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), answer, answered_at: now, updated_at: now }).eq("id", task.id);
   await audit(db, s, p, "task_answered", { task: task.title, answer });
+  await syncReworkTask(db, p);
   paths(p.id); revalidatePath("/home/tasks");
   redirect(cmm || owner ? `/proj/boards/${p.id}?answer=${task.id}#rework` : `/proj/boards/${p.id}`);
 }
@@ -319,6 +321,7 @@ export async function answerDecisionLine(formData: FormData) {
   const next = answerDecision(p.description ?? "", i, answer); if (next === null) fail("This decision is no longer in the summary: reload the page.");
   await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id);
   await audit(db, s, p, answer.trim() ? "project_decision_answered" : "project_decision_reopened", { line: i, decision: brief(p.description ?? "").decisions[i], answer: answer.trim().slice(0, 300) });
+  await syncReworkTask(db, p);
   paths(p.id);
   redirect(`/proj/boards/${p.id}#decisions`); // 11/12 · the page is drawn again at once with the answer
 }
@@ -330,6 +333,7 @@ async function judgeAssumptionLine(formData: FormData) {
   const next = judgeAssumption(p.description ?? "", i, v, text); if (next === null) fail("This assumption is no longer in the summary: reload the page.");
   await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id);
   await audit(db, s, p, "project_assumption_judged", { line: i, assumption: brief(p.description ?? "").assumptions[i], verdict: v, text: text.trim().slice(0, 300) });
+  await syncReworkTask(db, p);
   paths(p.id);
   redirect(`/proj/boards/${p.id}#decisions`);
 }
