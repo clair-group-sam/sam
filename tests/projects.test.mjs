@@ -134,3 +134,12 @@ test("14 · no fees in projects; the routes are keyed by today's entity codes", 
   const m = readFileSync(new URL("../supabase/migrations/20261211180000_routes_keys_fees.sql", import.meta.url), "utf8");
   assert.match(m, /when 'AJD' then 'ASJMT'/); assert.match(m, /record fees/); assert.match(m, /kind = 'other'/);
 });
+
+test("15 · mail drafts: the right is asked again, the token kept for the super admin only, drafts never sent", () => {
+  const login = readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8");
+  const cb = readFileSync(new URL("../app/auth/callback/route.ts", import.meta.url), "utf8");
+  const draft = readFileSync(new URL("../lib/mail-draft.ts", import.meta.url), "utf8");
+  assert.match(login, /offline_access User\.Read Mail\.ReadWrite/);
+  assert.match(cb, /"SUPERADMIN"\)\) await saveTokens/);
+  assert.match(draft, /\/me\/messages"/); assert.doesNotMatch(draft, /\/send\b|sendMail/, "no sending, drafts only");
+});

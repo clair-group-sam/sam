@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { hasMailbox } from "@/lib/msgraph-user";
+import { testMailDraft } from "./mail-actions";
 import { frdt } from "@/lib/dates";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/Page";
@@ -21,6 +23,10 @@ export default async function Integrations() {
   const { data: lastTest } = s.person ? await db.from("audit_log").select("at,after").eq("object_type", "teams").eq("object_id", s.person.id).order("id", { ascending: false }).limit(1).maybeSingle() : { data: null };
   const teamsState = !teamsConfigured() ? ["amber", "Not configured"] : conv ? ["green", "Connected"] : ["", "Ready"];
   const test = lastTest as { at: string; after: { status?: string } } | null;
+  // 11/12 · e-mail drafts in the super admin's mailbox (authorities without a portal): connected, and the last test
+  const mailbox = s.superadmin && s.person ? await hasMailbox(s.person.id) : false;
+  const { data: lastDraft } = s.superadmin && s.person ? await db.from("audit_log").select("at,after").eq("object_type", "mail_draft").eq("object_id", s.person.id).order("id", { ascending: false }).limit(1).maybeSingle() : { data: null };
+  const dt = lastDraft as { at: string; after: { status?: string; error?: string } } | null;
   const h = await headers(); const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   return (
     <>
@@ -28,6 +34,11 @@ export default async function Integrations() {
       <div className="grid grid-cols-2 gap-4 mb-5">
         <section className="card"><div className="ch"><span className="eyebrow">Microsoft Entra ID</span><span className="pill green">Connected</span></div><div className="cb mini">Sign-in through Supabase Auth (OIDC). Scope from Entra groups → Settings › Entra groups sync.</div></section>
         <section className="card"><div className="ch"><span className="eyebrow">Outlook, compliance@clair-group.com</span><span className={"pill " + (process.env.GRAPH_CLIENT_SECRET && process.env.MAIL_FROM ? "green" : "amber")}>{process.env.GRAPH_CLIENT_SECRET && process.env.MAIL_FROM ? "Configured" : "Not set (MAIL_FROM)"}</span></div><div className="cb mini">Microsoft Graph, application permission Mail.Send limited to the Compliance mailbox (Exchange RBAC).</div></section>
+        {s.superadmin && <section className="card"><div className="ch"><span className="eyebrow">Outlook drafts, your mailbox</span><span className={"pill " + (mailbox ? "green" : "amber")}>{mailbox ? "Connected" : "Sign in again"}</span></div>
+          <div className="cb mini grid gap-2"><span>For the authorities without a portal (SMAR): S.A.M. prepares the e-mail as a draft in your Outlook; you read it and send it. It never sends. Super admin only.</span>
+            {!mailbox && <span>Sign out of S.A.M. and sign in again to give the right (Mail.ReadWrite).</span>}
+            {dt && <span>Last test {new Date(dt.at).toLocaleString("en-GB", { timeZone: "Europe/Paris" })}: {dt.after.status === "ok" ? <b style={{ color: "var(--green-ink)" }}>draft created in your Drafts</b> : <b className="red">{dt.after.error}</b>}</span>}
+            {mailbox && <form action={testMailDraft}><button className="btn sm" type="submit">Create a test draft</button></form>}</div></section>}
         <section className="card"><div className="ch"><span className="eyebrow">Teams bot « S.A.M. »</span><span className={"pill " + teamsState[0]}>{teamsState[1]}</span></div>
           <div className="cb mini">Cards in your personal chat for what needs you (tasks, dossiers, readings), with Done / Not yet buttons written back in S.A.M. {conv ? `Your chat with the bot is open (${(conv as { installed_by: string }).installed_by === "graph" ? "installed by S.A.M." : "you opened it"}).` : teamsInstallConfigured() ? "S.A.M. will open the chat for you at the first card." : "Open the S.A.M. app once in Teams, or ask IT for TEAMS_APP_ID so S.A.M. installs it for everyone."}
             <form action={teamsTestCard} className="mt-2 flex items-center gap-2"><button className="btn" type="submit" disabled={!teamsConfigured()}>Send me a test card</button>{test && <span>last: {test.after?.status} · {frdt(test.at)}</span>}</form></div></section>
