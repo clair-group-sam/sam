@@ -128,3 +128,9 @@ test("13 · each task has a type (tag and filter), given by S.A.M. or read from 
   assert.match(page, /className="ktag"/); assert.match(page, /\?kind=\$\{k\}/); assert.match(page, /<select name="kind"/);
   assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /- kind: what the task is/);
 });
+
+test("14 · no fees in projects; the routes are keyed by today's entity codes", () => {
+  for (const f of ["../lib/project-plan.ts", "../lib/project-rework.ts"]) assert.match(readFileSync(new URL(f, import.meta.url), "utf8"), /No task about fees/);
+  const m = readFileSync(new URL("../supabase/migrations/20261211180000_routes_keys_fees.sql", import.meta.url), "utf8");
+  assert.match(m, /when 'AJD' then 'ASJMT'/); assert.match(m, /record fees/); assert.match(m, /kind = 'other'/);
+});

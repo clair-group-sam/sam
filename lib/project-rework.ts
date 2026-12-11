@@ -111,6 +111,7 @@ Rules:
 - Never add again a task the owner declared not needed.
 - One application = ONE official form of ONE authority, under its official name ("SM 64A: Nominated Airworthiness Coordinator"). Never group several forms, never name an application after a document attached to it.
 - Same task rules as the plan: title starts with a verb (except applications), one post, realistic days, real deps on existing or added keys.
+- No task about fees, payments, invoices or costs: they are not the business of the project (11/12, owner).
 - "questions" and "assumptions" are the full lists AFTER the change: remove what the owner answered or judged, keep what is still open.`;
 
 export async function reworkPlan(db: SupabaseClient, who: { personId: string | null }, p: Project, cur: Current, instruction: string): Promise<{ plan: Plan; model: string }> {
