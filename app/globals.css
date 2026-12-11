@@ -1388,3 +1388,12 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 /* S12-25 · phone: the steps of a finding keep their numbers, only the active one keeps its name; the other revisions wrap */
 @media (max-width:700px){.fsteps{gap:4px}.fstep{flex:0 0 auto;padding:6px 8px}.fstep span,.fstep b{display:none}.fstep.on{flex:1 1 auto;min-width:0}.fstep.on span,.fstep.on b{display:inline}
   .tabs{flex-wrap:wrap}.tabs .ml-auto{margin-left:0;flex-basis:100%;white-space:normal}}
+
+/* 11/12 · project line: the internal tasks of the critical path, as dots under the diamonds (hollow = to do, green = done, red = late) */
+.pline{height:78px}
+.pline .pm.pt{top:40px}.pline .pm.pt .ptip{bottom:auto;top:24px}
+.pline .dot,.plegend .dot{display:block;width:9px;height:9px;border-radius:99px;box-sizing:border-box;background:var(--white);border:2px solid var(--slate6)}
+.plegend .dot{display:inline-block}
+.pline .dot.done,.plegend .dot.done{background:var(--green);border-color:var(--green)}.pline .dot.late{border-color:var(--state-red)}
+.pline .pm.pt:hover .dot,.pline .pm.pt:focus-visible .dot{box-shadow:0 0 0 3px var(--line2)}
+.pline .lab:not(.up){top:60px}

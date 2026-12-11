@@ -75,3 +75,10 @@ test("8 · the milestones of the project line say what they are on hover, groupe
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.pline \.pm:hover \.ptip/); assert.match(css, /\.card:has\(\.pline\)\{overflow:visible\}/);
 });
+
+test("9 · the project line shows the internal tasks of the critical path, ticked ones kept in green", () => {
+  assert.match(page, /critOpen = tasks\.filter\(\(t\) => t\.link_kind !== "authority_file"/);
+  assert.match(page, /taskGroups\.map/); assert.match(page, /"dot" \+ \(all \? " done"/);
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.pline \.dot\.done/);
+});

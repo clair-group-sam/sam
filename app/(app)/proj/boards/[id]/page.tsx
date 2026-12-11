@@ -91,6 +91,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // share one diamond, with their number, and the card lists them all
   const appMarks = appRows.filter((r) => r.a.status !== "not_needed").map((r) => { const done = isGranted(r); const pl = plateOf(r.a.title, r.a.link_ref ?? r.where);
     return { id: r.a.id, title: r.a.title, plate: pl.plate, name: pl.name, where: r.where, tone: r.tone, done, state: done ? "granted" : r.f ? STAGE_LABEL[r.f.stage as keyof typeof STAGE_LABEL] ?? "in progress" : "not filed yet", at: (done && r.a.done_at ? r.a.done_at : proj.get(r.a.id)!.end).slice(0, 10) }; });
+  // 11/12 (Guillaume) · under the line, the internal tasks of the critical path: open ones where they are planned, those ticked kept
+  // in green at the date they were done (ticked tasks that led to the critical path), one dot per day
+  const critOpen = tasks.filter((t) => t.link_kind !== "authority_file" && t.status !== "done" && t.status !== "not_needed" && proj.get(t.id)?.critical);
+  const critDone = new Set<string>(); for (const t of tasks.filter((x) => proj.get(x.id)?.critical && x.status !== "not_needed")) for (const u of upstream(t.id, deps, byId)) if (u.status === "done" && u.link_kind !== "authority_file") critDone.add(u.id);
+  const taskMarks = [...critOpen, ...tasks.filter((t) => critDone.has(t.id))].map((t) => { const done = t.status === "done"; const pj = proj.get(t.id)!;
+    return { id: t.id, title: t.title, who: t.owner_role ?? "", done, late: !done && pj.late, at: (done && t.done_at ? t.done_at : pj.end).slice(0, 10) }; });
+  const taskGroups = [...new Set(taskMarks.map((m) => m.at))].sort().map((at) => ({ at, list: taskMarks.filter((m) => m.at === at) }));
   const markGroups = [...new Set(appMarks.map((m) => m.at))].sort().map((at) => ({ at, list: appMarks.filter((m) => m.at === at) }));
 
   return (
@@ -154,8 +161,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <span className="now" style={{ left: `${pos(t0)}%` }} />
           {p.target_date ? <span className="lab flag" style={pos(p.target_date) > 88 ? { right: 0, transform: "none" } : { left: `${pos(p.target_date)}%` }}>Target {fr(p.target_date)}</span> : end ? <span className="lab" style={{ right: 0, transform: "none" }}>{fr(end)}</span> : null}
           {p.target_date && <span className="tgt" style={{ left: `${pos(p.target_date)}%` }} />}
+          {taskGroups.map((g) => { const x = pos(g.at); const side = x > 70 ? "r" : x < 30 ? "l" : ""; const all = g.list.every((y) => y.done); const late = g.list.some((y) => y.late);
+            return <span key={`t${g.at}`} className={"pm pt " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.title}, ${y.done ? "done" : "planned"} ${fr(g.at)}`).join("; ")}>
+              <i className={"dot" + (all ? " done" : late ? " late" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
+              <span className="ptip" role="tooltip"><span className="mini">Critical path · {all ? "done" : late ? "late, planned" : "planned"} {fr(g.at)}</span>
+                {g.list.map((y) => <span key={y.id} className="pti">{y.title}<span className="mini">{y.who}{y.who ? " · " : ""}{y.done ? "done" : y.late ? "late" : "to do"}</span></span>)}</span>
+            </span>; })}
         </div>
-        {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span className="mini">applications, placed at their projected date</span></div>}
+        {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span className="mini">applications, placed at their projected date</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
       </section>
 
       {/* everything that can move today: several tasks run side by side, none waits for the others of this list */}
