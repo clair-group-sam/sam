@@ -255,7 +255,7 @@ async function setTaskState(formData: FormData, st: "todo" | "in_progress" | "do
   const patch: Record<string, unknown> = st === "done" ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: now }
     : st === "in_progress" ? { status: "in_progress", done_at: null, done_by: null, started_at: task.started_at ?? today(), updated_at: now }
     : { status: "todo", done_at: null, done_by: null, updated_at: now };
-  await db.from("project_tasks").update(patch).eq("id", task.id);
+  const up = await db.from("project_tasks").update(patch).eq("id", task.id); if (up.error) fail(`The task could not be saved: ${up.error.message}`);
   await audit(db, s, p, st === "done" ? "task_done" : task.status === "done" ? "task_reopened" : `task_${st}`, { task: task.title, from: task.status });
   paths(p.id); revalidatePath("/home/tasks");
 }

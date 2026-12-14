@@ -296,3 +296,10 @@ test("29 · (8) an answer cut before its end is completed by further calls and m
   assert.match(rwlib, /YOUR PREVIOUS ANSWER WAS CUT BEFORE ITS END/); assert.match(rwlib, /if \(!wasCut\) break;/);
   assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /for \(let round = 1; cut && round < 4; round\+\+\)/);
 });
+
+test("30 · a task that waits for another (Later) can still be started: « Start now »", () => {
+  assert.match(page, /<span className="pill later"[\s\S]{0,900}formAction=\{setTaskInProgress\}[^>]*>Start now<\/button>/);
+  const st = actions.slice(actions.indexOf("async function setTaskState("), actions.indexOf("export async function setAskDone("));
+  assert.doesNotMatch(st, /openDeps|depends_on/, "the server does not refuse a task whose predecessors are open");
+  assert.match(st, /if \(up\.error\) fail\(/);
+});

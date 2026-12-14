@@ -265,7 +265,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                       {/* 11/12 (Guillaume) · one control: To do, In progress, Done. A task that waits for another says so instead. */}
                       <div className="tstate">
                         {t.status === "not_needed" ? <span className="pill">Not needed</span>
-                          : later && t.status === "todo" ? <span className="pill later" title={`After: ${openDs.map((d) => d.title).join(", ")}`}>Later</span>
+                          : later && t.status === "todo" ? <span className="segwrap"><span className="pill later" title={`After: ${openDs.map((d) => d.title).join(", ")}`}>Later</span>
+                              {/* 14/12 (Guillaume) · the owner may get ahead: a task that waits for another can still be started */}
+                              {canWork && <form className="startearly"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button type="submit" formAction={setTaskInProgress} className="btn sm" title={`Start now, before: ${openDs.map((d) => d.title).join(", ")}`}>Start now</button></form>}</span>
                           : <span className="segwrap"><form className="seg" aria-label="State of the task"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
                               {([["todo", "To do", setTaskTodo], ["in_progress", "In progress", setTaskInProgress], ["done", "Done", setTaskDone]] as const).filter(([k]) => !(k === "done" && guessKind(t) === "ask" && t.status !== "done")).map(([k, l, act]) => { const on = t.status === k || (k === "in_progress" && (t.status === "waiting" || t.status === "blocked")); return <button key={k} type="submit" formAction={act} className={on ? "on" + (k === "done" ? " dn" : k === "in_progress" ? " ip" : "") : ""} aria-pressed={on} disabled={!canWork || on}>{l}</button>; })}
                             </form>
