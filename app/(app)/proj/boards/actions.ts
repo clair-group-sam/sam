@@ -35,6 +35,8 @@ async function audit(db: Db, s: Session, p: Project, action: string, after: unkn
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: p.entity, object_type: "project", object_id: p.id, action, after });
 }
 /** A task may be worked by the project owner, Compliance, or the holder (or deputy) of the task's post. */
+/** 14/12 · every change of status says who made it, by hand (logged by the database trigger, project_task_status_log). */
+const byHand = (s: Session, reason?: string | null) => ({ status_by: s.person?.id ?? null, status_mode: "manual", status_reason: reason ? reason.slice(0, 300) : null });
 function mayWork(s: Session, cmm: boolean, owner: boolean, t: Task): boolean {
   if (cmm || owner || isCompliancePost(s.roles.map(basePost))) return true; // 14/12 · the compliance may start any task
   if (t.owner_person) return s.person?.id === t.owner_person;
@@ -128,11 +130,15 @@ export async function updateTask(formData: FormData) {
       else patch.not_needed_reason = null;
     }
   }
+  if (patch.status) Object.assign(patch, byHand(s, (patch.not_needed_reason as string | null) ?? null));
   if (cmm || owner) {
-    for (const k of ["title", "detail", "owner_role", "due", "days", "note", "link_ref", "phase_id"]) if (formData.has(k)) patch[k] = k === "days" ? (str(formData, k) ? Number(str(formData, k)) : null) : k === "owner_role" || k === "link_ref" ? opt(formData, k)?.toUpperCase() ?? null : opt(formData, k);
+    for (const k of ["title", "detail", "owner_role", "due", "days", "note", "link_ref", "phase_id", "link_title"]) if (formData.has(k)) patch[k] = k === "days" ? (str(formData, k) ? Number(str(formData, k)) : null) : k === "owner_role" || k === "link_ref" ? opt(formData, k)?.toUpperCase() ?? null : opt(formData, k);
     if (formData.has("kind")) { const k = opt(formData, "kind"); patch.kind = isKind(k) ? k : null; } // PRJ-06 · empty = read from the title
     // 14/12 · "none" (empty) removes the link: no object, no reference, nothing proposed to open any more
     if (formData.has("link_kind")) { const lk = opt(formData, "link_kind"); patch.link_kind = lk && ["manual", "authority_file", "certificate", "moc"].includes(lk) ? lk : null; if (!patch.link_kind) { patch.link_id = null; patch.link_ref = null; } }
+    // 14/12 · another manual (or object) named: the link to the old one goes; a manual still to create keeps its title
+    if ("link_ref" in patch && String(patch.link_ref ?? "").toUpperCase() !== String(task.link_ref ?? "").toUpperCase()) { patch.link_id = null; if (typeof patch.link_ref === "string") patch.link_ref = patch.link_ref.toUpperCase(); }
+    if (patch.link_kind === null) patch.link_title = null;
     // 14/12 · a wording corrected by hand is kept by the next reworks of S.A.M.
     const was = (v: unknown) => String(v ?? "").trim();
     if ((["title", "detail", "link_kind", "link_ref"] as const).some((k) => k in patch && was(patch[k]) !== was(task[k]))) patch.owner_edited = true;
@@ -178,10 +184,13 @@ export async function startDraftForTask(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.link_kind !== "manual" || !task.link_ref) return;
   const { data: m } = await db.from("manuals").select("id").eq("entity", p.entity).eq("code", task.link_ref).maybeSingle();
-  if (!m) fail(`No manual ${task.link_ref} in ${p.entity}`);
+  // 14/12 · a manual still to create: its creation page, with the code and title of the task
+  if (!m) redirect(`/docs/new?entity=${p.entity}&code=${encodeURIComponent(task.link_ref)}${task.link_title ? `&title=${encodeURIComponent(task.link_title)}` : ""}`);
   const d = await openDraft(db, (m as { id: string }).id, { personId: s.person?.id ?? null, name: s.name }, `Project: ${p.title}`);
   if (!d) fail("No revision to start from");
-  await db.from("project_tasks").update({ link_id: d.id, status: "in_progress", started_at: task.started_at ?? today(), updated_at: new Date().toISOString() }).eq("id", task.id);
+  // the person who presses the button starts the task (the only way a draft is opened for a task)
+  const up = await db.from("project_tasks").update({ link_id: d.id, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? today(), updated_at: new Date().toISOString(), ...byHand(s, `Draft ${task.link_ref} Rev ${d.rev} started from the task`) }).eq("id", task.id);
+  if (up.error) fail(`The task could not be saved: ${up.error.message}`);
   paths(p.id); revalidatePath(`/docs/manual/${(m as { id: string }).id}`); revalidatePath("/docs/drafts");
   redirect(`/docs/editor/${d.id}`);
 }
@@ -194,7 +203,8 @@ export async function bindFileToTask(formData: FormData) {
   const { data: f } = await db.from("authority_files").select("id,entity,stage").eq("id", fileId).maybeSingle();
   if (!f || (f as { entity: string }).entity !== p.entity) return;
   const done = ["approved", "published", "closed"].includes((f as { stage: string }).stage);
-  await db.from("project_tasks").update({ link_kind: "authority_file", link_id: fileId, status: done ? "done" : "in_progress", done_at: done ? today() : null, updated_at: new Date().toISOString() }).eq("id", taskId).eq("project_id", p.id);
+  void done; // 14/12 · binding links only: the status stays with the owner of the task
+  await db.from("project_tasks").update({ link_kind: "authority_file", link_id: fileId, updated_at: new Date().toISOString() }).eq("id", taskId).eq("project_id", p.id);
   await db.from("authority_files").update({ project_id: p.id }).eq("id", fileId).is("project_id", null);
   paths(p.id);
 }
@@ -244,7 +254,7 @@ export async function tickTask(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task)) return;
   const done = task.status !== "done";
-  await db.from("project_tasks").update(done ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: new Date().toISOString() } : { status: "in_progress", done_at: null, done_by: null, updated_at: new Date().toISOString() }).eq("id", task.id);
+  await db.from("project_tasks").update(done ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: new Date().toISOString(), ...byHand(s) } : { status: "in_progress", done_at: null, done_by: null, updated_at: new Date().toISOString(), ...byHand(s) }).eq("id", task.id);
   await audit(db, s, p, done ? "task_done" : "task_reopened", { task: task.title });
   paths(p.id); revalidatePath("/home/tasks");
 }
@@ -256,6 +266,7 @@ async function setTaskState(formData: FormData, st: "todo" | "in_progress" | "do
   const patch: Record<string, unknown> = st === "done" ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: now }
     : st === "in_progress" ? { status: "in_progress", done_at: null, done_by: null, started_at: task.started_at ?? today(), updated_at: now }
     : { status: "todo", done_at: null, done_by: null, updated_at: now };
+  Object.assign(patch, byHand(s));
   const up = await db.from("project_tasks").update(patch).eq("id", task.id); if (up.error) fail(`The task could not be saved: ${up.error.message}`);
   await audit(db, s, p, st === "done" ? "task_done" : task.status === "done" ? "task_reopened" : `task_${st}`, { task: task.title, from: task.status });
   paths(p.id); revalidatePath("/home/tasks");
@@ -266,7 +277,7 @@ export async function setAskDone(formData: FormData) {
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.status === "not_needed") return;
   const answer = str(formData, "answer").slice(0, 1500); if (answer.length < 3) fail("Write the answer received.");
   const now = new Date().toISOString();
-  await db.from("project_tasks").update({ status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), answer, answered_at: now, updated_at: now }).eq("id", task.id);
+  await db.from("project_tasks").update({ status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), answer, answered_at: now, updated_at: now, ...byHand(s, "Done with the answer received") }).eq("id", task.id);
   await audit(db, s, p, "task_answered", { task: task.title, answer });
   await syncReworkTask(db, p);
   paths(p.id); revalidatePath("/home/tasks");
@@ -278,21 +289,61 @@ export async function markAppSent(formData: FormData) {
   if (!s.superadmin && !cmm && !owner) fail("Not allowed");
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || task.link_kind !== "authority_file" || task.status === "not_needed") return;
   const at = opt(formData, "sent_at") ?? today();
-  await db.from("project_tasks").update({ sent_at: at, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? at, updated_at: new Date().toISOString() }).eq("id", task.id);
+  await db.from("project_tasks").update({ sent_at: at, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? at, updated_at: new Date().toISOString(), ...byHand(s, "Application sent (« I sent it »)") }).eq("id", task.id);
   await audit(db, s, p, "application_sent", { task: task.title, sent_at: at });
   paths(p.id);
 }
 export async function setTaskTodo(formData: FormData) { return setTaskState(formData, "todo"); }
 export async function setTaskInProgress(formData: FormData) { return setTaskState(formData, "in_progress"); }
 export async function setTaskDone(formData: FormData) { return setTaskState(formData, "done"); }
-/** Start by hand (it also starts by itself when a linked object is touched or a document is attached). */
+/** Start by hand. A task never starts by itself (14/12). */
 export async function startTask(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.status !== "todo") return;
-  await db.from("project_tasks").update({ status: "in_progress", started_at: task.started_at ?? today(), updated_at: new Date().toISOString() }).eq("id", task.id);
+  await db.from("project_tasks").update({ status: "in_progress", started_at: task.started_at ?? today(), updated_at: new Date().toISOString(), ...byHand(s) }).eq("id", task.id);
   paths(p.id); revalidatePath("/home/tasks");
 }
-/** A document produced outside S.A.M. (contract, PPI report, form, evidence) attached to the task; the task starts if it had not. */
+
+/* 14/12 (Guillaume, T7-AVG) · a draft opened by mistake on a task: detached (it stays in Documents, never bound again to the task)
+ * or cancelled (the draft is removed, as « Abandon the draft » in the editor). Either way the task goes back to To do. */
+async function draftOfTask(formData: FormData) {
+  const g = await guard(str(formData, "id")); const { s, db, p, cmm, owner } = g;
+  if (!cmm && !owner && !isCompliancePost(s.roles.map(basePost))) fail("Not allowed");
+  const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !task.link_id) fail("This task has no linked object any more: reload the page.");
+  return { ...g, task };
+}
+const backToDo = (s: Session, task: Task, why: string) => (task.status === "in_progress" ? { status: "todo", started_at: null, ...byHand(s, why) } : {});
+export async function detachTaskLink(formData: FormData) {
+  const { s, db, p, task } = await draftOfTask(formData);
+  const up = await db.from("project_tasks").update({ link_id: null, unlinked_ids: [...new Set([...(task.unlinked_ids ?? []), task.link_id!])], updated_at: new Date().toISOString(), ...backToDo(s, task, "Linked object detached from the task (opened by mistake)") }).eq("id", task.id);
+  if (up.error) fail(`Not detached: ${up.error.message}`);
+  await audit(db, s, p, "task_link_detached", { task: task.title, kind: task.link_kind, object: task.link_id });
+  paths(p.id); revalidatePath("/docs/drafts");
+}
+export async function cancelTaskDraft(formData: FormData) {
+  const { s, db, p, task } = await draftOfTask(formData);
+  if (task.link_kind !== "manual") fail("Only the draft of a manual can be cancelled here.");
+  const { data: r } = await db.from("revisions").select("id,manual_id,rev,step").eq("id", task.link_id!).maybeSingle();
+  const rev = r as { id: string; manual_id: string; rev: string; step: string } | null;
+  if (!rev) fail("The draft no longer exists: reload the page.");
+  if (rev.step !== "draft") fail("This revision is already in its approval circuit: it cannot be cancelled, only detached.");
+  const [{ count: others }, { count: files }, { count: based }] = await Promise.all([
+    db.from("revisions").select("id", { count: "exact", head: true }).eq("manual_id", rev.manual_id).neq("id", rev.id),
+    db.from("authority_files").select("id", { count: "exact", head: true }).eq("revision_id", rev.id),
+    db.from("revisions").select("id", { count: "exact", head: true }).eq("based_on", rev.id),
+  ]);
+  if (!others) fail("This is the first issue of the manual: it cannot be cancelled, only detached.");
+  if (files) fail("A CAA application is attached to this draft: detach it instead.");
+  if (based) fail("Another draft is based on this one: detach it instead.");
+  const up = await db.from("project_tasks").update({ link_id: null, updated_at: new Date().toISOString(), ...backToDo(s, task, `Draft Rev ${rev.rev} cancelled from the task (opened by mistake)`) }).eq("id", task.id);
+  if (up.error) fail(`Not cancelled: ${up.error.message}`);
+  const del = await db.from("revisions").delete().eq("id", rev.id);
+  if (del.error) fail(`The draft could not be removed (${del.error.message.slice(0, 160)}): it is detached from the task instead.`);
+  await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: p.entity, object_type: "revision", object_id: rev.id, action: "revision_abandoned", after: { rev: rev.rev, from: `project task ${task.title}`, by: s.name } });
+  await audit(db, s, p, "task_draft_cancelled", { task: task.title, rev: rev.rev });
+  paths(p.id); revalidatePath(`/docs/manual/${rev.manual_id}`); revalidatePath("/docs/drafts"); revalidatePath("/docs/lib");
+}
+/** A document produced outside S.A.M. (contract, PPI report, form, evidence) attached to the task; its status does not change. */
 export async function uploadTaskFile(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task)) fail("Not allowed");
@@ -307,7 +358,7 @@ export async function uploadTaskFile(formData: FormData) {
   } else if (name) {
     await db.from("project_task_files").insert({ task_id: task.id, project_id: p.id, name, path: null, size: null, uploaded_by: s.person?.id ?? null });
   } else return;
-  if (task.status === "todo") await db.from("project_tasks").update({ status: "in_progress", started_at: task.started_at ?? today(), updated_at: new Date().toISOString() }).eq("id", task.id);
+  // 14/12 · attaching a document no longer starts the task: only its owner does
   await audit(db, s, p, "task_file_added", { task: task.title, name: name || (file as File).name });
   paths(p.id);
 }

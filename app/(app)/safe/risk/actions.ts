@@ -57,7 +57,10 @@ export async function createAssessment(fd: FormData) {
   const { data, error } = await db().from("risk_assessments").insert(row).select("id").single();
   if (error || !data) fail(error?.message ?? "not created");
   const id = (data as { id: string }).id;
-  if (task) await db().from("project_tasks").update({ link_kind: "moc", link_id: id, status: "in_progress", updated_at: new Date().toISOString() }).eq("id", task);
+  if (task) { // the person who opens the MOC from the task starts it (14/12: logged as a change by hand)
+    await db().from("project_tasks").update({ link_kind: "moc", link_id: id, updated_at: new Date().toISOString() }).eq("id", task);
+    await db().from("project_tasks").update({ status: "in_progress", status_by: s.person?.id ?? null, status_mode: "manual", status_reason: `MOC ${number} opened from the task` }).eq("id", task).eq("status", "todo");
+  }
   await log({ assessment_id: id, kind: "created", actor: s.person?.id ?? null, note: `${number} opened (${KINDS[kind]})` });
   // created from a safety report: the hazard comes with it
   const report = str(fd, "report_id"); const hz = str(fd, "hazard_title");
@@ -79,13 +82,13 @@ export async function updateAssessment(fd: FormData) {
   touchRa(ra.id);
 }
 
-/** Accepted: MOC approved (or cancelled on Stop), linked project task done, AM task closed. */
+/** Accepted: MOC approved (or cancelled on Stop), AM task closed; the linked project task is left to its owner (14/12). */
 async function finalise(ra: ARow, decision: string, patch: Record<string, unknown>) {
   const p: Record<string, unknown> = { ...patch, status: "accepted", decision, updated_at: new Date().toISOString() };
   if (ra.kind === "moc") p.moc_status = decision === "stop" ? "cancelled" : "approved";
   await db().from("risk_assessments").update(p).eq("id", ra.id);
   await db().from("tasks").update({ status: "done" }).eq("kind", "risk_acceptance").eq("ref_id", ra.id).eq("status", "open");
-  if (ra.project_task_id && decision !== "stop") await db().from("project_tasks").update({ status: "done", done_at: new Date().toISOString().slice(0, 10), updated_at: new Date().toISOString() }).eq("id", ra.project_task_id).neq("status", "done");
+  // 14/12 · the project task is not set Done by S.A.M.: its owner sees « approved: mark the task done » and does it
   if (ra.project_id) revalidatePath(`/proj/boards/${ra.project_id}`);
   if (decision !== "stop" && ra.kind !== "hazard_log") await pushToLog(ra);
 }

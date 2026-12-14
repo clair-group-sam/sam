@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isKind } from "@/lib/task-kind";
+import { linkState } from "@/lib/link-state";
+export { NOT_STARTED, linkState } from "@/lib/link-state";
 import { authorityOf } from "@/lib/app-plate";
 import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
-import { openDraft } from "@/lib/revisions-server";
 
 /** PRJ-02 · Projects: any objective broken into phases and tasks, orchestrating the objects S.A.M. already tracks. */
 export type TemplateTask = { kind?: string; key: string; phase: string; title: string; owner_role?: string | null; days?: number | null; deps?: string[]; link_kind?: LinkKind; link_ref?: string; detail?: string; source?: string };
@@ -12,7 +13,7 @@ export type Project = { code?: string | null; id: string; entity: string; templa
 export type Phase = { id: string; project_id: string; ord: number; key: string | null; label: string };
 export type TaskStatus = "todo" | "in_progress" | "waiting" | "blocked" | "done" | "not_needed";
 export type LinkKind = "manual" | "authority_file" | "certificate" | "moc";
-export type Task = { owner_edited?: boolean | null; num?: number | null; kind?: string | null; answer?: string | null; answered_at?: string | null; sent_at?: string | null; id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
+export type Task = { unlinked_ids?: string[] | null; link_title?: string | null; owner_edited?: boolean | null; num?: number | null; kind?: string | null; answer?: string | null; answered_at?: string | null; sent_at?: string | null; id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
 export type Dep = { task_id: string; depends_on: string };
 export type TaskFile = { text?: string | null; text_status?: "done" | "partial" | "failed" | null; text_note?: string | null; text_at?: string | null; mime?: string | null; id: string; task_id: string | null; project_id: string; name: string; path: string | null; size: number | null; uploaded_by: string | null; at: string };
 
@@ -116,32 +117,21 @@ export async function openFileForProjectTask(db: SupabaseClient, who: Who, p: Pr
   const f = created as AuthorityFile;
   if (type.checklist?.length) await db.from("authority_file_items").insert(type.checklist.map((c, i) => ({ file_id: f.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false })));
   await db.from("authority_file_events").insert({ file_id: f.id, kind: "created", who: who.name, actor: who.personId, note: `${origin} — project “${p.title}”, task “${task.title}”`, meta: { project_id: p.id, task_id: task.id } });
-  await db.from("project_tasks").update({ link_id: f.id, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? today(), updated_at: new Date().toISOString() }).eq("id", task.id);
+  // opened by a person from the task (never by S.A.M. alone, 14/12): that person starts the task
+  await db.from("project_tasks").update({ link_id: f.id, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? today(), updated_at: new Date().toISOString(), status_by: who.personId, status_mode: "manual", status_reason: `${origin}: CAA application opened` }).eq("id", task.id);
   await syncTasks(db, f);
   return f;
 }
 
 /**
- * Lazy linking: a task that names a manual code is bound to the first revision of that manual started after the project,
- * and a certificate task to the certificate of the pivot aircraft (or of the organisation) of that kind. Done when the object
- * reaches its final state. Returns the tasks with their live status; writes the link back when it is found.
+ * Lazy linking: a task that names a manual code is bound to the first revision of that manual started after the project (never
+ * one detached from it by hand), and a certificate task to the certificate of the pivot aircraft (or of the organisation).
+ * 14/12 (Guillaume, T7-AVG) · S.A.M. never opens anything by itself and never changes the status of a task: only its owner (or an
+ * authorised user) does. A draft open on a task not started, or an object finished on a task not done, is only signalled.
  */
-export type LiveLink = { label: string; href: string; state: string; tone: string };
-export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[], auto?: { ready: Set<string>; who: Who }): Promise<Map<string, LiveLink>> {
+export type LiveLink = { label: string; href: string; state: string; tone: string; hint?: string; revisionId?: string; step?: string };
+export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[]): Promise<Map<string, LiveLink>> {
   const out = new Map<string, LiveLink>();
-  const automate = !!auto && p.status === "open";
-  // S.A.M. opens by itself what a ready task calls for: the draft of the manual, the CAA application with its checklist
-  if (automate) {
-    for (const t of tasks) {
-      if (t.status !== "todo" || !auto!.ready.has(t.id)) continue;
-      if (isConditional(t)) continue; // FB-003 · "If the aircraft leaves…": a human decides (open now / not needed), S.A.M. never opens it alone
-      if (t.link_kind === "authority_file" && !t.link_id) { const f = await openFileForProjectTask(db, auto!.who, p, t, "Opened by S.A.M."); if (f) { t.link_id = f.id; t.status = "in_progress"; } }
-      if (t.link_kind === "manual" && t.link_ref) {
-        const { data: m } = await db.from("manuals").select("id").eq("entity", p.entity).eq("code", t.link_ref).maybeSingle();
-        if (m) { const d = await openDraft(db, (m as { id: string }).id, auto!.who, `Project: ${p.title}`).catch(() => null); if (d) { await db.from("project_tasks").update({ link_id: d.id, status: "in_progress", started_at: t.started_at ?? today(), updated_at: new Date().toISOString() }).eq("id", t.id); t.link_id = d.id; t.status = "in_progress"; } }
-      }
-    }
-  }
   const manualTasks = tasks.filter((t) => t.link_kind === "manual");
   if (manualTasks.length) {
     const codes = [...new Set(manualTasks.map((t) => t.link_ref).filter((x): x is string => !!x))];
@@ -152,13 +142,13 @@ export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[]
     const revs = (rs ?? []) as { id: string; manual_id: string; rev: string; issue: number; step: string; created_at: string; published_at: string | null }[];
     for (const t of manualTasks) {
       const m = manuals.find((x) => x.code === t.link_ref);
-      if (!m) { out.set(t.id, { label: `${t.link_ref}, not in ${p.entity} yet`, href: `/docs/new?entity=${p.entity}&code=${encodeURIComponent(t.link_ref ?? "")}`, state: "create it", tone: "" }); continue; }
-      const r = (t.link_id && revs.find((x) => x.id === t.link_id)) || revs.find((x) => x.manual_id === m.id);
+      if (!m) { out.set(t.id, { label: `${t.link_ref}${t.link_title ? ` ${t.link_title}` : ""}, new manual, not in ${p.entity} yet`, href: `/docs/new?entity=${p.entity}&code=${encodeURIComponent(t.link_ref ?? "")}${t.link_title ? `&title=${encodeURIComponent(t.link_title)}` : ""}`, state: "create it", tone: "" }); continue; }
+      const gone = new Set(t.unlinked_ids ?? []);
+      const r = (t.link_id && revs.find((x) => x.id === t.link_id)) || revs.find((x) => x.manual_id === m.id && !gone.has(x.id));
       if (!r) { out.set(t.id, { label: `${m.code}, ${m.title}`, href: `/docs/manual/${m.id}`, state: "no revision started", tone: "" }); continue; }
-      if (t.link_id !== r.id) await db.from("project_tasks").update({ link_id: r.id, status: t.status === "todo" ? "in_progress" : t.status, started_at: t.started_at ?? r.created_at.slice(0, 10), updated_at: new Date().toISOString() }).eq("id", t.id);
+      if (t.link_id !== r.id) await db.from("project_tasks").update({ link_id: r.id }).eq("id", t.id); // the link only: the status stays
       const published = r.step === "published" || r.step === "repository";
-      if (published && t.status !== "done" && t.status !== "not_needed") await db.from("project_tasks").update({ status: "done", done_at: r.published_at ?? today(), updated_at: new Date().toISOString() }).eq("id", t.id);
-      out.set(t.id, { label: `${m.code} Iss ${r.issue} Rev ${r.rev}`, href: published ? `/docs/manual/${m.id}?rev=${r.id}` : `/docs/editor/${r.id}`, state: r.step.replace(/_/g, " "), tone: published ? "green" : "amber" });
+      out.set(t.id, { label: `${m.code} Iss ${r.issue} Rev ${r.rev}`, href: published ? `/docs/manual/${m.id}?rev=${r.id}` : `/docs/editor/${r.id}`, ...linkState({ done: published, state: r.step.replace(/_/g, " ") }, t), revisionId: r.id, step: r.step });
     }
   }
   const fileTasks = tasks.filter((t) => t.link_kind === "authority_file");
@@ -169,8 +159,8 @@ export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[]
     for (const t of fileTasks) {
       const f = files.find((x) => x.id === t.link_id);
       if (!f) { out.set(t.id, { label: `${t.link_ref ?? "CAA application"}, not opened yet`, href: "", state: "open the file", tone: "" }); continue; }
-      const done = ["approved", "published", "closed"].includes(f.stage);
-      out.set(t.id, { label: `${f.type_code} · ${f.portal_ref ?? f.title}`, href: `/proj/auth/${f.id}`, state: f.stage, tone: done ? "green" : f.stage === "remarks" ? "red" : "amber" });
+      const done = ["approved", "published", "closed"].includes(f.stage); const st = linkState({ done, state: f.stage }, t);
+      out.set(t.id, { label: `${f.type_code} · ${f.portal_ref ?? f.title}`, href: `/proj/auth/${f.id}`, ...st, tone: f.stage === "remarks" && !done ? "red" : st.tone });
     }
   }
   // MOC / risk assessment (Safety › Management of change): opened from the task, done when the SM approves the change
@@ -182,8 +172,8 @@ export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[]
       const m = (t.link_id && mocs.find((x) => x.id === t.link_id)) || mocs.find((x) => x.project_task_id === t.id);
       if (!m) { out.set(t.id, { label: "MOC, not opened yet", href: `/safe/moc/new?project=${p.id}&task=${t.id}`, state: "open it", tone: "" }); continue; }
       const done = m.status === "accepted" || ["approved", "implemented", "closed"].includes(m.moc_status ?? "");
-      if (done && t.status !== "done" && t.status !== "not_needed") await db.from("project_tasks").update({ status: "done", done_at: today(), updated_at: new Date().toISOString() }).eq("id", t.id);
-      out.set(t.id, { label: m.number, href: `/safe/risk/a/${m.id}`, state: m.moc_status ?? m.status, tone: done ? "green" : "amber" });
+      if (t.link_id !== m.id) await db.from("project_tasks").update({ link_id: m.id }).eq("id", t.id);
+      out.set(t.id, { label: m.number, href: `/safe/risk/a/${m.id}`, ...linkState({ done, state: m.moc_status ?? m.status }, t) });
     }
   }
   const certTasks = tasks.filter((t) => t.link_kind === "certificate");
@@ -194,8 +184,8 @@ export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[]
     for (const t of certTasks) {
       const c = (t.link_id && certs.find((x) => x.id === t.link_id)) || certs.find((x) => x.kind === t.link_ref && (!reg || x.registration === reg));
       if (!c) { out.set(t.id, { label: `${t.link_ref ?? "certificate"}${reg ? ` for ${reg}` : ""}, not filed yet`, href: `/docs/files?entity=${p.entity}`, state: "upload it", tone: "" }); continue; }
-      if (t.link_id !== c.id || (t.status !== "done" && t.status !== "not_needed")) await db.from("project_tasks").update({ link_id: c.id, status: "done", done_at: t.done_at ?? today(), updated_at: new Date().toISOString() }).eq("id", t.id);
-      out.set(t.id, { label: `${c.title}${c.valid_until ? ` · valid until ${c.valid_until}` : ""}`, href: `/docs/files?entity=${p.entity}`, state: "filed", tone: "green" });
+      if (t.link_id !== c.id) await db.from("project_tasks").update({ link_id: c.id }).eq("id", t.id);
+      out.set(t.id, { label: `${c.title}${c.valid_until ? ` · valid until ${c.valid_until}` : ""}`, href: `/docs/files?entity=${p.entity}`, ...linkState({ done: true, state: "filed" }, t) });
     }
   }
   return out;

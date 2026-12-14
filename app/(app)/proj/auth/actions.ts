@@ -201,7 +201,7 @@ export async function deleteFile(formData: FormData) {
   const keys = ((atts ?? []) as { path: string | null }[]).map((a) => a.path).filter((x): x is string => !!x && x.startsWith("evidence/")).map((x) => x.slice(9));
   if (keys.length) await db.storage.from("evidence").remove(keys);
   await db.from("tasks").update({ status: "superseded" }).eq("ref_id", id).eq("status", "open");
-  await db.from("project_tasks").update({ link_id: null, status: "todo", updated_at: new Date().toISOString() }).eq("link_kind", "authority_file").eq("link_id", id);
+  await db.from("project_tasks").update({ link_id: null, status: "todo", updated_at: new Date().toISOString(), status_mode: "auto", status_reason: "Its CAA application was deleted" }).eq("link_kind", "authority_file").eq("link_id", id);
   await db.from("authority_rounds").delete().eq("file_id", id).is("revision_id", null);
   await audit(db, s, f, "authority_file_deleted", { title: f.title, type: f.type_code, stage: f.stage });
   await db.from("authority_files").delete().eq("id", id);   // items, events, attachments: on delete cascade

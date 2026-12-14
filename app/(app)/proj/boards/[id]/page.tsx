@@ -10,7 +10,7 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { addTask, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf, riskOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
@@ -45,10 +45,18 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   if (!loaded) notFound();
   const { project: p, phases, deps, files: taskFiles } = loaded;
   if (!s.group && !s.entities.includes(p.entity)) notFound();
-  // ready = no open dependency: S.A.M. opens by itself the drafts and CAA applications those tasks call for
-  const proj0 = projectDates(loaded.tasks, deps, p.started_at);
-  const ready0 = new Set(loaded.tasks.filter((t) => t.status === "todo" && !proj0.get(t.id)?.openDeps.length).map((t) => t.id));
-  const links = await resolveLinks(db, p, loaded.tasks, { ready: ready0, who: { personId: s.person?.id ?? null, name: s.name } });
+  // 14/12 (Guillaume, T7-AVG) · S.A.M. opens nothing by itself and changes no status: a task freed of its predecessors only
+  // appears in « To do now »; the links say what they see (« draft open, task not started », « finished: mark the task done »)
+  const links = await resolveLinks(db, p, loaded.tasks);
+  const [{ data: logRows }, { data: manRows }] = await Promise.all([
+    db.from("project_task_status_log").select("task_id,at,actor,from_status,to_status,mode,reason").eq("project_id", id).order("at", { ascending: false }).limit(500),
+    db.from("manuals").select("code,title").eq("entity", p.entity).order("code"),
+  ]);
+  const statusLog = (logRows ?? []) as { task_id: string; at: string; actor: string | null; from_status: string | null; to_status: string; mode: "manual" | "auto"; reason: string | null }[];
+  const manualsOf = (manRows ?? []) as { code: string; title: string }[];
+  const actorIds = [...new Set(statusLog.map((l) => l.actor).filter((x): x is string => !!x))];
+  const { data: actorRows } = actorIds.length ? await db.from("people").select("id,display_name").in("id", actorIds) : { data: [] };
+  const actorName = new Map(((actorRows ?? []) as { id: string; display_name: string }[]).map((x) => [x.id, x.display_name]));
   const { data: fresh } = await db.from("project_tasks").select("*").eq("project_id", id).order("ord");
   const tasks = (fresh ?? loaded.tasks) as Task[];
   const cmm = isCmm(s);
@@ -125,6 +133,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   return (
     <>
       <EntityBand entity={p.entity} current={s.entity} multi={s.group || s.entities.length > 1} what="project" />
+      <datalist id="pmanuals">{manualsOf.map((m) => <option key={m.code} value={m.code}>{m.title}</option>)}</datalist>
       <PageHeader eyebrow={`Projects, ${p.entity}, ${p.template_code ?? "project"}`} title={p.title}
         tag={<div className="pchips">
           <span className={"ent " + p.entity} style={{ borderRadius: 999, padding: "2px 10px", fontSize: 13, fontWeight: 600 }}>{ENT[p.entity]?.name ?? p.entity}</span>
@@ -261,6 +270,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                           {lk && t.status === "done" && !t.link_id && (lk.tone === "" || lk.tone === "amber") && lk.state !== "filed" ? ( // FB-031 · ticked done by hand, object not in S.A.M.: no call to action
                             <span className="objlink" title={lk.label}><span className="nature">{LINK_LABEL[t.link_kind!]}</span> done outside S.A.M.{t.link_kind === "certificate" ? <>, <Link className="underline" href={lk.href}>attach the certificate</Link></> : t.link_kind === "manual" && lk.state === "create it" ? <>, {t.link_ref} not in S.A.M. yet</> : null}</span>
                           ) : lk ? (lk.href ? <Link className="objlink" href={lk.href} title={lk.label}><span className="nature">{LINK_LABEL[t.link_kind!]}</span> {lk.label}, <span className={"pill " + lk.tone}>{lk.state}</span></Link> : <span className="objlink"><span className="nature">{LINK_LABEL[t.link_kind!]}</span> {lk.label}</span>) : t.link_kind ? <span className="nature">{LINK_LABEL[t.link_kind]}{t.link_ref ? `, ${t.link_ref}` : ""}</span> : null}
+                          {lk?.hint && t.status !== "not_needed" && <span className={"lkhint" + (t.status === "todo" ? " ns" : "")} title="S.A.M. does not change the status of a task: its owner does">{lk.hint}</span>}
                           {tf.length > 0 && <span title={tf.map((f) => f.name).join(", ")}><Icon name="clip" size={13} /> {tf.length}</span>}
                         </div>
                       </div>
@@ -296,8 +306,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                           <details className="more"><summary title="Edit the task"><Icon name="pencil" size={13} /></summary>
                             <div className="morepanel">
                               {t.link_kind === "manual" && !t.link_id && canWork && open && (
-                                <form action={startDraftForTask} className="flex items-center gap-2 flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button className="btn" type="submit">Start the draft of {t.link_ref} now</button><span className="mini">{pj.openDeps.length ? "otherwise S.A.M. opens it once the previous tasks are done" : ""}</span></form>
+                                <form action={startDraftForTask} className="flex items-center gap-2 flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button className="btn" type="submit">Start the draft of {t.link_ref} now</button><span className="mini">Starts the task. S.A.M. never opens it by itself.</span></form>
                               )}
+                              {/* 14/12 (Guillaume) · a draft or an object opened by mistake: detached (kept where it is) or, for a draft, cancelled */}
+                              {t.link_id && t.link_kind && <div className="flex items-center gap-2 flex-wrap mini"><span>Linked: {lk?.label ?? LINK_LABEL[t.link_kind]}{lk?.state ? `, ${lk.state}` : ""}</span>
+                                <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><ConfirmButton formAction={detachTaskLink} className="btn sm" message={`Detach ${lk?.label ?? "the linked object"} from the task “${t.title}”? It stays where it is (in Documents for a draft) and is never bound to this task again.${t.status === "in_progress" ? " The task goes back to To do." : ""}`}>Detach</ConfirmButton></form>
+                                {t.link_kind === "manual" && lk?.step === "draft" && <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><ConfirmButton formAction={cancelTaskDraft} className="btn sm danger" message={`Cancel the draft ${lk.label}? The working copy and its chapters are removed; the published revision stays as it is. This cannot be undone.${t.status === "in_progress" ? " The task goes back to To do." : ""}`}>Cancel the draft</ConfirmButton></form>}</div>}
+                              {(() => { const L = statusLog.filter((l) => l.task_id === t.id); return L.length > 0 && <details className="mini stlog"><summary style={{ cursor: "pointer" }}>Status history ({L.length})</summary><ul>{L.map((l, i) => <li key={i}>{fr(l.at.slice(0, 10))} {l.at.slice(11, 16)} · {STATUS_LABEL[(l.from_status ?? "todo") as TaskStatus] ?? l.from_status} → <b>{STATUS_LABEL[l.to_status as TaskStatus] ?? l.to_status}</b> · {l.mode === "manual" ? <>by hand{l.actor ? `, ${actorName.get(l.actor) ?? "someone"}` : ""}</> : <span className="pill amber">automatic</span>}{l.reason ? ` · ${l.reason}` : ""}</li>)}</ul></details>; })()}
                               {ds.length > 0 && <div className="mini">After: {ds.map((d) => `${d.title}${d.status === "done" ? " (done)" : ""}`).join(", ")}</div>}
                               {t.source && <div className="mini">{/^https?:/.test(t.source) ? <a className="underline" href={t.source} target="_blank" rel="noreferrer">Source</a> : t.source}</div>}
                               <form action={updateTask} className="grid grid-cols-6 gap-2">
@@ -313,7 +328,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                                     <label className="col-span-6"><span className="mini">Detail</span><input name="detail" className="inp" defaultValue={t.detail ?? ""} /></label>
                                     <label className="col-span-2"><span className="mini">Phase (timeline)</span><select name="phase_id" className="inp" defaultValue={t.phase_id ?? ""}>{phases.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
                                     <label className="col-span-2"><span className="mini">Linked object</span><select name="link_kind" className="inp" defaultValue={t.link_kind ?? ""}><option value="">none</option>{Object.entries(LINK_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-                                    <label className="col-span-2"><span className="mini">Code / type / kind</span><input name="link_ref" className="inp mono" defaultValue={t.link_ref ?? ""} placeholder="OM-A, AC-NEW, insurance" /></label>
+                                    <label className="col-span-2"><span className="mini">Code / type / kind</span><input name="link_ref" className="inp mono" list="pmanuals" defaultValue={t.link_ref ?? ""} placeholder="OM-A, AC-NEW, insurance" /></label>
+                                    <label className="col-span-6"><span className="mini">New manual to create (when the code above is not in the library yet): its title</span><input name="link_title" className="inp" defaultValue={t.link_title ?? ""} placeholder="e.g. B.09 NCC MEL T7-AVG" maxLength={160} /></label>
                                     <label className="col-span-6"><span className="mini">Waits for</span><select name="depends_on" multiple className="inp" size={4} defaultValue={ds.map((d) => d.id)}>{tasks.filter((x) => x.id !== t.id).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
                                   </div></details>
                                 <div className="col-span-6"><button className="btn primary" type="submit">Save</button></div>

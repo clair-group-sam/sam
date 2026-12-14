@@ -312,3 +312,58 @@ test("31 · the compliance may start any task; the documents of the project fold
   const pf = readFileSync(new URL("../components/ProjectFiles.tsx", import.meta.url), "utf8");
   assert.match(pf, /<details className="card mb-4 pfiles"/); assert.match(pf, /className="pfx"[^\n]*>×<\/button>/); assert.doesNotMatch(pf, />remove<\/button>/);
 });
+
+/* ---- 14/12/2026 · a task never starts without an action of its owner (T7AVG-029, -052, -055) ---- */
+const plib = readFileSync(new URL("../lib/projects.ts", import.meta.url), "utf8");
+const links = plib.slice(plib.indexOf("export async function resolveLinks("), plib.indexOf("export async function instantiate("));
+
+test("32 · (1) S.A.M. changes no status: no automatic In progress or Done from a linked object", () => {
+  assert.doesNotMatch(links, /update\(\{[^}]*status:/, "resolveLinks writes the link only, never a status");
+  assert.doesNotMatch(readFileSync(new URL("../app/(app)/safe/risk/actions.ts", import.meta.url), "utf8"), /update\(\{ status: "done"[^\n]*project_task_id/, "an approved MOC does not close the project task");
+  const up = actions.slice(actions.indexOf("export async function uploadTaskFile("), actions.indexOf("export async function uploadTaskFile(") + 2000);
+  assert.doesNotMatch(up.slice(0, up.indexOf("paths(p.id)")), /status: "in_progress"/, "attaching a document does not start the task");
+  const bind = actions.slice(actions.indexOf("export async function bindFileToTask("), actions.indexOf("export async function bindFileToTask(") + 1200);
+  assert.doesNotMatch(bind.slice(0, bind.indexOf("paths(p.id)")), /status: done/);
+});
+
+test("33 · (2) never a draft opened by S.A.M.: only « Start the draft now »; the owner is told it is ready", () => {
+  assert.doesNotMatch(links, /openDraft|openFileForProjectTask/); assert.doesNotMatch(plib, /import \{ openDraft \}/);
+  assert.match(page, /const links = await resolveLinks\(db, p, loaded\.tasks\);/); assert.doesNotMatch(page, /otherwise S\.A\.M\. opens it/);
+  assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /ready: start the draft of \$\{t\.link_ref\}\?/);
+});
+
+test("34 · (3) a draft open on a task not started: the task stays To do, the link says « draft open, task not started »", async () => {
+  const { linkState, NOT_STARTED } = await import("../lib/link-state.ts");
+  assert.equal(linkState({ done: false, state: "draft" }, { status: "todo" }).state, NOT_STARTED);
+  assert.equal(NOT_STARTED, "draft open, task not started");
+  assert.equal(linkState({ done: false, state: "draft" }, { status: "in_progress" }).state, "draft");
+  assert.equal(linkState({ done: true, state: "published" }, { status: "in_progress" }).hint, "finished: mark the task done");
+  assert.equal(linkState({ done: true, state: "published" }, { status: "done" }).hint, undefined);
+  assert.match(links, /\.\.\.linkState\(\{ done: published, state: r\.step\.replace/);
+});
+
+test("35 · (4) a draft opened by mistake is detached or cancelled from the task, with a confirmation; T7AVG-029/-052/-055 corrected", () => {
+  assert.match(actions, /export async function detachTaskLink\(/); assert.match(actions, /export async function cancelTaskDraft\(/);
+  assert.match(actions, /if \(rev\.step !== "draft"\) fail\(/); assert.match(actions, /unlinked_ids: \[\.\.\.new Set/);
+  assert.match(page, /<ConfirmButton formAction=\{detachTaskLink\}/); assert.match(page, /<ConfirmButton formAction=\{cancelTaskDraft\}/);
+  assert.match(links, /!gone\.has\(x\.id\)/, "a detached draft is never bound again");
+  const mig = readFileSync(new URL("../supabase/migrations/20261214160000_task_status_log.sql", import.meta.url), "utf8");
+  assert.match(mig, /pt\.num in \(29, 52, 55\)/); assert.match(mig, /status = 'todo'/); assert.match(mig, /array_append\(pt\.unlinked_ids, pt\.link_id\)/);
+});
+
+test("36 · (5) a task can be linked to a manual still to create (code + title), whose creation page is prefilled", () => {
+  assert.match(page, /name="link_title"/); assert.match(page, /list="pmanuals"/); assert.match(page, /<datalist id="pmanuals">/);
+  assert.match(actions, /"phase_id", "link_title"\]/); assert.match(actions, /patch\.link_id = null; if \(typeof patch\.link_ref === "string"\)/, "another manual named: the old link goes");
+  assert.match(actions, /if \(!m\) redirect\(`\/docs\/new\?entity=/);
+  const np = readFileSync(new URL("../app/(app)/docs/new/page.tsx", import.meta.url), "utf8");
+  assert.match(np, /defaultValue=\{\(codeQ \?\? ""\)/); assert.match(np, /defaultValue=\{\(titleQ \?\? ""\)/);
+});
+
+test("37 · (6) every change of status is logged: who, when, by hand or automatic", () => {
+  const mig = readFileSync(new URL("../supabase/migrations/20261214160000_task_status_log.sql", import.meta.url), "utf8");
+  assert.match(mig, /create table if not exists public\.project_task_status_log/); assert.match(mig, /if new\.status is distinct from old\.status then/);
+  assert.match(mig, /case when new\.status_mode = 'manual' then 'manual' else 'auto' end/); assert.match(mig, /new\.status_by := null; new\.status_mode := null/);
+  for (const f of ["setTaskState", "startTask", "tickTask"]) { const i = actions.indexOf(`async function ${f}(`); assert.match(actions.slice(i, i + 1500), /byHand\(s/, f); }
+  assert.match(actions, /answered_at: now, updated_at: now, \.\.\.byHand\(s/); assert.match(upd, /if \(patch\.status\) Object\.assign\(patch, byHand\(s/);
+  assert.match(page, /Status history \(\{L\.length\}\)/); assert.match(page, /<span className="pill amber">automatic<\/span>/);
+});

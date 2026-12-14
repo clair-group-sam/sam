@@ -10,11 +10,11 @@ import { POSTS, postsOf } from "@/lib/audience";
 import { createManual, setCreators } from "./actions";
 
 /** Library › New manual. The author becomes the owner (his post, or himself by name); internal documents are published by him after the review. */
-export default async function NewManual({ searchParams }: { searchParams: Promise<{ entity?: string }> }) {
+export default async function NewManual({ searchParams }: { searchParams: Promise<{ entity?: string; code?: string; title?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/login");
   if (!(await mayCreateManual(s))) return (<><PageHeader eyebrow="Documents, New manual" title="Not available" /><section className="card"><div className="cb">Creating a manual is reserved for Compliance, the accountable manager, nominated persons, their deputies and the people Compliance names.</div></section></>);
-  const { entity: q } = await searchParams;
+  const { entity: q, code: codeQ, title: titleQ } = await searchParams; // 14/12 · from a project task linked to a manual still to create
   const ents = s.group ? ENTS4 : s.entities;
   const entity = q && ents.includes(q) ? q : s.entity !== "ALL" && ents.includes(s.entity) ? s.entity : ents[0];
   const db = supabaseAdmin();
@@ -40,8 +40,8 @@ export default async function NewManual({ searchParams }: { searchParams: Promis
               {cmm && entPosts.filter((p) => !myPosts.includes(p)).map((p) => <option key={p} value={p}>{p}</option>)}
               {s.person && <option value={`PERSON:${s.person.id}`}>Myself, by name ({s.name})</option>}
             </select></label>
-          <label><span className="eyebrow">Code</span><input name="code" required className="inp" placeholder="e.g. PRO-TRAINING" /></label>
-          <label><span className="eyebrow">Title</span><input name="title" required className="inp" placeholder="e.g. Training Policy" /></label>
+          <label><span className="eyebrow">Code</span><input name="code" required className="inp" placeholder="e.g. PRO-TRAINING" defaultValue={(codeQ ?? "").slice(0, 40)} /></label>
+          <label><span className="eyebrow">Title</span><input name="title" required className="inp" placeholder="e.g. Training Policy" defaultValue={(titleQ ?? "").slice(0, 160)} /></label>
           <label><span className="eyebrow">Folder</span>
             <select name="folder" className="inp" defaultValue=""><option value="">— choose —</option>{folders.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
           <label><span className="eyebrow">…or a new folder</span><input name="folder_new" className="inp" placeholder="e.g. 4. PROCESS MANUAL › #GLOBAL › POLICIES" /></label>

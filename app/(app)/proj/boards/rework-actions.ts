@@ -83,7 +83,7 @@ export async function applyRework(input: { id: string; plan: Plan; add: string[]
     if (rows.length) { const ins = await db.from("project_task_deps").insert(rows); if (ins.error) fails.push(`${t.title}: ${ins.error.message}`); }
   }
   const why = `Plan reworked on ${fr(today())} with the owner's answers: no longer needed`;
-  for (const x of drop) { const id = idOf.get(x.key); if (!id) continue; const { error } = await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: x.because ? `${why}: ${x.because}`.slice(0, 500) : why, updated_at: now }).eq("id", id).eq("status", "todo"); if (error) fails.push(`${x.title}: ${error.message}`); }
+  for (const x of drop) { const id = idOf.get(x.key); if (!id) continue; const { error } = await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: x.because ? `${why}: ${x.because}`.slice(0, 500) : why, updated_at: now, status_by: s.person?.id ?? null, status_mode: "manual", status_reason: "Ticked in the rework of the plan" }).eq("id", id).eq("status", "todo"); if (error) fails.push(`${x.title}: ${error.message}`); }
   const patch: Record<string, unknown> = { updated_at: now };
   if (input.summary) patch.description = briefAfter(p, next, (input.settled ?? []).slice(0, 12), (input.judged ?? []).slice(0, 12), (input.closedRisks ?? []).slice(0, 8));
   const pu = await db.from("projects").update(patch).eq("id", p.id); if (pu.error) fails.push(`summary: ${pu.error.message}`);
