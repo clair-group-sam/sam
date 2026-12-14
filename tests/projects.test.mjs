@@ -298,7 +298,7 @@ test("29 · (8) an answer cut before its end is completed by further calls and m
 });
 
 test("30 · a task that waits for another (Later) can still be started: « Start now »", () => {
-  assert.match(page, /<span className="pill later"[\s\S]{0,900}formAction=\{setTaskInProgress\}[^>]*>Start now<\/button>/);
+  assert.match(page, /<span className="pill later"[\s\S]{0,900}formAction=\{setTaskInProgress\}[\s\S]{0,200}>Start now<\/button>/);
   const st = actions.slice(actions.indexOf("async function setTaskState("), actions.indexOf("export async function setAskDone("));
   assert.doesNotMatch(st, /openDeps|depends_on/, "the server does not refuse a task whose predecessors are open");
   assert.match(st, /if \(up\.error\) fail\(/);
