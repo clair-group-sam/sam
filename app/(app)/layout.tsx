@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { sweepTeams } from "@/lib/teams";
 import Shell from "@/components/Shell";
+import ActionGuard from "@/components/ActionGuard";
 import { headers } from "next/headers";
 import { getSession, isSuspended } from "@/lib/session";
 import { mayOpen, ENTS4, subsFor } from "@/lib/nav";
@@ -20,5 +21,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const has = (m: string, x: string) => subsFor(session.role, m).some((y) => y.id === x);
   const ents = session.entity === "ALL" ? ENTS4.filter((e) => session.group || session.entities.includes(e)) : [session.entity];
   const badges = await menuBadges(supabaseAdmin(), ents, { find: has("comp", "find"), occ: has("safe", "reports"), acts: has("comp", "actions") || has("safe", "actions") || has("home", "actions") }).catch(() => ({}));
-  return <Shell session={session} badges={badges}>{children}</Shell>;
+  return <Shell session={session} badges={badges}>{children}<ActionGuard build={process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local"} /></Shell>;
 }

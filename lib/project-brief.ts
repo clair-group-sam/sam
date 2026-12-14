@@ -43,7 +43,7 @@ export type Judged = { assumption: string; verdict: "confirmed" | "rejected" | "
 const same = (a: string, b: string) => flat(a).toLowerCase() === flat(b).toLowerCase();
 /** The summary after a rework: what the owner already settled stays as a record; what S.A.M. settled from an answer (a task "Ask"
  *  closed with its answer) joins the record with its source; what is still open is what S.A.M. still asks. */
-export function mergeBrief(d: string, next: { summary: string; questions: string[]; assumptions: string[]; risks: string[] }, settled: Settled[] = [], judged: Judged[] = []): string {
+export function mergeBrief(d: string, next: { summary: string; questions: string[]; assumptions: string[]; risks: string[] }, settled: Settled[] = [], judged: Judged[] = [], closedRisks: { risk: string; because: string }[] = []): string {
   const b = brief(d);
   const kept = b.decisions.filter((x) => !decisionOf(x).open);
   for (const s of settled) if (s.question && s.answer && !kept.some((x) => same(decisionOf(x).q, s.question))) kept.push(`${flat(s.question)} → ${flat(s.answer).slice(0, 300)}${s.from ? ` (from ${flat(s.from).slice(0, 80)})` : ""}`);
@@ -51,5 +51,16 @@ export function mergeBrief(d: string, next: { summary: string; questions: string
   for (const j of judged) if (j.assumption && !done.some((x) => same(assumptionOf(x).a, j.assumption))) done.push(`${flat(j.assumption)} [${j.verdict}${j.text ? `: ${flat(j.text).slice(0, 300)}` : ""}${j.from ? ` (from ${flat(j.from).slice(0, 80)})` : ""}]`);
   const decisions = [...kept, ...next.questions.filter((q) => !kept.some((x) => same(decisionOf(x).q, q))).map((q) => `${flat(q)} (open)`)];
   const assumptions = [...done, ...next.assumptions.filter((a) => !done.some((x) => same(assumptionOf(x).a, a))).map((a) => `${flat(a)} [not reviewed]`)];
-  return [next.summary || b.summary.join("\n\n"), assumptions.length ? `Assumptions: ${assumptions.join("\n")}` : "", next.risks.length ? `Risks: ${next.risks.join("\n")}` : "", decisions.length ? `Decisions: ${decisions.join("\n")}` : ""].filter(Boolean).join("\n\n");
+  // risks: those closed stay closed (with their reason); a risk the rework closes joins them; the open ones are those S.A.M. still sees
+  const closed = b.risks.filter((x) => riskOf(x).closed);
+  for (const c of closedRisks) if (c.risk && !closed.some((x) => same(riskOf(x).r, c.risk))) closed.push(`${flat(c.risk)} [closed${c.because ? `: ${flat(c.because).slice(0, 300)}` : ""}]`);
+  const risks = [...next.risks.map(flat).filter((r) => r && !closed.some((x) => same(riskOf(x).r, r))), ...closed];
+  return [next.summary || b.summary.join("\n\n"), assumptions.length ? `Assumptions: ${assumptions.join("\n")}` : "", risks.length ? `Risks: ${risks.join("\n")}` : "", decisions.length ? `Decisions: ${decisions.join("\n")}` : ""].filter(Boolean).join("\n\n");
 }
+
+/* 14/12 · a risk is closed by hand or by a rework: « <risk> [closed: why] ». An open risk has no bracket. */
+export const riskOf = (x: string) => { const m = x.match(/^([\s\S]*?)\s*\[closed(?::\s*([^\]]*))?\]\s*$/); return { r: m ? m[1] : x, closed: !!m, why: m?.[2] ?? "" }; };
+export function closeRisk(d: string, i: number, why: string): string | null {
+  return rewrite(d, "risks", i, (x) => { const w = flat(why).slice(0, 300); return `${riskOf(x).r} [closed${w ? `: ${w}` : ""}]`; });
+}
+export function reopenRisk(d: string, i: number): string | null { return rewrite(d, "risks", i, (x) => riskOf(x).r); }

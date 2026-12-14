@@ -8,7 +8,7 @@ import { loadTemplates, type LinkKind, type TemplateTask } from "@/lib/projects"
 import { loadTypes } from "@/lib/authority";
 import { ruleCodesIn } from "@/lib/regulation-items";
 import { ENT } from "@/lib/nav";
-import { parseLenient } from "@/lib/plan-merge";
+import { mergeChangeSets, parseLenientInfo } from "@/lib/plan-merge";
 import { isKind } from "@/lib/task-kind";
 
 export type PlanTask = TemplateTask & { basis?: string; unknown?: boolean; rules?: { code: string; found: boolean }[]; flags?: string[] };
@@ -134,9 +134,16 @@ export async function researchPlan(db: SupabaseClient, who: { personId: string |
     input.previous ? `YOUR PREVIOUS PROPOSAL (JSON):\n${JSON.stringify({ ...input.previous, tasks: input.previous.tasks.map(({ rules: _r, flags: _f, source: _s, ...t }) => t) })}\n\nTHE OWNER ASKS TO CHANGE IT: ${input.feedback ?? ""}\nReturn the full corrected plan (keep the keys of the tasks you keep).` : "",
   ].filter(Boolean).join("\n\n");
   const r = await callClaudeResearch({ agent: "plan", personId: who.personId, entity: input.entity, system: SYSTEM, user, maxTokens: 24000, web: input.web, maxSearches: input.previous ? 3 : 6 });
-  // 11/12 · an answer cut before the end keeps what was complete instead of failing
-  const raw = parseLenient(r.text);
+  // 11/12 · an answer cut before the end keeps what was complete instead of failing; 14/12 · and the rest is asked in further
+  // calls (batches), merged, so that a plan of 50+ tasks is never left half written
+  let { value: raw, cut } = parseLenientInfo(r.text);
   if (!raw) throw new Error("S.A.M. did not return a plan. Ask again, or with a narrower description.");
+  for (let round = 1; cut && round < 4; round++) {
+    const got = ((raw as { tasks?: { key?: string }[] }).tasks ?? []).map((t) => t?.key).filter(Boolean);
+    const more = await callClaudeResearch({ agent: "plan", personId: who.personId, entity: input.entity, system: SYSTEM, user: `${user}\n\nYOUR PREVIOUS ANSWER WAS CUT BEFORE ITS END. Tasks already received, do NOT repeat them: ${got.join(", ")}.\nReturn ONLY the remaining tasks (and any new phase), as {"phases":[…],"tasks":[…]}, same format, details short.`, maxTokens: 24000, web: false, maxSearches: 0 });
+    const next = parseLenientInfo(more.text); if (!next.value) break;
+    raw = mergeChangeSets(raw, next.value); cut = next.cut;
+  }
   const plan = sanitizePlan(raw, ctx);
   if (!plan.tasks.length) throw new Error("S.A.M. returned no task. Say more about what the project must achieve.");
   await checkRules(db, input.entity, plan).catch(() => {});

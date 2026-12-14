@@ -1,14 +1,14 @@
 "use server";
 import { syncReworkTask } from "@/lib/rework-pending";
 import { isKind } from "@/lib/task-kind";
-import { answerDecision, brief, judgeAssumption } from "@/lib/project-brief";
+import { answerDecision, brief, closeRisk, judgeAssumption, reopenRisk } from "@/lib/project-brief";
 import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getSession, basePost, type Session } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isCmm } from "@/lib/revisions";
-import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
+import { addDays, fr, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { instantiate, openFileForProjectTask, type Phase, type Project, type ProjectTemplate, type Task, type TaskStatus, type TemplateTask } from "@/lib/projects";
 import { openDraft } from "@/lib/revisions-server";
 import { daysBetween, standbyProjectFiles } from "@/lib/authority";
@@ -130,14 +130,23 @@ export async function updateTask(formData: FormData) {
   if (cmm || owner) {
     for (const k of ["title", "detail", "owner_role", "due", "days", "note", "link_ref", "phase_id"]) if (formData.has(k)) patch[k] = k === "days" ? (str(formData, k) ? Number(str(formData, k)) : null) : k === "owner_role" || k === "link_ref" ? opt(formData, k)?.toUpperCase() ?? null : opt(formData, k);
     if (formData.has("kind")) { const k = opt(formData, "kind"); patch.kind = isKind(k) ? k : null; } // PRJ-06 · empty = read from the title
-    if (formData.has("link_kind")) { const lk = opt(formData, "link_kind"); patch.link_kind = lk && ["manual", "authority_file", "certificate", "moc"].includes(lk) ? lk : null; if (!patch.link_kind) patch.link_id = null; }
+    // 14/12 · "none" (empty) removes the link: no object, no reference, nothing proposed to open any more
+    if (formData.has("link_kind")) { const lk = opt(formData, "link_kind"); patch.link_kind = lk && ["manual", "authority_file", "certificate", "moc"].includes(lk) ? lk : null; if (!patch.link_kind) { patch.link_id = null; patch.link_ref = null; } }
+    // 14/12 · a wording corrected by hand is kept by the next reworks of S.A.M.
+    const was = (v: unknown) => String(v ?? "").trim();
+    if ((["title", "detail", "link_kind", "link_ref"] as const).some((k) => k in patch && was(patch[k]) !== was(task[k]))) patch.owner_edited = true;
     if (formData.has("deps_edit")) {
-      const deps = formData.getAll("depends_on").map(String).filter((d) => d && d !== taskId);
-      await db.from("project_task_deps").delete().eq("task_id", taskId);
-      if (deps.length) await db.from("project_task_deps").insert(deps.map((d) => ({ task_id: taskId, depends_on: d })));
+      const deps = [...new Set(formData.getAll("depends_on").map(String).filter((d) => d && d !== taskId))];
+      const { data: ok } = deps.length ? await db.from("project_tasks").select("id").eq("project_id", p.id).in("id", deps) : { data: [] };
+      const keep = ((ok ?? []) as { id: string }[]).map((x) => x.id);
+      const del = await db.from("project_task_deps").delete().eq("task_id", taskId);
+      if (del.error) fail(`The "Depends on" could not be saved: ${del.error.message}`);
+      if (keep.length) { const ins = await db.from("project_task_deps").insert(keep.map((d) => ({ task_id: taskId, depends_on: d }))); if (ins.error) fail(`The "Depends on" could not be saved: ${ins.error.message}`); }
     }
   } else if (formData.has("note")) patch.note = opt(formData, "note");
-  await db.from("project_tasks").update(patch).eq("id", taskId);
+  // 14/12 · never fail silently: an error of the database is shown, not swallowed
+  const up = await db.from("project_tasks").update(patch).eq("id", taskId);
+  if (up.error) fail(`The task could not be saved: ${up.error.message}`);
   if (patch.status) await audit(db, s, p, `task_${patch.status}`, { task: task.title, reason: patch.not_needed_reason ?? null });
   paths(p.id);
 }
@@ -325,6 +334,28 @@ export async function answerDecisionLine(formData: FormData) {
   await syncReworkTask(db, p);
   paths(p.id);
   redirect(`/proj/boards/${p.id}#decisions`); // 11/12 · the page is drawn again at once with the answer
+}
+/** 14/12 (Guillaume, T7-AVG) · a risk that no longer applies is closed with its reason (it stays in the record, in « Closed »). */
+export async function closeRiskLine(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const i = Number(formData.get("i")); const why = String(formData.get("why") ?? "").trim();
+  if (!why) fail("Say why this risk no longer applies.");
+  const next = closeRisk(p.description ?? "", i, `${why} (${fr(today())})`); if (next === null) fail("This risk is no longer in the summary: reload the page.");
+  const up = await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id); if (up.error) fail(`Not saved: ${up.error.message}`);
+  await audit(db, s, p, "project_risk_closed", { line: i, risk: brief(p.description ?? "").risks[i], why: why.slice(0, 300) });
+  paths(p.id);
+  redirect(`/proj/boards/${p.id}#decisions`);
+}
+export async function reopenRiskLine(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const i = Number(formData.get("i"));
+  const next = reopenRisk(p.description ?? "", i); if (next === null) fail("This risk is no longer in the summary: reload the page.");
+  const up = await db.from("projects").update({ description: next, updated_at: new Date().toISOString() }).eq("id", p.id); if (up.error) fail(`Not saved: ${up.error.message}`);
+  await audit(db, s, p, "project_risk_reopened", { line: i, risk: brief(p.description ?? "").risks[i] });
+  paths(p.id);
+  redirect(`/proj/boards/${p.id}#decisions`);
 }
 async function judgeAssumptionLine(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));

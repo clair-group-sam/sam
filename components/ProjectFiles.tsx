@@ -1,4 +1,5 @@
 "use client";
+import { actionResult } from "@/lib/build-guard";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import SamBusy from "@/components/SamBusy";
@@ -21,18 +22,18 @@ export default function ProjectFiles({ id, entity, files, mayEdit }: { id: strin
       const a = Math.max(0, i - 70), b = Math.min(f.text.length, i + w.length + 90); return [{ f, hit: `${a ? "…" : ""}${f.text.slice(a, b).replace(/\s+/g, " ")}${b < f.text.length ? "…" : ""}` }]; });
   }, [q, files]);
   async function read(ids: string[]) {
-    for (const fid of ids) { setBusy(fid); const r = await readProjectFileText(id, fid).catch(() => ({ ok: false as const, error: "The reading took too long. Try again." })); if (!r.ok) setErr(r.error); }
+    for (const fid of ids) { setBusy(fid); const r = actionResult(await readProjectFileText(id, fid).catch(() => ({ ok: false as const, error: "The reading took too long. Try again." })), "Not read"); if (!r.ok) setErr(r.error); }
     setBusy(""); router.refresh();
   }
   async function put(list: FileList | null) {
     if (!list?.length) return; setErr(""); setBusy("upload");
     const fd = new FormData(); fd.set("id", id); for (const f of Array.from(list)) fd.append("file", f);
-    const r = await uploadProjectFiles(fd).catch(() => ({ ok: false as const, error: "Not sent: the documents are too large together (10 MB at most per sending)." }));
+    const r = actionResult(await uploadProjectFiles(fd).catch(() => ({ ok: false as const, error: "Not sent: the documents are too large together (10 MB at most per sending)." })), "Not sent");
     if (input.current) input.current.value = "";
     if (!r.ok) { setErr(r.error); setBusy(""); return; }
     router.refresh(); await read(r.ids);
   }
-  async function remove(fid: string, name: string) { if (!window.confirm(`Remove ${name} from the project? The file is deleted.`)) return; setBusy(fid); const r = await removeProjectFile(id, fid); if (!r.ok) setErr(r.error ?? "Not removed."); setBusy(""); router.refresh(); }
+  async function remove(fid: string, name: string) { if (!window.confirm(`Remove ${name} from the project? The file is deleted.`)) return; setBusy(fid); const r = actionResult(await removeProjectFile(id, fid).catch(() => undefined), "Not removed"); if (!r.ok) setErr(("error" in r && r.error) || "Not removed."); setBusy(""); router.refresh(); }
   const toRead = files.filter((f) => f.readable && !f.status).map((f) => f.id);
   const tag = (f: PFile) => f.status === "done" ? <span className="pill green">text read</span> : f.status === "partial" ? <span className="pill amber" title={f.note ?? ""}>text partly read</span> : f.status === "failed" ? <span className="pill red" title={f.note ?? ""}>not read</span> : f.readable ? <span className="pill">text not read</span> : null;
   return (

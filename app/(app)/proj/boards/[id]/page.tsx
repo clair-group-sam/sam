@@ -9,8 +9,8 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
-import { assumptionOf, brief, decisionOf } from "@/lib/project-brief";
+import { addTask, deleteTask, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { assumptionOf, brief, decisionOf, riskOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
 import ProjectFiles from "@/components/ProjectFiles";
@@ -156,7 +156,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               return <details className="pdraw" open={openA.length > 0}><summary>Assumptions {openA.length > 0 ? <span className="n">{openA.length}</span> : null}{openA.length > 0 ? <span className="pill amber">to review</span> : <span className="pill green">all reviewed</span>}</summary>
                 {openA.length > 0 && <ul>{openA.map((y) => <L key={y.i} x={y.x} i={y.i} />)}</ul>}
                 {doneA.length > 0 && <details className="pdone"><summary>Reviewed <span className="n">{doneA.length}</span></summary><ul>{doneA.map((y) => <L key={y.i} x={y.x} i={y.i} />)}</ul></details>}</details>; })()}
-            {b.risks.length > 0 && <details className="pdraw"><summary>Risks {n(b.risks)}</summary><ul>{b.risks.map((x, i) => <li key={i}>{x}</li>)}</ul></details>}
+            {b.risks.length > 0 && (() => { const K = b.risks.map((x, i) => ({ i, ...riskOf(x) })); const openR = K.filter((k) => !k.closed), doneR = K.filter((k) => k.closed);
+              // 14/12 (Guillaume) · a risk that no longer applies is closed with its reason, by hand or by a rework; it goes into « Closed »
+              return <details className="pdraw riskfold"><summary>Risks {openR.length > 0 ? <span className="n">{openR.length}</span> : <span className="pill green">all closed</span>}</summary>
+                {openR.length > 0 && <ul>{openR.map((k) => <li key={k.i}>{k.r}
+                  {mayEdit && <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Close this risk</summary><form action={closeRiskLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={k.i} /><input name="why" className="inp" maxLength={300} required placeholder="Why it no longer applies (e.g. access received 10/12)" style={{ flex: 1 }} /><button className="btn sm">Close</button></form></details>}</li>)}</ul>}
+                {doneR.length > 0 && <details className="pdone"><summary>Closed <span className="n">{doneR.length}</span></summary><ul>{doneR.map((k) => <li key={k.i}><s>{k.r}</s> <span className="pill green">closed</span>{k.why && <span className="mini block">{k.why}</span>}
+                  {mayEdit && <form action={reopenRiskLine} className="mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={k.i} /><button className="btn sm">Open again</button></form>}</li>)}</ul></details>}</details>; })()}
           </div>}
           {/* PRJ-04 · the plan reworked with the answers, once the project exists: S.A.M. proposes, the owner ticks */}
           {mayEdit && active && (b.decisions.length > 0 || b.assumptions.length > 0 || tasks.some((t) => t.answer)) && <ProjectRework auto={autoRework} pending={pendingN} id={p.id} entity={p.entity} answered={b.decisions.filter((x) => { const d = decisionOf(x); return !d.open && !!d.a; }).length} judged={b.assumptions.filter((x) => /^(confirm|reject|chang)/i.test(assumptionOf(x).v)).length} />}

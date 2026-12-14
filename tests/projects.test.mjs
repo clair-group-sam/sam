@@ -202,3 +202,97 @@ test("20 · every task has a reference <project code>-<number>, shown on the lin
 test("21 · the application cards say « Prepare the application (e-mail / Centrik TM-CAD …) »", () => {
   assert.match(page, /`Prepare the application \(\$\{au\?\.channel === "email" \? "e-mail"/); assert.doesNotMatch(page, /Prepare the e-mail for Claude|Prepare for Claude/);
 });
+
+/* ---- 14/12/2026 · T7-AVG, points constatés du 11 au 14/12 ---- */
+const rwlib = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8");
+const rwact = readFileSync(new URL("../app/(app)/proj/boards/rework-actions.ts", import.meta.url), "utf8");
+const rwui = readFileSync(new URL("../components/ProjectRework.tsx", import.meta.url), "utf8");
+const upd = actions.slice(actions.indexOf("export async function updateTask("), actions.indexOf("export async function deleteTask("));
+const P = (tasks) => ({ summary: "s", risks: [], assumptions: [], questions: [], phases: [{ key: "a", label: "A" }], tasks });
+const T = (key, x = {}) => ({ key, phase: "a", title: key, deps: [], ...x });
+
+test("22 · (1) « Depends on » is saved and an error is never swallowed; a started task takes a dependency the owner asks for", () => {
+  assert.match(upd, /if \(del\.error\) fail\(`The "Depends on" could not be saved/); assert.match(upd, /if \(ins\.error\) fail\(/);
+  assert.match(upd, /if \(up\.error\) fail\(`The task could not be saved/);
+  assert.match(upd, /\.eq\("project_id", p\.id\)\.in\("id", deps\)/, "only tasks of the same project");
+  // « Draft T7-AVG MEL » (in progress, locked) after « Compare EASA and Transport Canada MMEL »: the rework may add it
+  const cur = P([T("collect"), T("compare"), T("draft_mel", { deps: ["collect"] })]);
+  const out = mergeChanges(cur, { change: [{ key: "draft_mel", deps: ["collect", "compare"], title: "renamed", because: "owner asks", asked: true }] }, new Set(["draft_mel"]));
+  const t = out.tasks.find((x) => x.key === "draft_mel");
+  assert.deepEqual(t.deps, ["collect", "compare"]); assert.equal(t.title, "draft_mel", "a started task keeps its title");
+  assert.deepEqual(mergeChanges(cur, { change: [{ key: "draft_mel", deps: ["compare"], asked: false }] }, new Set(["draft_mel"])).tasks.find((x) => x.key === "draft_mel").deps, ["collect"], "not asked: a started task is not touched");
+  assert.match(rwlib, /if \(cur\.locked\.has\(t\.key\)\) \{ \/\/ started or done: only its "after" may change/);
+});
+
+test("23 · (2) « Linked object » set to none removes the link: kind, reference and object, nothing proposed to open", () => {
+  assert.match(upd, /if \(!patch\.link_kind\) \{ patch\.link_id = null; patch\.link_ref = null; \}/);
+  assert.match(page, /t\.link_kind === "manual" && !t\.link_id && canWork && open/, "the « open a revision » offer needs link_kind manual");
+});
+
+test("24 · (3) the summary of a rework is built on the tasks as they stand: status, done date, note, answer, decisions answered", () => {
+  assert.match(rwlib, /status: x\?\.status \?\? "todo", \.\.\.\(x\?\.done_at \? \{ done_on: x\.done_at \}/);
+  assert.match(rwlib, /note: cut\(x\?\.note, 240\)/); assert.match(rwlib, /answer: cut\(x\?\.answer, 240\)/); assert.match(rwlib, /decided, phases/);
+  assert.match(rwlib, /a task with status "done" is done/); assert.match(rwlib, /never on the previous summary/);
+  assert.match(rwlib, /const compact = compactOf\(cur, p\);/);
+});
+
+test("25 · (4) a title, detail or linked object corrected by hand is kept by the next reworks", () => {
+  assert.match(upd, /\["title", "detail", "link_kind", "link_ref"\][\s\S]*patch\.owner_edited = true/);
+  const mig = readFileSync(new URL("../supabase/migrations/20261214100000_task_owner_edited.sql", import.meta.url), "utf8");
+  assert.match(mig, /add column if not exists owner_edited boolean not null default false/); assert.match(mig, /B\.09 NCC MEL/);
+  const cur = P([T("mel", { title: "B.09 NCC MEL Global Express", detail: "hand", link_kind: "manual", link_ref: "MEL" })]);
+  const out = mergeChanges(cur, { change: [{ key: "mel", title: "B.09 MEL Global Express (CAT)", detail: "old", days: 4 }] }, new Set(), new Set(["mel"]));
+  assert.equal(out.tasks[0].title, "B.09 NCC MEL Global Express"); assert.equal(out.tasks[0].detail, "hand"); assert.equal(out.tasks[0].days, 4, "the rest may still change");
+  assert.equal(out.tasks[0].link_ref, "MEL");
+  assert.match(rwlib, /wording_kept: true/); assert.match(rwlib, /mergeChanges\(cur\.plan, raw, cur\.locked, cur\.wording\)/);
+  assert.match(rwact, /const keep = cur\.wording\.has\(c\.key\)/);
+});
+
+test("26 · (5) « Change nothing else »: each change says why and whether it was asked; what was not asked is apart and not ticked", async () => {
+  const { reasonsOf } = await import("../lib/plan-merge.ts");
+  const why = reasonsOf({ change: [{ key: "sm64a", because: "suggestion", asked: false }, { key: "mel", because: "owner: MEL after MMEL" }], drop: ["x", { key: "y", because: "z", asked: false }] });
+  assert.equal(why.get("sm64a").asked, false); assert.equal(why.get("mel").asked, true); assert.equal(why.get("x").asked, true); assert.equal(why.get("y").asked, false);
+  assert.match(rwlib, /When it says "change nothing else" \(or the like\), return NOTHING beyond it/);
+  assert.match(rwui, /setChg\(new Set\(x\.r\.change\.filter\(asked\)/); assert.match(rwui, /Not asked: suggestions of S\.A\.M\./);
+  assert.equal(mergeChanges(P([T("a"), T("b")]), { drop: [{ key: "b", because: "z" }] }, new Set()).tasks.length, 1, "drop as objects");
+});
+
+test("27 · (6) a risk is closed by hand or by a rework, with its reason, and stays closed", async () => {
+  const { closeRisk, reopenRisk, riskOf, mergeBrief } = await import("../lib/project-brief.ts");
+  const d = "Summary.\n\nRisks: Bombardier documentation arrives late\nSMAR slow";
+  const c = closeRisk(d, 0, "access received 10/12");
+  assert.equal(brief(c).risks[0], "Bombardier documentation arrives late [closed: access received 10/12]");
+  assert.deepEqual(riskOf(brief(c).risks[0]), { r: "Bombardier documentation arrives late", closed: true, why: "access received 10/12" });
+  assert.equal(brief(reopenRisk(c, 0)).risks[0], "Bombardier documentation arrives late");
+  // the rework lists it again: it stays closed; a risk the rework closes joins the closed ones
+  const m = mergeBrief(c, { summary: "New.", questions: [], assumptions: [], risks: ["Bombardier documentation arrives late", "SMAR slow"] }, [], [], []);
+  assert.deepEqual(brief(m).risks, ["SMAR slow", "Bombardier documentation arrives late [closed: access received 10/12]"]);
+  const m2 = mergeBrief(d, { summary: "New.", questions: [], assumptions: [], risks: ["SMAR slow"] }, [], [], [{ risk: "Bombardier documentation arrives late", because: "access received 10/12" }]);
+  assert.match(brief(m2).risks.join("|"), /Bombardier documentation arrives late \[closed: access received 10\/12\]/);
+  assert.match(actions, /export async function closeRiskLine\(/); assert.match(page, /Close this risk/); assert.match(page, /<summary>Closed <span className="n">/);
+  assert.match(rwlib, /"closed_risks":\[\{"risk"/); assert.match(rwact, /\(input\.closedRisks \?\? \[\]\)\.slice\(0, 8\)/);
+});
+
+test("28 · (7) « Apply what is ticked » never fails silently: no answer, an old build or a write error is said", async () => {
+  const { actionResult, markStale, STALE_MSG } = await import("../lib/build-guard.ts");
+  assert.deepEqual(actionResult({ ok: true }), { ok: true });
+  assert.equal(actionResult(undefined).ok, false); assert.match(actionResult(undefined, "Not applied").error, /Not applied: S\.A\.M\. gave no answer/);
+  markStale(); assert.equal(actionResult(undefined).error, STALE_MSG);
+  assert.match(rwui, /const x = actionResult\(await applyRework\(/); assert.match(rwui, /setErr\(`Nothing was applied\. \$\{x\.error\}`\)/);
+  assert.match(rwact, /if \(fails\.length\) return \{ ok: false, error: `Partly applied/);
+  const guard = readFileSync(new URL("../components/ActionGuard.tsx", import.meta.url), "utf8");
+  assert.match(guard, /document\.addEventListener\("submit", submit, true\)/); assert.match(guard, /fetch\("\/api\/health"/);
+  assert.match(readFileSync(new URL("../app/(app)/layout.tsx", import.meta.url), "utf8"), /<ActionGuard build=\{/);
+  assert.match(readFileSync(new URL("../app/api/health/route.ts", import.meta.url), "utf8"), /build: process\.env\.VERCEL_DEPLOYMENT_ID/);
+});
+
+test("29 · (8) an answer cut before its end is completed by further calls and merged, never left half", async () => {
+  const { parseLenientInfo, mergeChangeSets } = await import("../lib/plan-merge.ts");
+  const full = parseLenientInfo('{"add":[{"key":"a","title":"A"}]}'); assert.equal(full.cut, false);
+  const cut = parseLenientInfo('{"summary":"S","add":[{"key":"a","title":"A"},{"key":"b","title":"B"},{"key":"c","ti');
+  assert.equal(cut.cut, true); assert.deepEqual(cut.value.add.map((x) => x.key).slice(0, 2), ["a", "b"]);
+  const m = mergeChangeSets(cut.value, { add: [{ key: "b", title: "B" }, { key: "c", title: "C" }], change: [{ key: "z", days: 2 }] });
+  assert.deepEqual(m.add.filter((x) => x.title).map((x) => x.key), ["a", "b", "c"], "no double"); assert.equal(m.summary, "S"); assert.equal(m.change.length, 1);
+  assert.match(rwlib, /YOUR PREVIOUS ANSWER WAS CUT BEFORE ITS END/); assert.match(rwlib, /if \(!wasCut\) break;/);
+  assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /for \(let round = 1; cut && round < 4; round\+\+\)/);
+});

@@ -9,6 +9,7 @@ import { sanitizePlan, type Plan } from "@/lib/project-plan";
 import { isKind } from "@/lib/task-kind";
 import { syncReworkTask } from "@/lib/rework-pending";
 import type { Judged, Settled } from "@/lib/project-brief";
+import type { ClosedRisk } from "@/lib/project-rework";
 import { briefAfter, currentPlan, diff, ownerFeedback, reworkPlan, type Rework } from "@/lib/project-rework";
 
 /* PRJ-04 · rework of an existing project with the owner's answers: the proposal, then what the owner ticked. */
@@ -34,12 +35,12 @@ export async function proposeRework(id: string, extra?: string): Promise<{ ok: t
     const { data: born } = await db.from("audit_log").select("after").eq("object_type", "project").eq("object_id", p.id).eq("action", "project_created_from_sam_plan").order("at", { ascending: false }).limit(1);
     const first = (((born ?? []) as { after: { goal?: string; context?: string } | null }[])[0]?.after ?? {}) as { goal?: string; context?: string };
     const r = await reworkPlan(db, { personId: s.person?.id ?? null }, p, cur, [first.goal ? `What the project must achieve: ${first.goal}` : "", first.context ? `Context: ${first.context}` : "", fb.text, more ? `The owner also asks: ${more}` : ""].filter(Boolean).join("\n"));
-    return { ok: true, r: { plan: r.plan, settled: r.settled, judged: r.judged, ...diff(cur, r.plan), summaryBefore: cur.plan.summary, model: r.model } };
+    return { ok: true, r: { plan: r.plan, settled: r.settled, judged: r.judged, closedRisks: r.closedRisks, ...diff(cur, r.plan, r.why), summaryBefore: cur.plan.summary, model: r.model, rounds: r.rounds } };
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "S.A.M. could not rework the plan." }; }
 }
 
 /** What the owner ticked is written: tasks added, changed, set to Not needed; the summary, when asked. */
-export async function applyRework(input: { id: string; plan: Plan; add: string[]; change: string[]; drop: string[]; summary: boolean; model?: string; settled?: Settled[]; judged?: Judged[] }): Promise<{ ok: true; done: { added: number; changed: number; dropped: number } } | { ok: false; error: string }> {
+export async function applyRework(input: { id: string; plan: Plan; add: string[]; change: string[]; drop: string[]; summary: boolean; model?: string; settled?: Settled[]; judged?: Judged[]; closedRisks?: ClosedRisk[] }): Promise<{ ok: true; done: { added: number; changed: number; dropped: number } } | { ok: false; error: string }> {
   const g = await guard(String(input.id)); if (!g) return { ok: false, error: "Not allowed, or the project is closed." };
   const { s, db, p } = g;
   const next = sanitizePlan(input.plan, null); const cur = await currentPlan(db, p); const d = diff(cur, next); // recomputed here: only what is still true is applied
@@ -66,26 +67,31 @@ export async function applyRework(input: { id: string; plan: Plan; add: string[]
     if (error || !data) return { ok: false, error: error?.message ?? "A task could not be added." };
     idOf.set(t.key, (data as { id: string }).id);
   }
+  const fails: string[] = []; // 14/12 · never silent: each write is checked, and what failed is said
   for (const c of change) {
     const t = next.tasks.find((x) => x.key === c.key), id = idOf.get(c.key); if (!t || !id) continue;
-    await db.from("project_tasks").update({ title: t.title, detail: t.detail ?? null, source: t.basis ?? t.source ?? null, owner_role: t.owner_role ?? null, days: t.days ?? null, phase_id: await phaseOf(t.phase), updated_at: now }).eq("id", id);
+    if (cur.locked.has(c.key)) continue; // started or done: only its "after" (below)
+    const keep = cur.wording.has(c.key); // wording corrected by hand: kept
+    const { error } = await db.from("project_tasks").update({ ...(keep ? {} : { title: t.title, detail: t.detail ?? null }), source: t.basis ?? t.source ?? null, owner_role: t.owner_role ?? null, days: t.days ?? null, phase_id: await phaseOf(t.phase), updated_at: now }).eq("id", id);
+    if (error) fails.push(`${c.title}: ${error.message}`);
   }
   // "after": the tasks added and changed take the dependencies of the plan, on tasks that exist
   for (const key of [...add.map((t) => t.key), ...change.map((c) => c.key)]) {
     const t = next.tasks.find((x) => x.key === key), id = idOf.get(key); if (!t || !id) continue;
-    await db.from("project_task_deps").delete().eq("task_id", id);
+    const del = await db.from("project_task_deps").delete().eq("task_id", id); if (del.error) { fails.push(`${t.title}: ${del.error.message}`); continue; }
     const rows = [...new Set(t.deps ?? [])].map((k) => idOf.get(k)).filter((x): x is string => !!x && x !== id).map((x) => ({ task_id: id, depends_on: x }));
-    if (rows.length) await db.from("project_task_deps").insert(rows);
+    if (rows.length) { const ins = await db.from("project_task_deps").insert(rows); if (ins.error) fails.push(`${t.title}: ${ins.error.message}`); }
   }
   const why = `Plan reworked on ${fr(today())} with the owner's answers: no longer needed`;
-  for (const x of drop) { const id = idOf.get(x.key); if (id) await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: why, updated_at: now }).eq("id", id).eq("status", "todo"); }
+  for (const x of drop) { const id = idOf.get(x.key); if (!id) continue; const { error } = await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: x.because ? `${why}: ${x.because}`.slice(0, 500) : why, updated_at: now }).eq("id", id).eq("status", "todo"); if (error) fails.push(`${x.title}: ${error.message}`); }
   const patch: Record<string, unknown> = { updated_at: now };
-  if (input.summary) patch.description = briefAfter(p, next, (input.settled ?? []).slice(0, 12), (input.judged ?? []).slice(0, 12));
-  await db.from("projects").update(patch).eq("id", p.id);
+  if (input.summary) patch.description = briefAfter(p, next, (input.settled ?? []).slice(0, 12), (input.judged ?? []).slice(0, 12), (input.closedRisks ?? []).slice(0, 8));
+  const pu = await db.from("projects").update(patch).eq("id", p.id); if (pu.error) fails.push(`summary: ${pu.error.message}`);
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity: p.entity, object_type: "project", object_id: p.id, action: "project_reworked_with_sam", before: input.summary ? { description: p.description } : null,
-    after: { model: String(input.model ?? "").slice(0, 80), added: add.map((t) => t.title), changed: change.map((c) => ({ task: c.title, what: c.what })), not_needed: drop.map((x) => x.title), summary_updated: !!input.summary, proposed: { add: d.add.length, change: d.change.length, drop: d.drop.length } } });
+    after: { model: String(input.model ?? "").slice(0, 80), added: add.map((t) => t.title), changed: change.map((c) => ({ task: c.title, what: c.what })), not_needed: drop.map((x) => x.title), summary_updated: !!input.summary, risks_closed: input.summary ? (input.closedRisks ?? []).map((x) => x.risk) : [], proposed: { add: d.add.length, change: d.change.length, drop: d.drop.length } } });
   await syncReworkTask(db, p);
   revalidatePath("/proj/boards"); revalidatePath(`/proj/boards/${p.id}`); revalidatePath("/home/tasks");
+  if (fails.length) return { ok: false, error: `Partly applied; not saved: ${fails.slice(0, 4).join(" | ")}. Reload the page and check.` };
   return { ok: true, done: { added: add.length, changed: change.length, dropped: drop.length } };
 }
 
