@@ -1443,3 +1443,10 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 
 /* 14/12 · a task that waits for another can still be started (Later + Start now) */
 .startearly{display:inline}.startearly .btn{margin-left:6px}
+/* 14/12 · documents of the project: a fold, and a small red cross to remove */
+.pfiles>summary::-webkit-details-marker{display:none}
+.pfiles .pfchev{display:inline-block;transition:transform .15s;color:var(--slate6)}
+.pfiles[open] .pfchev{transform:rotate(90deg)}
+.pfiles:not([open])>summary{border-bottom:0}
+.pfx{border:0;background:none;color:var(--red, #c0392b);font-size:18px;line-height:1;padding:2px 6px;border-radius:4px;cursor:pointer}
+.pfx:hover{background:var(--red-s, #fdecea)}.pfx:disabled{opacity:.4;cursor:default}

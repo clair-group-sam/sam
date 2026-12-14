@@ -5,6 +5,7 @@ import { answerDecision, brief, closeRisk, judgeAssumption, reopenRisk } from "@
 import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { isCompliancePost } from "@/lib/compliance-posts";
 import { getSession, basePost, type Session } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isCmm } from "@/lib/revisions";
@@ -35,7 +36,7 @@ async function audit(db: Db, s: Session, p: Project, action: string, after: unkn
 }
 /** A task may be worked by the project owner, Compliance, or the holder (or deputy) of the task's post. */
 function mayWork(s: Session, cmm: boolean, owner: boolean, t: Task): boolean {
-  if (cmm || owner) return true;
+  if (cmm || owner || isCompliancePost(s.roles.map(basePost))) return true; // 14/12 · the compliance may start any task
   if (t.owner_person) return s.person?.id === t.owner_person;
   return !!t.owner_role && s.roles.map(basePost).includes(basePost(t.owner_role));
 }

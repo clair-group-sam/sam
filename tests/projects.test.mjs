@@ -303,3 +303,12 @@ test("30 · a task that waits for another (Later) can still be started: « Start
   assert.doesNotMatch(st, /openDeps|depends_on/, "the server does not refuse a task whose predecessors are open");
   assert.match(st, /if \(up\.error\) fail\(/);
 });
+
+test("31 · the compliance may start any task; the documents of the project fold; a red cross removes a document", async () => {
+  const { isCompliancePost } = await import("../lib/compliance-posts.ts");
+  assert.equal(isCompliancePost(["CMM"]), true); assert.equal(isCompliancePost(["CMS"]), true); assert.equal(isCompliancePost(["NPFO", "CREW"]), false);
+  assert.match(actions, /if \(cmm \|\| owner \|\| isCompliancePost\(s\.roles\.map\(basePost\)\)\) return true;/);
+  assert.match(page, /const mayWork = \(t: Task\) => mayEdit \|\| compliance \|\|/);
+  const pf = readFileSync(new URL("../components/ProjectFiles.tsx", import.meta.url), "utf8");
+  assert.match(pf, /<details className="card mb-4 pfiles"/); assert.match(pf, /className="pfx"[^\n]*>×<\/button>/); assert.doesNotMatch(pf, />remove<\/button>/);
+});

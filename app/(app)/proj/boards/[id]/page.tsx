@@ -2,6 +2,7 @@ import { DeleteTest } from "@/components/DeleteTest";
 import { isTestData as isTestObj } from "@/lib/testdata";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { isCompliancePost } from "@/lib/compliance-posts";
 import { getSession, basePost } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { PageHeader, Metric } from "@/components/Page";
@@ -54,7 +55,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const owner = p.owner_person ? s.person?.id === p.owner_person : !!p.owner_role && s.roles.map(basePost).includes(basePost(p.owner_role));
   const active = p.status === "open" || p.status === "on_hold";
   const mayEdit = (cmm || owner) && p.status !== "cancelled";
-  const mayWork = (t: Task) => mayEdit || (t.owner_person ? s.person?.id === t.owner_person : !!t.owner_role && s.roles.map(basePost).includes(basePost(t.owner_role)));
+  const compliance = isCompliancePost(s.roles.map(basePost)); // 14/12 · the compliance may start any task, even one that is not theirs
+  const mayWork = (t: Task) => mayEdit || compliance || (t.owner_person ? s.person?.id === t.owner_person : !!t.owner_role && s.roles.map(basePost).includes(basePost(t.owner_role)));
   const proj = projectDates(tasks, deps, p.started_at);
   const pr = progress(tasks);
   const end = projectedEnd(tasks, proj);
