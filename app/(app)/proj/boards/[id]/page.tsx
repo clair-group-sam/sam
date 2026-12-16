@@ -179,7 +179,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     const line2 = (open && (openDs.length > 0 || readyIds.has(t.id))) || lk || app || t.answer || t.status === "not_needed" || more || (t.checks ?? []).length > 0;
     // 17/12 (Guillaume) · as clear as the Monday board: one row per task, the same columns for all, the status as a coloured pill;
     // everything else (waits for, note, linked object, answer) in « ⋯ »
-    const st = t.status === "done" ? ["Done", "done"] : t.status === "not_needed" ? ["Not needed", "nn"] : t.status === "blocked" ? ["Blocked", "blk"] : going ? ["In progress", "ip"] : later ? ["Waiting", "wt"] : ["To do", "todo"];
+    const st = t.status === "done" ? ["Done", "mp-done"] : t.status === "not_needed" ? ["Not needed", "mp-nn"] : t.status === "blocked" ? ["Blocked", "mp-blk"] : going ? ["In progress", "mp-ip"] : later ? ["Waiting", "mp-wt"] : ["To do", "mp-todo"];
     const stTip = [later || openDs.length ? `Waits for: ${openDs.map((d) => d.title).join(", ")}` : "", lk?.hint ? `${lk.label}: ${lk.hint}` : "", t.status === "not_needed" && t.not_needed_reason ? `Not needed: ${t.not_needed_reason}` : ""].filter(Boolean).join("\n");
     return (
       <div key={t.id} id={`t-${t.id}`} className={"mrow" + (t.status === "done" ? " isdone" : t.status === "not_needed" ? " muted" : "") + (pj.late && open ? " islate" : "")}>
@@ -265,8 +265,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     const up = upstream(a.id, deps, byId).filter((t) => t.status !== "not_needed"); const filed = !!(a.sent_at || f?.submitted_at || granted);
     // 17/12 (Guillaume) · one row per form, as on the Monday board: form · title · post · preparation · sent? · date · one action; the rest in « ⋯ »
     const ft = r.filing; const fw = ft ? mayWork(ft) && active : false;
-    const prep = off ? ["NA", "nn"] : !ft ? ["No task", "wt"] : ft.status === "done" ? ["Ready", "done"] : ft.status === "todo" ? (proj.get(ft.id)?.openDeps.length ? ["Waiting", "wt"] : ["To do", "todo"]) : ["In progress", "ip"];
-    const sentL = off ? ["NA", "nn"] : granted ? ["Granted", "done"] : r.step === "With the authority" ? ["With authority", "ip"] : r.step === "Filed" ? [`Sent${a.sent_at || f?.submitted_at ? ` ${fr((a.sent_at ?? f?.submitted_at)!)}` : ""}`, "sent"] : ["Pending", "todo"];
+    const prep = off ? ["NA", "mp-nn"] : !ft ? ["No task", "mp-wt"] : ft.status === "done" ? ["Ready", "mp-done"] : ft.status === "todo" ? (proj.get(ft.id)?.openDeps.length ? ["Waiting", "mp-wt"] : ["To do", "mp-todo"]) : ["In progress", "mp-ip"];
+    const sentL = off ? ["NA", "mp-nn"] : granted ? ["Granted", "mp-done"] : r.step === "With the authority" ? ["With authority", "mp-ip"] : r.step === "Filed" ? [`Sent${a.sent_at || f?.submitted_at ? ` ${fr((a.sent_at ?? f?.submitted_at)!)}` : ""}`, "mp-sent"] : ["Pending", "mp-todo"];
     const act = off || granted || !active ? null
       : ft && fw && ft.status === "todo" ? <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={ft.id} /><button type="submit" formAction={setTaskInProgress} className="btn sm" title={`Start « ${ft.title} »`}>Start</button></form>
       : ft && fw && ft.status !== "done" && ft.status !== "not_needed" ? <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={ft.id} /><button type="submit" formAction={setTaskDone} className="btn sm primary" title={`« ${ft.title} » done`}>Mark ready</button></form>
@@ -318,7 +318,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div className="mc-title"><span className="xtag" title={x.dir}>{x.dir === "Received" ? "In" : "Q"}</span><span className="tt" title={[x.subject, x.question].filter(Boolean).join("\n")}>{x.subject}</span>{x.docs.length > 0 && <span className="tclip"><Icon name="clip" size={12} /> {x.docs.length}</span>}{x.others.map((o) => <a key={o} className="ftwin" href={`#auth-${o}`}>also {o}</a>)}</div>
       <div className="mc-ref mono">{tk ? taskRef(p.code, tk.num) : ""}</div>
       <div className="mc-post">{x.owner ?? "—"}</div>
-      <div className="mc-st"><span className={"mpill " + (x.status === "Answered" ? "done" : x.status === "Asked" ? "ip" : "todo")}>{x.status}</span></div>
+      <div className="mc-st"><span className={"mpill " + (x.status === "Answered" ? "mp-done" : x.status === "Asked" ? "mp-ip" : "mp-todo")}>{x.status}</span></div>
       <div className="mc-ans" title={x.answer ?? undefined}>{x.answer ?? ""}</div>
       <div className="mc-date">{x.date ? fr(x.date) : ""}</div>
       <div className="mc-act">{act}</div>
