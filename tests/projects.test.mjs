@@ -549,3 +549,11 @@ test("55 · (5) the applications move without loss and no status changes; the ol
   assert.doesNotMatch(mig16, /status\s*=/, "the migration changes no status");
   assert.match(board16, /const apps = tasks\.filter\(\(t\) => t\.link_kind === "authority_file"\)/, "the same data: the applications of the project");
 });
+
+test("56 · T7-AVG: SM 113 / SM 01 + SM 01A / SM 27 split; SM 04 · 05 · 06 · 30 · 138 one application, only if untouched; no status changes", () => {
+  const m = readFileSync(new URL("../supabase/migrations/20261216180000_t7avg_forms_regroup.sql", import.meta.url), "utf8");
+  assert.match(m, /'SM 113: Change of Aircraft Details'/); assert.match(m, /'SM 01, SM 01A: Registration of Aircraft/); assert.match(m, /'SM 27: Domiciled Representative'/);
+  assert.match(m, /and not exists \(select 1 from public\.project_tasks where id = any\(others\) and \(link_id is not null or sent_at is not null or status <> 'todo'\)\)/);
+  assert.match(m, /update public\.project_task_files set task_id = g\.id where task_id = any\(others\)/, "documents kept");
+  assert.doesNotMatch(m.replace(/status = 'todo'|status <> 'todo'|a\.status/g, ""), /set status|status =/, "no status set");
+});
