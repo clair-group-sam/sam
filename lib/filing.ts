@@ -36,7 +36,7 @@ export function filingTitle(app: { title: string; link_ref?: string | null }, au
   const { plate } = plateOf(app.title, app.link_ref ?? authority);
   return `Prepare and file ${plate} to ${authority}: ${appName(app.title, app.link_ref ?? authority)}`.slice(0, 200);
 }
-const FILING = /^(prepare|file|submit|send|lodge|apply)\b/i;
+const FILING = /^(file|submit|send|lodge)\b/i; // « Prepare … » tasks are the preparation the application waits for, not its filing (16/12, T7AVG-021)
 export type FilingRow = { app: FTask; mode: "linked" | "link" | "create"; task?: FTask };
 /** For each application: its filing task when one is linked; else a task right next to it (it waits for the application, or the
  *  application waits for it) whose title says it files something, to link; else a task to create. One task per application. */
@@ -45,8 +45,11 @@ export function filingPlan(tasks: FTask[], deps: FDep[]): FilingRow[] {
   for (const a of apps) { const t = tasks.find((x) => x.for_app === a.id); if (t) { used.add(t.id); out.push({ app: a, mode: "linked", task: t }); } }
   for (const a of apps) {
     if (out.some((r) => r.app.id === a.id)) continue;
-    const near = new Set([...deps.filter((d) => d.depends_on === a.id).map((d) => d.task_id), ...deps.filter((d) => d.task_id === a.id).map((d) => d.depends_on)]);
-    const cand = tasks.find((x) => near.has(x.id) && !used.has(x.id) && x.link_kind !== "authority_file" && !x.for_app && FILING.test(x.title.trim()));
+    // a task that files and waits for the application (« File San Marino CofA ») or, before it, one that files one of its forms
+    const after = new Set(deps.filter((d) => d.depends_on === a.id).map((d) => d.task_id)), before = new Set(deps.filter((d) => d.task_id === a.id).map((d) => d.depends_on));
+    const forms = formsOf(a.title).map((f) => f.toUpperCase());
+    const ok = (x: FTask) => !used.has(x.id) && x.link_kind !== "authority_file" && !x.for_app && FILING.test(x.title.trim());
+    const cand = tasks.find((x) => after.has(x.id) && ok(x)) ?? tasks.find((x) => before.has(x.id) && ok(x) && forms.some((f) => x.title.toUpperCase().includes(f)));
     if (cand) { used.add(cand.id); out.push({ app: a, mode: "link", task: cand }); } else out.push({ app: a, mode: "create" });
   }
   return apps.map((a) => out.find((r) => r.app.id === a.id)!);

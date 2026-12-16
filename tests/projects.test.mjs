@@ -380,9 +380,9 @@ test("38 · (1.1, 1.2) each application gets exactly one task « Prepare and fil
   const tasks = [A("011", "SM 113, SM 01, SM 01A, SM 27: change of owner and operator"), T("013", "File updated San Marino registration documents for T7-AVG"),
     A("022", "SM 02: Certificate of airworthiness application"), T("023", "File San Marino CofA for T7-AVG"),
     A("015", "SM 64A: Nominated Airworthiness Coordinator", { owner_role: "NPCA" }), T("x", "Sign San Marino CAMO contract"),
-    A("021", "SM 09, SM 76A, SM 100: Equipment forms"), A("038", "SM 16: Licence validation for engineers", { status: "not_needed" }),
+    A("021", "SM 09, SM 76A, SM 100: Equipment forms"), T("pk", "Prepare CAP 08 App 1 inspection pack: AD, SB and STC lists"), A("038", "SM 16: Licence validation for engineers", { status: "not_needed" }),
     T("f48", "Prepare and file TrustFlight", { for_app: "048" }), A("048", "Electronic technical log prior acceptance")];
-  const deps = [{ task_id: "013", depends_on: "011" }, { task_id: "023", depends_on: "022" }, { task_id: "015", depends_on: "x" }];
+  const deps = [{ task_id: "013", depends_on: "011" }, { task_id: "023", depends_on: "022" }, { task_id: "015", depends_on: "x" }, { task_id: "021", depends_on: "pk" }]; // pk: a preparation, not the filing
   const plan = filingPlan(tasks, deps);
   assert.equal(plan.length, 6, "one line per application, the one not needed included");
   const m = Object.fromEntries(plan.map((r) => [r.app.id, `${r.mode}:${r.task?.id ?? ""}`]));
@@ -467,4 +467,6 @@ test("47 · (2.9) the forms of a task are put in the page only when its menu is 
   const row = page.slice(page.indexOf("const taskRow = (t: Task) =>"), page.indexOf("return (\n    <>"));
   assert.ok(row.indexOf('<form action={updateTask} className="grid grid-cols-6') > row.indexOf("<Lazy "), "the edit form is inside the lazy menu");
   assert.match(css16, /\.trow\.t3 \.tl1\{display:flex/);
+  assert.match(css16, /\.trow\.t3 \.tl2\{flex-wrap:nowrap;overflow:hidden;white-space:nowrap\}/, "the second line stays one line (16/12, checked on T7AVG-029/055)");
+  assert.match(css16, /\.trow\.t3 \.tact \.btn,[^{]*\{padding:3px 11px/, "the action does not make the first line taller");
 });

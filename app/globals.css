@@ -1490,3 +1490,9 @@ details.dept>summary .dnext{color:var(--slate6)}
 .appc details.appwhat>summary{cursor:pointer;list-style:none}.appc details.appwhat>summary::-webkit-details-marker{display:none}
 .filingfix{border:1px solid var(--amber-line);background:var(--amber-s);border-radius:var(--r);padding:8px 10px}.filingfix>summary{cursor:pointer}
 @media (max-width:900px){.trow.t3 .tl1{flex-wrap:wrap}.trow.t3 .tl1 .tt{white-space:normal}}
+.trow.t3 .tact .btn,.trow.t3 .tact summary.btn{padding:3px 11px;font-size:12.5px;line-height:18px;white-space:nowrap;min-height:0}
+.trow.t3 .tl1>.tmenu>summary{height:24px;line-height:22px}
+.trow.t3 .tl2{flex-wrap:nowrap;overflow:hidden;white-space:nowrap}.trow.t3 .tl2>*{flex:none}
+.trow.t3 .tl2>.objlink{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis}
+.trow.t3 .tl2>.tnote{flex:1 1 0;min-width:60px}
+.trow.t3 .tl2:has(.tnote[open]),.trow.t3 .tl2:has(.askdone[open]){flex-wrap:wrap;white-space:normal;overflow:visible}
