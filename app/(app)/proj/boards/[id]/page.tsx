@@ -186,7 +186,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <div className="mc-title"><span className="ktag" style={{ ["--kc" as string]: TASK_KIND[k].color }} title={t.kind ? TASK_KIND[k].label : `${TASK_KIND[k].label} (read from the title)`}>{TASK_KIND[k].label}</span><span className="tt" title={[t.title, t.detail, t.note ? `Note: ${t.note}` : ""].filter(Boolean).join("\n")}>{t.title}</span>{tf.length > 0 && <span className="tclip" title={tf.map((f) => f.name).join(", ")}><Icon name="clip" size={12} /> {tf.length}</span>}{(t.note || t.answer) && <span className="mnote" title={[t.answer ? `Answer: ${t.answer}` : "", t.note ? `Note: ${t.note}` : ""].filter(Boolean).join("\n")}>✎</span>}</div>
         <div className="mc-ref mono">{ref}</div>
         <div className="mc-post">{t.owner_person ? nameOf.get(t.owner_person) : t.owner_role ?? "—"}</div>
-        <div className="mc-st"><span className={"mpill " + st[1]} title={stTip || undefined}>{st[0]}{lk?.hint && open ? " •" : ""}</span></div>
+        <div className="mc-st"><span className={"stpill " + st[1]} title={stTip || undefined}>{st[0]}{lk?.hint && open ? " •" : ""}</span></div>
         <div className={"mc-date" + (pj.late && open ? " red" : "")} title={t.status === "done" ? undefined : `${fr(pj.start)} → ${fr(pj.end)}${t.days ? `, ${t.days} d` : ""}${t.due ? ", fixed date" : ""}`}>{pj.critical && open && <span className="crit" title="Critical path: a day lost here moves the end of the project"><Icon name="bolt" size={11} /></span>}{t.status === "done" ? fr(t.done_at) : t.status === "not_needed" ? "" : fr(pj.end)}</div>
         <div className="mc-act">{action}</div>
         <div className="mc-more">
@@ -276,8 +276,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <div className="mc-title"><span className="fplate mono">{r.plate}</span><span className="tt" title={[r.title, r.object, a.detail].filter(Boolean).join("\n")}>{r.title}</span>{r.docs.length > 0 && <span className="tclip" title={r.docs.map((d) => d.name).join(", ")}><Icon name="clip" size={12} /> {r.docs.length}</span>}{r.twins.map((x) => <a key={x.id} className="ftwin" href={`#a-${x.id}`} title={`The same subject with ${authName(x.authority)}`}>also {x.authority}</a>)}</div>
         <div className="mc-ref mono">{taskRef(p.code, a.num)}</div>
         <div className="mc-post">{r.post}</div>
-        <div className="mc-st"><span className={"mpill " + prep[1]} title={ft ? `${ft.title} (${STATUS_LABEL[ft.status]})` : "No task « Prepare and file » yet"}>{prep[0]}</span></div>
-        <div className="mc-st"><span className={"mpill " + sentL[1]} title={off && a.not_needed_reason ? `Not needed: ${a.not_needed_reason}` : undefined}>{sentL[0]}</span></div>
+        <div className="mc-st"><span className={"stpill " + prep[1]} title={ft ? `${ft.title} (${STATUS_LABEL[ft.status]})` : "No task « Prepare and file » yet"}>{prep[0]}</span></div>
+        <div className="mc-st"><span className={"stpill " + sentL[1]} title={off && a.not_needed_reason ? `Not needed: ${a.not_needed_reason}` : undefined}>{sentL[0]}</span></div>
         <div className="mc-date">{!off && !granted && r.send && r.step !== "Filed" ? fr(r.send) : ""}</div>
         <div className="mc-act">{act}</div>
         <div className="mc-more"><Lazy className="more tmenu" summary="⋯" title="Pieces, waits for, documents, actions"><div className="morepanel">
@@ -318,7 +318,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div className="mc-title"><span className="xtag" title={x.dir}>{x.dir === "Received" ? "In" : "Q"}</span><span className="tt" title={[x.subject, x.question].filter(Boolean).join("\n")}>{x.subject}</span>{x.docs.length > 0 && <span className="tclip"><Icon name="clip" size={12} /> {x.docs.length}</span>}{x.others.map((o) => <a key={o} className="ftwin" href={`#auth-${o}`}>also {o}</a>)}</div>
       <div className="mc-ref mono">{tk ? taskRef(p.code, tk.num) : ""}</div>
       <div className="mc-post">{x.owner ?? "—"}</div>
-      <div className="mc-st"><span className={"mpill " + (x.status === "Answered" ? "mp-done" : x.status === "Asked" ? "mp-ip" : "mp-todo")}>{x.status}</span></div>
+      <div className="mc-st"><span className={"stpill " + (x.status === "Answered" ? "mp-done" : x.status === "Asked" ? "mp-ip" : "mp-todo")}>{x.status}</span></div>
       <div className="mc-ans" title={x.answer ?? undefined}>{x.answer ?? ""}</div>
       <div className="mc-date">{x.date ? fr(x.date) : ""}</div>
       <div className="mc-act">{act}</div>

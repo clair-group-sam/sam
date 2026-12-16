@@ -104,7 +104,7 @@ test("11 · applications in the order they are sent, those not needed at the bot
 test("12 · a task in progress is highlighted in light orange, a done one in green", () => {
   assert.match(page, /going \? \["In progress", "mp-ip"\]/); // 17/12 · a coloured status pill, as on Monday
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.mpill\.mp-ip\{background:#fdab3d\}/); assert.match(css, /\.mpill\.mp-done\{background:#00c875\}/); // mp-: a class « todo » is hidden elsewhere in the CSS 
+  assert.match(css, /\.stpill\.mp-ip\{background:#fdab3d\}/); assert.match(css, /\.stpill\.mp-done\{background:#00c875\}/); // stpill / mp-: « mpill » and « todo » are taken elsewhere in the CSS (menu) 
 });
 
 test("13 · each task has a type (tag and filter), given by S.A.M. or read from its title", () => {
