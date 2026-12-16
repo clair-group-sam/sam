@@ -591,3 +591,11 @@ test("59 · (16/12) lessons learned drafted by S.A.M. at closure; « New project
   { const pa = readFileSync(new URL("../components/ProjectActions.tsx", import.meta.url), "utf8"); assert.match(pa, />New project from this one…<\/span>/); assert.match(pa, />Save as template…<\/span>/); } assert.match(page, /defaultValue=\{p\.lessons \?\? \(mayEdit \? rexDraft : ""\)\}/);
   assert.match(actions, /if \(to === "closed"\) redirect\(`\/proj\/boards\/\$\{p\.id\}#lessons`\)/);
 });
+
+test("60 · (16/12) aircraft templates say CAT or NCC: new type, type already operated and removal, each in CAT and in NCC", () => {
+  const m = readFileSync(new URL("../supabase/migrations/20261216200000_aircraft_templates_cat_ncc.sql", import.meta.url), "utf8");
+  for (const n of ["Aircraft addition — new type — CAT", "Aircraft addition — type already operated — CAT", "Aircraft addition — new type — NCC", "Aircraft addition — type already operated — NCC", "Aircraft removal — CAT", "Aircraft removal — NCC"]) assert.ok(m.includes(`'${n}'`), n);
+  assert.match(m, /"title": "NCC declaration \(aircraft added, SPA declared\)"[^}]*"link_kind": "authority_file", "link_ref": "NCC"/);
+  assert.match(m, /"title": "NCC declaration — aircraft removed"/); assert.match(m, /"title": "Operations specifications variation — removal"/);
+  assert.doesNotMatch(m.replace("', fees recorded'", ""), /fees/i, "no fees in projects");
+});
