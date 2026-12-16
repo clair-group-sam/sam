@@ -1455,3 +1455,38 @@ main .tbl td.mono,main .tbl td.due{white-space:nowrap}
 .lkhint:not(.ns){color:var(--green-ink);background:var(--green-s);border-color:var(--green-line, var(--line))}
 .stlog ul{margin:4px 0 0 14px;list-style:disc}.stlog li{margin:2px 0}
 .btn.danger{color:var(--red, #c0392b);border-color:var(--red-line, #e6b0aa)}
+/* 16/12 (Guillaume) · projects: one short line per task, one action, the rest in « ⋯ »; sections that say where they stand */
+.trow.t3{display:block;padding:8px 16px}
+.trow.t3 .tl1{display:flex;align-items:center;gap:4px 10px;flex-wrap:nowrap;min-width:0}
+.trow.t3 .tl1 .tt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.trow.t3 .tl1 .ktag{flex:none}
+.trow.t3 .tl1>.tref,.trow.t3 .tl1>.post,.trow.t3 .tl1>.tdate,.trow.t3 .tl1>.crit,.trow.t3 .tl1>.tclip{flex:none;font-size:12.5px;color:var(--slate6);white-space:nowrap}
+.trow.t3 .tl1>.post{font-family:var(--mono, ui-monospace, monospace);font-size:12px}
+.trow.t3 .tl1>.tdate.red{color:var(--state-red, #c0392b);font-weight:650}.trow.t3 .tl1>.tdate.green{color:var(--green-ink)}
+.trow.t3 .crit{color:var(--amber-ink, #8a5a00);font-weight:600}
+.trow.t3 .tact{margin-left:auto;flex:none}.trow.t3 .tact form{display:inline}
+.trow.t3 .tmenu{flex:none}
+.trow.t3 .tl2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:3px;padding-left:2px;font-size:12.5px;color:var(--slate6)}
+.trow.t3 .tl2 .tready{color:var(--green-ink);font-weight:600}.trow.t3 .tl2 .twait{color:var(--slate6)}
+.trow.t3 .tl2 .tapp{font-weight:600;color:var(--navy)}
+.trow.t3 .tl2 form.inl{display:inline}
+.trow.t3 .tnote{min-width:0;max-width:100%;flex:1 1 200px}.trow.t3 .tnote>summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;list-style:none}
+.trow.t3 .tnote>summary::-webkit-details-marker{display:none}.trow.t3 .tnote[open]>summary{white-space:normal}
+.trow.t3 .tchecks{display:inline-flex;gap:4px;flex-wrap:wrap}
+.tcheck{border:1px solid var(--line);background:var(--white);border-radius:999px;padding:0 8px;font-size:12px;cursor:pointer}.tcheck.on{background:var(--green-s);border-color:var(--green-line, var(--line));color:var(--green-ink)}
+.trow.t3.isprog{background:var(--amber-s)}.trow.t3.islate .tt{color:var(--state-red, #c0392b)}
+.tdone>summary{cursor:pointer;padding:8px 16px;border-top:1px solid var(--line)}
+details.dept>summary .dposts{color:var(--slate6)}details.dept>summary .dcount{margin-left:auto}details.dept>summary .dcount b.amber{color:var(--amber-ink, #8a5a00)}
+details.dept>summary .dnext{color:var(--slate6)}
+.mgrp{border-top:1px solid var(--line);padding-top:6px}.mdel{border-top:1px solid var(--line);padding-top:8px;display:flex;justify-content:flex-end}
+.btn.danger{color:var(--state-red, #c0392b);border-color:var(--state-red, #c0392b)}
+.cfm{display:inline-flex;flex-direction:column;gap:6px;max-width:440px;background:var(--red-s, #fdecea);border:1px solid var(--state-red, #c0392b);border-radius:var(--r-sm, 6px);padding:8px 10px;font-size:13px}
+.cfm-b{display:flex;gap:6px;justify-content:flex-end}
+.whosel{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.whosel .kchip{--kc:var(--navy)}
+.whomore{position:relative}.whomore>summary{list-style:none;cursor:pointer}.whomore>summary::-webkit-details-marker{display:none}
+.whopanel{position:absolute;z-index:30;top:30px;left:0;display:flex;flex-wrap:wrap;gap:6px;width:320px;background:var(--white);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:8px}
+.appc .tofile{margin-top:6px;font-size:12.5px}.appc .tofile>summary{cursor:pointer}.appc .tofile ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:2px}
+.appc .tofile li{color:var(--slate6)}.appc .tofile li.ok{color:var(--green-ink)}.appc .tofile li.fil{font-weight:600}
+.appc details.appwhat>summary{cursor:pointer;list-style:none}.appc details.appwhat>summary::-webkit-details-marker{display:none}
+.filingfix{border:1px solid var(--amber-line);background:var(--amber-s);border-radius:var(--r);padding:8px 10px}.filingfix>summary{cursor:pointer}
+@media (max-width:900px){.trow.t3 .tl1{flex-wrap:wrap}.trow.t3 .tl1 .tt{white-space:normal}}

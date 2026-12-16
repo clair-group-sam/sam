@@ -6,11 +6,13 @@ import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isCompliancePost } from "@/lib/compliance-posts";
+import { filingPlan, type FTask } from "@/lib/filing";
+import { createFiling, linkFiling } from "@/lib/filing-server";
 import { getSession, basePost, type Session } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isCmm } from "@/lib/revisions";
 import { addDays, fr, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
-import { instantiate, openFileForProjectTask, type Phase, type Project, type ProjectTemplate, type Task, type TaskStatus, type TemplateTask } from "@/lib/projects";
+import { instantiate, loadProject, openFileForProjectTask, project as projectDates, upstream, type Phase, type Project, type ProjectTemplate, type Task, type TaskStatus, type TemplateTask } from "@/lib/projects";
 import { openDraft } from "@/lib/revisions-server";
 import { daysBetween, standbyProjectFiles } from "@/lib/authority";
 
@@ -107,6 +109,51 @@ export async function addTask(formData: FormData) {
   const { data: created } = await db.from("project_tasks").insert(row).select("id").single();
   const deps = formData.getAll("depends_on").map(String).filter(Boolean);
   if (created && deps.length) await db.from("project_task_deps").insert(deps.map((d) => ({ task_id: (created as { id: string }).id, depends_on: d })));
+  // 16/12 · a new application comes with its task « Prepare and file … » (one task per application)
+  if (created && row.link_kind === "authority_file") { const { data: app } = await db.from("project_tasks").select("*").eq("id", (created as { id: string }).id).single(); const r = await createFiling(db, p, app as Task, null); if ("error" in r) fail(`The application is added, but not its filing task: ${r.error}`); }
+  paths(p.id);
+}
+
+/* 16/12 (Guillaume, T7-AVG) · the applications that have no filing task yet: S.A.M. lists them (create one, or link the task that
+ * already does the work), the owner ticks and validates. Optionally the release task (« … first flight ») then waits for every
+ * application. No status changes. */
+export async function createFilingTasks(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const L = await loadProject(db, p.id); if (!L) fail("Project not found");
+  const proj = projectDates(L.tasks, L.deps, p.started_at);
+  const plan = filingPlan(L.tasks as FTask[], L.deps);
+  const picked = new Set(formData.getAll("pick").map(String));
+  const byId = new Map(L.tasks.map((t) => [t.id, t]));
+  const done: string[] = []; const fails: string[] = [];
+  for (const r of plan) {
+    if (r.mode === "linked" || !picked.has(r.app.id)) continue;
+    const app = byId.get(r.app.id)!;
+    if (r.mode === "link") { const e = await linkFiling(db, p, app, byId.get(r.task!.id)!); if (e) fails.push(`${app.title}: ${e}`); else done.push(`${app.title} ↔ ${r.task!.title}`); continue; }
+    const sendAt = (app.sent_at ?? proj.get(app.id)?.start ?? null)?.slice(0, 10) ?? null;
+    const x = await createFiling(db, p, app, app.status === "not_needed" ? null : sendAt);
+    if ("error" in x) fails.push(`${app.title}: ${x.error}`); else done.push(app.title);
+  }
+  // the release task waits for every application (and so for their filing tasks), when asked
+  const rel = opt(formData, "release");
+  if (rel && byId.has(rel)) {
+    const { data: dp } = await db.from("project_task_deps").select("task_id,depends_on").in("task_id", L.tasks.map((t) => t.id));
+    const D = (dp ?? []) as { task_id: string; depends_on: string }[];
+    const fresh = new Map(L.tasks.map((t) => [t.id, t]));
+    const want = L.tasks.filter((t) => t.link_kind === "authority_file" && t.status !== "not_needed" && !D.some((d) => d.task_id === rel && d.depends_on === t.id) && !upstream(t.id, D, fresh).some((u) => u.id === rel)).map((t) => ({ task_id: rel, depends_on: t.id }));
+    if (want.length) { const { error } = await db.from("project_task_deps").insert(want); if (error) fails.push(`release: ${error.message}`); }
+  }
+  await audit(db, s, p, "project_filing_tasks", { created_or_linked: done, release: rel ?? null });
+  paths(p.id);
+  if (fails.length) fail(`Partly done; not saved: ${fails.slice(0, 3).join(" | ")}`);
+}
+/** 16/12 · one form of a grouped application ticked (or unticked) on its filing task. */
+export async function toggleFilingCheck(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task)) fail("Not allowed");
+  const i = Number(formData.get("i")); const list = [...(task.checks ?? [])]; if (!list[i]) return;
+  list[i] = { ...list[i], done: !list[i].done };
+  const { error } = await db.from("project_tasks").update({ checks: list, updated_at: new Date().toISOString() }).eq("id", task.id); if (error) fail(`Not saved: ${error.message}`);
   paths(p.id);
 }
 
@@ -286,8 +333,8 @@ export async function setAskDone(formData: FormData) {
 /** 12/12 · an application sent outside S.A.M. (the owner's Claude, e-mail or portal): recorded as sent on the owner's word only. */
 export async function markAppSent(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
-  if (!s.superadmin && !cmm && !owner) fail("Not allowed");
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || task.link_kind !== "authority_file" || task.status === "not_needed") return;
+  if (!s.superadmin && !cmm && !owner && !mayWork(s, cmm, owner, task)) fail("Not allowed"); // 16/12 · its post marks it filed (« Mark application as Filed? »)
   const at = opt(formData, "sent_at") ?? today();
   await db.from("project_tasks").update({ sent_at: at, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? at, updated_at: new Date().toISOString(), ...byHand(s, "Application sent (« I sent it »)") }).eq("id", task.id);
   await audit(db, s, p, "application_sent", { task: task.title, sent_at: at });

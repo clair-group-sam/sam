@@ -4,10 +4,11 @@ import { getSession, basePost } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isCmm } from "@/lib/revisions";
 import { fr, today } from "@/lib/authority";
-import type { Project } from "@/lib/projects";
+import type { Project, Task } from "@/lib/projects";
 import { sanitizePlan, type Plan } from "@/lib/project-plan";
 import { isKind } from "@/lib/task-kind";
 import { syncReworkTask } from "@/lib/rework-pending";
+import { createFiling } from "@/lib/filing-server";
 import type { Judged, Settled } from "@/lib/project-brief";
 import type { ClosedRisk } from "@/lib/project-rework";
 import { briefAfter, currentPlan, diff, ownerFeedback, reworkPlan, type Rework } from "@/lib/project-rework";
@@ -82,6 +83,8 @@ export async function applyRework(input: { id: string; plan: Plan; add: string[]
     const rows = [...new Set(t.deps ?? [])].map((k) => idOf.get(k)).filter((x): x is string => !!x && x !== id).map((x) => ({ task_id: id, depends_on: x }));
     if (rows.length) { const ins = await db.from("project_task_deps").insert(rows); if (ins.error) fails.push(`${t.title}: ${ins.error.message}`); }
   }
+  // 16/12 · each application added comes with its task « Prepare and file … »
+  for (const t of add.filter((x) => x.link_kind === "authority_file")) { const id = idOf.get(t.key); if (!id) continue; const { data: app } = await db.from("project_tasks").select("*").eq("id", id).single(); if (app) { const r = await createFiling(db, p, app as Task, null); if ("error" in r) fails.push(`${t.title}: ${r.error}`); } }
   const why = `Plan reworked on ${fr(today())} with the owner's answers: no longer needed`;
   for (const x of drop) { const id = idOf.get(x.key); if (!id) continue; const { error } = await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: x.because ? `${why}: ${x.because}`.slice(0, 500) : why, updated_at: now, status_by: s.person?.id ?? null, status_mode: "manual", status_reason: "Ticked in the rework of the plan" }).eq("id", id).eq("status", "todo"); if (error) fails.push(`${x.title}: ${error.message}`); }
   const patch: Record<string, unknown> = { updated_at: now };

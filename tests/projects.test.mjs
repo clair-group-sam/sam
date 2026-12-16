@@ -66,7 +66,7 @@ test("6 · the aircraft is read from the title when the settings are empty", () 
 
 test("7 · deleting a task asks first, and the button stands apart from Save", () => {
   assert.doesNotMatch(page, /formAction=\{deleteTask\} title="Delete this task">Delete<\/button>/);
-  assert.match(page, /<ConfirmButton formAction=\{deleteTask\} message=\{`Delete the task/);
+  assert.match(page, /<ConfirmButton formAction=\{deleteTask\} yes="Delete for good" message=\{`Delete “/); // 16/12 · asked in the page
 });
 
 test("8 · the milestones of the project line say what they are on hover, grouped by day", () => {
@@ -84,9 +84,10 @@ test("9 · the project line shows the internal tasks of the critical path, ticke
   assert.match(css, /\.pline \.dot\.done/);
 });
 
-test("10 · a task line has one control (To do / In progress / Done) and two tools, the edit form reduced", () => {
+test("10 · a task line has one action (Start / Mark done) and « ⋯ » (16/12, replaces the To do / In progress / Done control of 11/12)", () => {
   for (const a of ["setTaskTodo", "setTaskInProgress", "setTaskDone"]) { assert.match(actions, new RegExp(`export async function ${a}\\(`)); }
-  assert.match(page, /\["todo", "To do", setTaskTodo\], \["in_progress", "In progress", setTaskInProgress\], \["done", "Done", setTaskDone\]/);
+  assert.match(page, /t\.status === "todo" \? <form>[\s\S]{0,200}formAction=\{setTaskInProgress\}/); assert.match(page, /formAction=\{setTaskDone\} className="btn sm primary">Mark done<\/button>/);
+  assert.doesNotMatch(page, /className="seg" aria-label="State of the task"/);
   assert.doesNotMatch(page, /className=\{"chk" \+ \(t\.status === "done"/, "the left checkbox is gone");
   assert.doesNotMatch(page, /<select name="status" className="inp" defaultValue=\{t\.status\}/, "no list of six states in the task edit form (the project keeps its own status)");
   assert.match(page, /More options: detail, phase, linked object, what it waits for/);
@@ -101,9 +102,9 @@ test("11 · applications in the order they are sent, those not needed at the bot
 });
 
 test("12 · a task in progress is highlighted in light orange, a done one in green", () => {
-  assert.match(page, /k === "in_progress" \? " ip"/); assert.match(page, /" isprog"/);
+  assert.match(page, /going \? " isprog"/);
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.trow\.t2\.isprog\{background:var\(--amber-s\)\}/); assert.match(css, /\.trow\.isdone\{background:var\(--green-s\)\}/);
+  assert.match(css, /\.trow\.t3\.isprog\{background:var\(--amber-s\)\}/); assert.match(css, /\.trow\.isdone\{background:var\(--green-s\)\}/);
 });
 
 test("13 · each task has a type (tag and filter), given by S.A.M. or read from its title", () => {
@@ -125,7 +126,7 @@ test("13 · each task has a type (tag and filter), given by S.A.M. or read from 
   assert.equal(k("Check all approvals held and release T7-AVG for its first NCC flight"), "decision");
   assert.equal(k("Sign San Marino CAMO contract for T7-AVG"), "contract");
   assert.match(page, /plateOf\(a\.title, a\.link_ref \?\? where/, "without a form number the plate is the authority it goes to");
-  assert.match(page, /className="ktag"/); assert.match(page, /\?kind=\$\{k\}/); assert.match(page, /<select name="kind"/);
+  assert.match(page, /className="ktag"/); assert.match(page, /href=\{qs\(\{ kind: k \}\)\}/); assert.match(page, /<select name="kind"/);
   assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /- kind: what the task is/);
 });
 
@@ -170,7 +171,7 @@ test("17 · the brief S.A.M. hands to the owner's Claude: SMAR by e-mail (draft,
 
 test("18 · answered decisions and reviewed assumptions fold apart; an Ask task is done with its answer, then S.A.M. proposes", () => {
   assert.match(page, /className="pdone"><summary>Answered/); assert.match(page, /className="pdone"><summary>Reviewed/);
-  assert.match(page, /guessKind\(t\) === "ask" && t\.status !== "done" && canWork && <details className="askdone">/);
+  assert.match(page, /k === "ask" \? <details className="askdone">/);
   assert.match(actions, /export async function setAskDone\(/); assert.match(actions, /\?answer=\$\{task\.id\}#rework/);
   assert.match(page, /<ProjectRework auto=\{autoRework\}/);
   const rw = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8");
@@ -297,8 +298,8 @@ test("29 · (8) an answer cut before its end is completed by further calls and m
   assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /for \(let round = 1; cut && round < 4; round\+\+\)/);
 });
 
-test("30 · a task that waits for another (Later) can still be started: « Start now »", () => {
-  assert.match(page, /<span className="pill later"[\s\S]{0,900}formAction=\{setTaskInProgress\}[\s\S]{0,200}>Start now<\/button>/);
+test("30 · a task that waits for another (Later) can still be started: « Start »", () => {
+  assert.match(page, /formAction=\{setTaskInProgress\} className="btn sm" title=\{later \? `Start now, before:/);
   const st = actions.slice(actions.indexOf("async function setTaskState("), actions.indexOf("export async function setAskDone("));
   assert.doesNotMatch(st, /openDeps|depends_on/, "the server does not refuse a task whose predecessors are open");
   assert.match(st, /if \(up\.error\) fail\(/);
@@ -366,4 +367,104 @@ test("37 · (6) every change of status is logged: who, when, by hand or automati
   for (const f of ["setTaskState", "startTask", "tickTask"]) { const i = actions.indexOf(`async function ${f}(`); assert.match(actions.slice(i, i + 1500), /byHand\(s/, f); }
   assert.match(actions, /answered_at: now, updated_at: now, \.\.\.byHand\(s/); assert.match(upd, /if \(patch\.status\) Object\.assign\(patch, byHand\(s/);
   assert.match(page, /Status history \(\{L\.length\}\)/); assert.match(page, /<span className="pill amber">automatic<\/span>/);
+});
+
+/* ---- 16/12/2026 · (1) a filing task for each application, (2) each section readable for each user ---- */
+const fsrv = readFileSync(new URL("../lib/filing-server.ts", import.meta.url), "utf8");
+const css16 = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+
+test("38 · (1.1, 1.2) each application gets exactly one task « Prepare and file … »; a task that already does it is linked, never doubled", async () => {
+  const { filingPlan, filingTitle } = await import("../lib/filing.ts");
+  const T = (id, title, x = {}) => ({ id, title, status: "todo", owner_role: "CMM", link_kind: null, ...x });
+  const A = (id, title, x = {}) => T(id, title, { link_kind: "authority_file", ...x });
+  const tasks = [A("011", "SM 113, SM 01, SM 01A, SM 27: change of owner and operator"), T("013", "File updated San Marino registration documents for T7-AVG"),
+    A("022", "SM 02: Certificate of airworthiness application"), T("023", "File San Marino CofA for T7-AVG"),
+    A("015", "SM 64A: Nominated Airworthiness Coordinator", { owner_role: "NPCA" }), T("x", "Sign San Marino CAMO contract"),
+    A("021", "SM 09, SM 76A, SM 100: Equipment forms"), A("038", "SM 16: Licence validation for engineers", { status: "not_needed" }),
+    T("f48", "Prepare and file TrustFlight", { for_app: "048" }), A("048", "Electronic technical log prior acceptance")];
+  const deps = [{ task_id: "013", depends_on: "011" }, { task_id: "023", depends_on: "022" }, { task_id: "015", depends_on: "x" }];
+  const plan = filingPlan(tasks, deps);
+  assert.equal(plan.length, 6, "one line per application, the one not needed included");
+  const m = Object.fromEntries(plan.map((r) => [r.app.id, `${r.mode}:${r.task?.id ?? ""}`]));
+  assert.deepEqual(m, { "011": "link:013", "022": "link:023", "015": "create:", "021": "create:", "038": "create:", "048": "linked:f48" });
+  assert.equal(new Set(plan.filter((r) => r.task).map((r) => r.task.id)).size, plan.filter((r) => r.task).length, "no task serves two applications");
+  assert.equal(filingTitle(tasks[4], "SMAR"), "Prepare and file SM 64A to SMAR: Nominated Airworthiness Coordinator");
+  assert.match(fsrv, /owner_role: app\.owner_role/); assert.match(fsrv, /days: 2, due, kind: "application", for_app: app\.id/); assert.match(fsrv, /To attach: \$\{pieces\.join\("; "\)\}/);
+  const mig = readFileSync(new URL("../supabase/migrations/20261216100000_filing_tasks.sql", import.meta.url), "utf8");
+  assert.match(mig, /add column if not exists for_app uuid references public\.project_tasks\(id\) on delete set null/); assert.match(mig, /project_tasks_for_app_unique/);
+  assert.match(actions, /if \(created && row\.link_kind === "authority_file"\)[\s\S]{0,200}createFiling\(/, "a new application comes with its filing task");
+  assert.match(readFileSync(new URL("../app/(app)/proj/boards/rework-actions.ts", import.meta.url), "utf8"), /link_kind === "authority_file"\)\)[\s\S]{0,200}createFiling\(/);
+});
+
+test("39 · (1.3) one task for an application of several forms, with one item to tick per form", async () => {
+  const { formsOf } = await import("../lib/filing.ts");
+  assert.deepEqual(formsOf("SM 09, SM 76A, SM 100: Equipment forms"), ["SM 09", "SM 76A", "SM 100"]);
+  assert.match(fsrv, /checks: forms\.length > 1 \? forms\.map\(\(f\) => \(\{ label: f, done: false \}\)\) : \[\]/);
+  assert.match(actions, /export async function toggleFilingCheck\(/); assert.match(page, /className=\{"tcheck" \+ \(c\.done \? " on" : ""\)\}/);
+});
+
+test("40 · (1.4) statuses are only suggested between a filing task and its application, never applied", async () => {
+  const { filingHint } = await import("../lib/filing.ts");
+  assert.equal(filingHint({ status: "done" }, { status: "todo", sent_at: null }, false), "mark_filed");
+  assert.equal(filingHint({ status: "done" }, { status: "in_progress", sent_at: "2026-12-20" }, false), null);
+  assert.equal(filingHint({ status: "todo" }, { status: "not_needed" }, false), "not_needed");
+  assert.equal(filingHint({ status: "in_progress" }, { status: "todo" }, false), null);
+  assert.match(page, />Mark application as Filed\?<\/button>/); assert.match(page, />Application not needed: set this task Not needed\?<\/button>/);
+  const cf = actions.slice(actions.indexOf("export async function createFilingTasks("), actions.indexOf("export async function toggleFilingCheck("));
+  assert.doesNotMatch(cf, /status: "(in_progress|done|todo)"/, "the migration of a project changes no status");
+  assert.doesNotMatch(fsrv.slice(fsrv.indexOf("export async function linkFiling(")), /status:/, "linking an existing task changes no status");
+});
+
+test("41 · (1.5) the application waits for its filing task, which waits for what the application waited for; the release task waits for every application", async () => {
+  const { filingDeps } = await import("../lib/filing.ts");
+  const d = [{ task_id: "app", depends_on: "a" }, { task_id: "app", depends_on: "b" }, { task_id: "013", depends_on: "app" }];
+  assert.deepEqual(filingDeps("app", "013", d), { add: [{ task_id: "013", depends_on: "a" }, { task_id: "013", depends_on: "b" }, { task_id: "app", depends_on: "013" }], remove: [{ task_id: "013", depends_on: "app" }] });
+  assert.match(actions, /const rel = opt\(formData, "release"\)/); assert.match(actions, /!upstream\(t\.id, D, fresh\)\.some\(\(u\) => u\.id === rel\)/, "no loop");
+  assert.match(page, /wait for the \{releaseMissing\} application/);
+});
+
+test("42 · (1.6) existing projects: the missing filing tasks are listed and created only once validated", () => {
+  assert.match(page, /<form action=\{createFilingTasks\}/); assert.match(page, />Create the missing filing tasks<\/button>/);
+  assert.match(page, /name="pick" value=\{a\.id\} defaultChecked/); assert.match(actions, /if \(r\.mode === "linked" \|\| !picked\.has\(r\.app\.id\)\) continue;/);
+});
+
+test("43 · (2.1) « My work » first: the tasks and applications of the user's posts, a selector for another post or the whole project", () => {
+  assert.match(page, /const who = whoQ === "all" \? "all" : whoQ && whoQ !== "me" && postsHere\.includes\(whoQ\) \? whoQ : hasMine \? "me" : "all";/);
+  assert.match(page, />My work<\/Link>/); assert.match(page, />Whole project<\/Link>/);
+  assert.match(page, /const viewGroups = groups\.map\(\(g\) => \(\{ \.\.\.g, tasks: g\.tasks\.filter\(inView\) \}\)\)/);
+  assert.match(page, /appRows\.filter\(\(r\) => inView\(r\.a\) \|\|/, "the applications of the post too");
+});
+
+test("44 · (2.2, 2.5) a section says where it stands on one line; tasks late → now → waiting → later, the done ones folded", () => {
+  assert.match(page, /\{nowN\} to do now<\/b> · \{waitN\} waiting · \{doneN\} done/); assert.match(page, /next \{fr\(next\)\}/);
+  assert.match(page, /t\.status === "done" \|\| t\.status === "not_needed" \? 4 : pj\.late \? 0 : readyIds\.has\(t\.id\) \? 1 : t\.status !== "todo" \? 2 : 3/);
+  assert.match(page, /Show done \(\{closed\.length\}\)/);
+});
+
+test("45 · (2.3, 2.4, 2.6) a task: one short line, one action, the rest in « ⋯ »; Delete apart, red, confirmed in the page", () => {
+  assert.match(page, /<span className="tt">\{t\.title\}<\/span>\s*\{ref && <span className="tref mono"/);
+  assert.match(page, /title=\{`\$\{fr\(pj\.start\)\} → \$\{fr\(pj\.end\)\}/, "the date alone, the span on hover");
+  assert.match(page, /Critical path<\/span>/); assert.doesNotMatch(page, /sets the end date/);
+  assert.match(page, /<Lazy className="more tmenu" summary="⋯"/); assert.match(page, /className="mdel"/);
+  assert.match(page, /Waiting for: \{openDs\[0\]/); assert.match(page, /className="tready">Ready to start/);
+  assert.match(page, /<details className="tnote">/); assert.match(page, /className="tclip"/);
+  const cb = readFileSync(new URL("../components/ConfirmButton.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(cb, /window\.confirm/); assert.match(cb, /role="alertdialog"/);
+});
+
+test("46 · (2.7, 2.8) an application card: forms · authority · date · post · step, its « To file » list ticked from the tasks; official form names", async () => {
+  const { appName, officialName } = await import("../lib/filing.ts");
+  assert.equal(officialName("SM 64A"), "Nominated Airworthiness Coordinator"); assert.equal(officialName("SM 04"), "Designated Airspace Approval (GA)");
+  assert.equal(appName("SM 30: San Marino specific approval application"), "CPDLC Approval"); assert.equal(appName("CAD 289: NCC declaration"), "NCC declaration", "a form S.A.M. does not know keeps its name");
+  assert.match(page, /<details className="tofile"/); assert.match(page, /filing task \{taskRef\(p\.code, ft\.num\)\}/); assert.match(page, /ok: d\.status === "done"/);
+  assert.match(page, /what\.length > 140 \? <details className="appwhat">/);
+  assert.match(readFileSync(new URL("../supabase/migrations/20261216100000_filing_tasks.sql", import.meta.url), "utf8"), /'SM 04: Designated Airspace Approval \(GA\)'/);
+});
+
+test("47 · (2.9) the forms of a task are put in the page only when its menu is opened", () => {
+  const lz = readFileSync(new URL("../components/Lazy.tsx", import.meta.url), "utf8");
+  assert.match(lz, /\{open && children\}/);
+  const row = page.slice(page.indexOf("const taskRow = (t: Task) =>"), page.indexOf("return (\n    <>"));
+  assert.ok(row.indexOf('<form action={updateTask} className="grid grid-cols-6') > row.indexOf("<Lazy "), "the edit form is inside the lazy menu");
+  assert.match(css16, /\.trow\.t3 \.tl1\{display:flex/);
 });
