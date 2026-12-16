@@ -9,7 +9,7 @@ export function plateOf(title: string, fallback: string): { plate: string; name:
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   if (!m) return { plate: fallback, name: title };
   const codes = m[1].split(/\s*(?:,|\/|&|\band\b)\s*/).map((x) => x.trim()).filter(Boolean);
-  if (codes.some((c) => c.length > 12) || codes.length > 4) return { plate: fallback, name: title };
+  if (codes.some((c) => c.length > 12) || codes.length > 6) return { plate: fallback, name: title }; // 16/12 · SM 04, 05, 06, 30, 138 filed together
   return { plate: codes.join(" · "), name: cap(m[2].trim()) };
 }
 /** The authority an application goes to: its form number first (SM xx = San Marino CAA; CAD xxx, CAME, SPA = TM-CAD), then the

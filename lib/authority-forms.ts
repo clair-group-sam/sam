@@ -48,7 +48,8 @@ export function exchangeAuthorities(title: string, detail?: string | null): stri
   return out;
 }
 export type ExStatus = "To ask" | "Asked" | "Answered";
-export function exchangeStatus(t: { status: string; answer?: string | null }): ExStatus { return t.answer ? "Answered" : t.status === "todo" ? "To ask" : t.status === "not_needed" ? "Answered" : "Asked"; }
+/** 16/12 · a task done is answered, even when the answer was written in its note (T7AVG-043, before « Done, with this answer »). */
+export function exchangeStatus(t: { status: string; answer?: string | null }): ExStatus { return t.answer || t.status === "done" || t.status === "not_needed" ? "Answered" : t.status === "todo" ? "To ask" : "Asked"; }
 /** The authorities of a project, in the order set for it, then in the order they appear (first form to send first). */
 export function orderAuthorities(present: string[], saved: string[] | null | undefined): string[] {
   const s = (saved ?? []).filter((x) => present.includes(x)); return [...s, ...present.filter((x) => !s.includes(x))];

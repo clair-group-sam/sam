@@ -45,8 +45,8 @@ export function buildBoard(input: { p: Project; tasks: Task[]; deps: Dep[]; file
     const mine = forms.filter((f) => f.authority === code);
     const groups = THEMES.map((theme) => ({ theme, rows: mine.filter((f) => f.theme === theme).sort((x, y) => Number(x.step === "Not needed") - Number(y.step === "Not needed") || (x.send ?? "9999").localeCompare(y.send ?? "9999")) })).filter((g) => g.rows.length);
     const ex: ExRow[] = [
-      ...asks.filter((x) => x.to.includes(code)).map(({ t, to }): ExRow => ({ key: `t${t.id}`, kind: "task", date: (t.answered_at ?? t.started_at ?? start(t))?.slice(0, 10) ?? null, subject: t.title, dir: "Asked",
-        who: auth?.contact_name ?? null, status: exchangeStatus(t), answer: t.answer ?? null, question: t.detail ?? null, task: t, record: null, others: to.filter((x) => x !== code),
+      ...asks.filter((x) => x.to.includes(code)).map(({ t, to }): ExRow => ({ key: `t${t.id}`, kind: "task", date: (t.answered_at ?? (t.status === "done" ? t.done_at : null) ?? t.started_at ?? start(t))?.slice(0, 10) ?? null, subject: t.title, dir: "Asked",
+        who: auth?.contact_name ?? null, status: exchangeStatus(t), answer: t.answer ?? (t.status === "done" ? t.note ?? null : null), question: t.detail ?? null, task: t, record: null, others: to.filter((x) => x !== code),
         impacts: deps.filter((d) => d.depends_on === t.id).map((d) => byId.get(d.task_id)).filter((x): x is Task => !!x), docs: taskFiles.filter((f) => f.task_id === t.id), owner: t.owner_role })),
       ...exchanges.filter((e) => e.authority === code).map((e): ExRow => ({ key: `e${e.id}`, kind: "record", date: (e.answered_at ?? e.at)?.slice(0, 10) ?? null, subject: e.subject, dir: e.direction === "received" ? "Received" : "Asked",
         who: e.counterpart ?? auth?.contact_name ?? null, status: e.status === "answered" ? "Answered" : e.status === "asked" ? "Asked" : "To ask", answer: e.answer, question: e.question, task: null, record: e,
