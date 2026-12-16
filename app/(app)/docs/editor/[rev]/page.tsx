@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HoldButton from "@/components/HoldButton";
 import { frdt } from "@/lib/dates";
 import { fr as frd } from "@/lib/dates";
 import { notFound, redirect } from "next/navigation";
@@ -171,8 +172,8 @@ export default async function Editor({ params, searchParams }: { params: Promise
         <details className="mb-4"><summary className="mini underline" style={{ cursor: "pointer" }}>Abandon this draft</summary>
           <form action={abandonRevision} className="card cb mt-2 flex flex-wrap gap-3 items-center"><input type="hidden" name="revision_id" value={rev.id} />
             <span>Rev {rev.rev} and everything written in it are removed; the published revision stays as it is. This cannot be undone.</span>
-            <label className="flex items-center gap-2"><input type="checkbox" name="confirm" required />I abandon this draft</label>
-            <button className="btn" type="submit">Abandon the draft</button></form></details>
+            <input type="hidden" name="confirm" value="on" />
+            <HoldButton tone="navy" question={`Abandon Rev ${rev.rev} and everything written in it?`} done="Abandoning…">Hold to abandon the draft</HoldButton></form></details>
       )}
       {editable ? null : (
         <div className="draftbar mb-4"><div><b>Rev {rev.rev}, {STEP_LABEL[rev.step]}</b>. The text is read-only at this step{rev.step === "published" || rev.step === "repository" ? "" : "; it goes back to Draft if Compliance or the authority ask for changes"}.</div></div>

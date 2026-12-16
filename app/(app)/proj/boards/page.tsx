@@ -8,6 +8,7 @@ import { fr, today } from "@/lib/authority";
 import { PROJECT_STATUS_LABEL, progress, project as projectDates, projectedEnd, type Dep, type Project, type Task } from "@/lib/projects";
 import { cancelProject, deleteProject } from "./actions";
 import { isTestData, TEST_PILL_TITLE } from "@/lib/testdata";
+import HoldButton from "@/components/HoldButton";
 
 /** Projects › Projects: every project of the entity (aircraft addition, NP change, new SPA…), its progress and what it waits for. */
 export default async function Projects({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -72,7 +73,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
                     <details className="more"><summary title="Cancel or delete (super admin)">⋯</summary>
                       <div className="morepanel" style={{ width: 360 }}>
                         {p.status !== "cancelled" && p.status !== "closed" && <form action={cancelProject} className="flex items-center gap-2"><input type="hidden" name="id" value={p.id} /><input name="reason" className="inp" placeholder="Why it is cancelled (optional)" /><button className="btn" type="submit">Cancel the project</button></form>}
-                        <form action={deleteProject} className="flex items-center gap-2 flex-wrap"><input type="hidden" name="id" value={p.id} /><label className="mini flex items-center gap-1"><input type="checkbox" name="confirm" /> I confirm, tasks and attached documents are deleted for good</label><button className="btn" type="submit" style={{ color: "var(--red-ink)" }}>Delete</button></form>
+                        <form action={deleteProject} className="flex items-center gap-2 flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="confirm" value="on" /><span className="mini" style={{ flex: "1 1 160px" }}>Tasks and attached documents are deleted for good.</span><HoldButton question={`Delete the project « ${p.title} » for good?`} done="Deleting…">Hold to delete</HoldButton></form>
                       </div>
                     </details>
                   </td>

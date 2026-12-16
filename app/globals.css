@@ -942,7 +942,7 @@ html[data-size="large"] body,html[data-size="xlarge"] body{height:auto;min-heigh
   .mobsub a{flex:0 0 auto;padding:8px 12px;border-radius:999px;background:var(--white);border:1px solid var(--line);font-size:13px;min-height:36px;display:flex;align-items:center}
   .mobsub a.on{background:var(--navy);color:var(--white);border-color:var(--navy);font-weight:700}
   .topbar{height:52px;padding:0 8px;gap:6px}.topbar .entid{display:none}.topbar .entswitch{overflow-x:auto;max-width:56vw;margin-left:0}
-  .topbar .searchbtn{padding:0 10px}.topbar .searchbtn kbd,.topbar .btn.primary span{display:none}
+  .topbar .searchbox.shut{padding:0 10px}.topbar .btn.primary span{display:none}
   main.px-8{padding:14px 12px 24px}
   .grid-cols-5,.grid-cols-4,.grid-cols-3,.grid-cols-2{grid-template-columns:minmax(0,1fr) !important}
   .grid-cols-3:has(> .metric:nth-child(3):last-child),.grid-cols-4:has(> .metric:nth-child(4):last-child),.grid-cols-5:has(> .metric){grid-template-columns:repeat(2,minmax(0,1fr)) !important}
@@ -1197,8 +1197,7 @@ html{--z:1}html[data-size="large"]{--z:1.1}html[data-size="xlarge"]{--z:1.22}
 .entsel:disabled{opacity:.5;cursor:default}
 @container topbar (max-width:1060px){
   .topsearch{justify-content:flex-end}
-  .searchbtn .stxt,.searchbtn kbd{display:none}.topbar .searchbtn{padding:9px 10px;min-height:36px}
-  .topbar .searchbox{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);width:auto;max-width:none;z-index:6}
+  .topbar .searchbox.open{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);width:auto;max-width:none;z-index:6;transition:none}
   .topbar .searchbox kbd{display:none}
 }
 @container topbar (max-width:900px){
@@ -1534,3 +1533,65 @@ details.dept>summary .dnext{color:var(--slate6)}
 .forms .fgroup{border-top:2px solid var(--line)}.forms .fauth{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px 16px 6px}
 .forms .fpad{padding:8px 16px}.forms .ftwin{font-size:11.5px;font-weight:600;color:var(--navy);text-decoration:underline}
 @media (max-width:900px){.mrow,.mrow.f8{grid-template-columns:minmax(0,1fr) 90px 30px}.mrow>.mc-ref,.mrow>.mc-post,.mrow>.mc-date,.mrow>.mc-ans,.mrow.f8>.mc-st:nth-of-type(5){display:none}.mrow.mhead{display:none}}
+
+/* ---- 16/12 (Guillaume) · five small motions (components/Motion.tsx, HoldButton.tsx). All of them stop under « reduce motion »
+   (rule above), except the fill of the hold button, which is feedback. ---- */
+@keyframes popin{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+
+/* 1 · origin-aware menus: the panel grows from its button; Motion.tsx turns it upwards / keeps it in the page and sets the origin */
+.menu{transform-origin:var(--po,calc(100% - 18px)) 0;animation:popin .18s cubic-bezier(.2,.9,.3,1.12)}
+.entmenu{transform-origin:24px 0}
+.morepanel{transform-origin:calc(100% - 13px) 0;animation:popin .18s cubic-bezier(.2,.9,.3,1.12)}
+
+/* 2 · search expand: one box that widens in place inside .topsearch (which keeps its size, so nothing else moves) */
+.topbar .searchbox{transition:max-width .28s cubic-bezier(.2,.85,.25,1),min-width .28s cubic-bezier(.2,.85,.25,1),box-shadow .2s ease,border-color .2s ease}
+.topbar .searchbox{box-sizing:border-box}
+.topbar .searchbox.shut{min-width:150px;max-width:150px;cursor:pointer;color:var(--slate6)}
+.topbar .searchbox.shut input{cursor:pointer}
+.topbar .searchbox.shut:hover{border-color:color-mix(in srgb,var(--entc,var(--navy-ink)) 45%,var(--white))}
+.topbar .searchbox kbd{white-space:nowrap;flex:0 0 auto}
+@container topbar (max-width:1060px){ /* narrow bar: shut = the icon button, open = over the bar (rule above), no widening */
+  .topbar .searchbox{transition:none}
+  .topbar .searchbox.shut{min-width:36px;max-width:36px;padding:9px 10px;min-height:36px;gap:0;justify-content:center}
+  .topbar .searchbox.shut input{width:0;flex:0 0 0;opacity:0;padding:0}
+}
+
+/* 3 · glide: the mark of the current tab / chip slides to the next one. Motion.tsx sets --gx --gy --gw --gh and data-gl
+   ("0" = placed without a slide, "1" = slides). Without the script the rows look as before. */
+.tabs,.survtabs,.chips{position:relative}
+.tabs[data-gl]::after,.survtabs[data-gl]::after,.chips[data-gl]::before{content:"";position:absolute;left:0;top:0;width:var(--gw);height:var(--gh);transform:translate(var(--gx),var(--gy));pointer-events:none}
+.tabs[data-gl="1"]::after,.survtabs[data-gl="1"]::after,.chips[data-gl="1"]::before{transition:transform 380ms cubic-bezier(.3,1.15,.4,1),width 380ms cubic-bezier(.3,1.15,.4,1),height 380ms cubic-bezier(.3,1.15,.4,1)}
+.tabs[data-gl]::after{background:var(--cyan-ink)}
+.survtabs[data-gl]::after{background:var(--cyan)}
+.tabs[data-gl] .tab.on,.survtabs[data-gl] a.on{border-bottom-color:transparent}
+.chips[data-gl]::before{z-index:0;border-radius:var(--r-sm);background:var(--white);box-shadow:0 1px 2px rgba(13,42,63,.14)}
+.chips[data-gl]>*{position:relative;z-index:1}
+.chips[data-gl]>.ent.on{background:transparent}
+.tabs .tab,.survtabs a,.chips>.ent{transition:color .18s ease}
+
+/* 4 · toggle squash: the knob stretches under the press and squashes when it lands (data-sq: only once it has been used) */
+.tgl::after{transition:transform .3s cubic-bezier(.3,1.4,.45,1),width .13s ease}
+.lockrow:active .tgl::after{width:18px}
+.lockrow:active .tgl.on::after{transform:translateX(8px)}
+.tgl[data-sq].on::after{animation:tglsq-a .34s ease-out}.tgl[data-sq]:not(.on)::after{animation:tglsq-b .34s ease-out}
+@keyframes tglsq-a{0%{scale:1 1}35%{scale:1.3 .78}72%{scale:.93 1.06}100%{scale:1 1}}
+@keyframes tglsq-b{0%{scale:1 1}35%{scale:1.3 .78}72%{scale:.93 1.06}100%{scale:1 1}}
+/* a checkbox shown as a switch, for an option that takes effect at once (never for a field saved with a form) */
+input[type="checkbox"].sw{appearance:none;-webkit-appearance:none;position:relative;width:38px;height:22px;border-radius:11px;background:var(--field);cursor:pointer;margin:0;transition:background .2s ease}
+input[type="checkbox"].sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:var(--white);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .3s cubic-bezier(.3,1.4,.45,1),width .13s ease}
+input[type="checkbox"].sw:checked{background:var(--navy)}
+input[type="checkbox"].sw:checked::after{transform:translateX(16px)}
+input[type="checkbox"].sw:not(:disabled):active::after{width:21px}
+input[type="checkbox"].sw:checked:not(:disabled):active::after{transform:translateX(11px)}
+input[type="checkbox"].sw[data-sq]:checked::after{animation:tglsq-a .34s ease-out}input[type="checkbox"].sw[data-sq]:not(:checked)::after{animation:tglsq-b .34s ease-out}
+input[type="checkbox"].sw:disabled{opacity:.5;cursor:default}
+
+/* 5 · hold to confirm */
+.holdwrap{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hold{font-family:inherit;position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;min-height:36px;border-radius:var(--r);padding:8px 16px;font-weight:700;font-size:14px;border:1px solid var(--hc);color:var(--hc);background:var(--white);cursor:pointer;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;transition:transform .12s ease}
+.hold.red{--hc:var(--state-red)}.hold.navy{--hc:var(--navy)}
+.hold.holding{transform:scale(.98)}
+.hold .hold-fill{position:absolute;inset:-1px;display:flex;align-items:center;justify-content:center;background:var(--hc);color:var(--white);clip-path:inset(0 100% 0 0)}
+.hold[aria-disabled="true"]{pointer-events:none}
+.hold-hint{font-size:13px;color:var(--slate6)}.hold-hint:empty{display:none}

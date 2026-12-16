@@ -7,6 +7,7 @@ import { Icon } from "@/lib/icons";
 import { ENT, ENT_COLOR, entMode, singleEntity, type EntMode, RAIL_BOTTOM, RAIL_DAILY, modLabel, roleModules, subLabel, subsFor, isBuilt, type Module, type RoleKey } from "@/lib/nav";
 import type { Session } from "@/lib/session";
 import { A11y } from "@/components/A11y";
+import Motion from "@/components/Motion";
 import { applyPrefs, readPrefs } from "@/lib/prefs";
 
 type Props = { session: Session; children: React.ReactNode; badges?: Record<string, { red: number; orange: number; blue: number; tip: string }> };
@@ -135,6 +136,7 @@ export default function Shell({ session, children, badges = {} }: Props) {
     <div className={"shellrow flex h-screen overflow-hidden" + (compact ? " compact" : "")} data-ent={ent}>
       <a className="skip" href="#main">Skip to the page</a>
       <A11y />
+      <Motion />
       <div className={"sidewrap" + (compact ? " compact-w" : "")} style={compact ? { width: subs.length > 0 ? 88 : 62 } : undefined}
         onMouseLeave={() => { rail.leave(); subH.leave(); }}>
       <nav className={"rail" + (compact ? (rail.on ? " mini hover" : " mini") : "")} onMouseEnter={() => { if (compact) { rail.enter(); subH.leave(); } }}>
@@ -158,7 +160,7 @@ export default function Shell({ session, children, badges = {} }: Props) {
         </div>
         <div className="railbottom menupills" ref={bottomPill.box}>
           <span className="mpill" ref={bottomPill.pill} aria-hidden />
-          <button type="button" className={"rl lockrow" + (compact ? "" : " locked")} onClick={toggleCompact} aria-pressed={!compact}
+          <button type="button" className={"rl lockrow" + (compact ? "" : " locked")} onClick={(e) => { e.currentTarget.querySelector<HTMLElement>(".tgl")?.setAttribute("data-sq", "1"); toggleCompact(); }} aria-pressed={!compact}
             title={compact ? "Menus collapse automatically, click to lock them open  [" : "Menus locked open, click to let them collapse automatically  ["}>
             <LockIcon locked={!compact} /><span>Lock menus</span><i className={"tgl" + (compact ? "" : " on")} aria-hidden />
           </button>
@@ -229,7 +231,7 @@ function TopBar({ session, ent, mode, crumb }: { session: Session; ent: string; 
       // FB-028 · Ctrl / ⌘ K focuses the search (full text of the published manuals) instead of doing nothing
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(true); searchRef.current?.focus(); searchRef.current?.select(); }
       // FB-021 · Escape closes the open menus
-      if (e.key === "Escape") { setCreate(false); setMenu(false); setEntOpen(false); setSearchOpen(false); }
+      if (e.key === "Escape") { setCreate(false); setMenu(false); setEntOpen(false); setSearchOpen(false); if (document.activeElement === searchRef.current) searchRef.current?.blur(); }
     };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -299,19 +301,18 @@ function TopBar({ session, ent, mode, crumb }: { session: Session; ent: string; 
         </select>
       )}
       <div className="topsearch">
-      {searchOpen ? (
-        <form className="searchbox" action="/home/search" method="get" role="search" title="Search S.A.M.: manuals, rules, reports, hazards, findings, audits, projects, people" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !searchRef.current?.value) setSearchOpen(false); }}>
-          <Icon name="search" size={14} /><input ref={searchRef} name="q" placeholder="Search S.A.M." aria-label="Search S.A.M." /><kbd>Ctrl K</kbd>
-        </form>
-      ) : (
-        <button type="button" className="searchbtn" onClick={() => setSearchOpen(true)} title="Search S.A.M. (Ctrl K)"><Icon name="search" size={14} /><span className="stxt">Search</span><kbd>Ctrl K</kbd></button>
-      )}
+      {/* 16/12 · search expand: one box, always in the page, that widens in place (the neighbours do not move) */}
+      <form className={"searchbox " + (searchOpen ? "open" : "shut")} action="/home/search" method="get" role="search" title={searchOpen ? "Search S.A.M.: manuals, rules, reports, hazards, findings, audits, projects, people" : "Search S.A.M. (Ctrl K)"}
+        onClick={() => { if (!searchOpen) setSearchOpen(true); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !searchRef.current?.value) setSearchOpen(false); }}>
+        <Icon name="search" size={14} /><input ref={searchRef} name="q" placeholder={searchOpen ? "Search S.A.M." : "Search"} aria-label="Search S.A.M." onFocus={() => setSearchOpen(true)} /><kbd>{searchOpen ? "Esc" : "Ctrl K"}</kbd>
+      </form>
       </div>
       {session.role !== "user" && (
         <div className="relative">
           <button type="button" className="btn primary" onClick={() => setCreate((v) => !v)} aria-expanded={create}><Icon name="plus" size={14} /><span>Create</span></button>
           {create && (
-            <div className="menu" style={{ width: 300 }} onMouseLeave={() => setCreate(false)}>
+            <div className="menu" style={{ width: 300, ["--po" as string]: "calc(100% - 46px)" } as React.CSSProperties} onMouseLeave={() => setCreate(false)}>
               {CREATE.map((c) => c.href ? (
                 <button key={c.label} type="button" className="mi" onClick={() => { setCreate(false); router.push(c.href!); }}><b>{c.label}</b><small style={{ display: "block", color: "var(--slate6)", fontSize: 12.5 }}>{c.hint}</small></button>
               ) : (
