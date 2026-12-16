@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/session";
+import { getSession, basePost } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { PageHeader, Metric } from "@/components/Page";
 import { ENT, ENTS4 } from "@/lib/nav";
 import { fr, today } from "@/lib/authority";
 import { PROJECT_STATUS_LABEL, progress, project as projectDates, projectedEnd, type Dep, type Project, type Task } from "@/lib/projects";
-import { cancelProject, deleteProject } from "./actions";
+
 import { isTestData, TEST_PILL_TITLE } from "@/lib/testdata";
-import HoldButton from "@/components/HoldButton";
+import Lazy from "@/components/Lazy";
+import ProjectActions from "@/components/ProjectActions";
+import { isCmm } from "@/lib/revisions";
 
 /** Projects › Projects: every project of the entity (aircraft addition, NP change, new SPA…), its progress and what it waits for. */
 export default async function Projects({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -43,7 +45,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
   });
   const open = rows.filter((r) => r.p.status === "open" && !isTestData(r.p.title)); // FB-024 · counters without test projects
   const testOpen = rows.filter((r) => r.p.status === "open" && isTestData(r.p.title)).length;
-  const superadmin = s.roles.includes("SUPERADMIN");
+  const superadmin = s.roles.includes("SUPERADMIN"); const cmm = isCmm(s);
   return (
     <>
       <PageHeader eyebrow="Projects" title="Projects" sub="Any objective broken into phases and tasks, aircraft addition or removal, nominated person change, new approval… The manuals, CAA applications and certificates it needs are the real objects of S.A.M., linked to their task."
@@ -57,7 +59,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
       <div className="tabs mb-4">{[["open", "Open & on hold"], ["closed", "Closed & cancelled"], ["all", "All"]].map(([k, l]) => <Link key={k} href={`/proj/boards?status=${k}`} className={"tab" + (status === k ? " on" : "")}>{l}</Link>)}</div>
       <section className="card">
         <table className="tbl">
-          <thead><tr><th className="entcol" style={{ width: 60 }}>Entity</th><th>Project</th><th style={{ width: 120 }}>Owner</th><th style={{ width: 170 }}>Progress</th><th>Next</th><th style={{ width: 120 }}>Projected end</th><th style={{ width: 110 }}>Status</th>{superadmin && <th style={{ width: 150 }} />}</tr></thead>
+          <thead><tr><th className="entcol" style={{ width: 60 }}>Entity</th><th>Project</th><th style={{ width: 120 }}>Owner</th><th style={{ width: 170 }}>Progress</th><th>Next</th><th style={{ width: 120 }}>Projected end</th><th style={{ width: 110 }}>Status</th><th style={{ width: 50 }} /></tr></thead>
           <tbody>
             {rows.map(({ p, pr, late, blocked, end, next }) => (
               <tr key={p.id}>
@@ -68,18 +70,12 @@ export default async function Projects({ searchParams }: { searchParams: Promise
                 <td className="mini">{p.status === "closed" ? "—" : next.length ? next.map((t) => <div key={t.id}>{t.title}{t.owner_role ? `, ${t.owner_role}` : ""}</div>) : "nothing ready to start"}</td>
                 <td className="mono">{p.status === "closed" ? fr(p.closed_at) : end ? <span className={end < t0 ? "red" : ""}>{fr(end)}</span> : "—"}</td>
                 <td><span className={"pill " + (p.status === "closed" ? "green" : p.status === "open" ? "amber" : "")}>{PROJECT_STATUS_LABEL[p.status]}</span></td>
-                {superadmin && (
-                  <td>
-                    <details className="more"><summary title="Cancel or delete (super admin)">⋯</summary>
-                      <div className="morepanel" style={{ width: 360 }}>
-                        {p.status !== "cancelled" && p.status !== "closed" && <form action={cancelProject} className="flex items-center gap-2"><input type="hidden" name="id" value={p.id} /><input name="reason" className="inp" placeholder="Why it is cancelled (optional)" /><button className="btn" type="submit">Cancel the project</button></form>}
-                        <form action={deleteProject} className="flex items-center gap-2 flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="confirm" value="on" /><span className="mini" style={{ flex: "1 1 160px" }}>Tasks and attached documents are deleted for good.</span><HoldButton question={`Delete the project « ${p.title} » for good?`} done="Deleting…">Hold to delete</HoldButton></form>
-                      </div>
-                    </details>
-                  </td>
-                )}
+                {/* 16/12 (Guillaume) · the same actions as on the page of the project (components/ProjectActions) */}
+                {(() => { const ed = cmm || (p.owner_person ? s.person?.id === p.owner_person : !!p.owner_role && s.roles.map(basePost).includes(basePost(p.owner_role))); return (ed || superadmin) ? (
+                  <td><Lazy className="more" summary="⋯" title="On hold, close, new project from it, template, cancel, delete">
+                    <ProjectActions p={{ id: p.id, title: p.title, status: p.status, template_code: p.template_code, reg: (p.pivot as Record<string, string> | null)?.aircraft_reg ?? null }} mayEdit={ed && p.status !== "cancelled"} cmm={cmm} superadmin={superadmin} openTasks={0} today={t0} /></Lazy></td>) : <td />; })()}
               </tr>))}
-            {!rows.length && <tr><td colSpan={superadmin ? 8 : 7} className="p-6 text-slate6">No project in this scope. <Link className="underline" href="/proj/boards/new">Open one</Link>, blank or from a template.</td></tr>}
+            {!rows.length && <tr><td colSpan={8} className="p-6 text-slate6">No project in this scope. <Link className="underline" href="/proj/boards/new">Open one</Link>, blank or from a template.</td></tr>}
           </tbody>
         </table>
       </section>

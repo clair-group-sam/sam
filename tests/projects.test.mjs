@@ -568,8 +568,10 @@ test("57 · (17/12) departments then « Forms & authorities », as on the Monday
 
 test("58 · (16/12) the head of a project: on hold, resume, close, open again; cancel or delete for good (super admin, confirmed)", () => {
   for (const a of ["holdProject", "resumeProject", "closeProject", "cancelProject", "deleteProject"]) assert.match(actions, new RegExp(`export async function ${a}\\(`));
-  assert.match(page, /summary=\{<span className="btn">Project ▾<\/span>\}/);
-  assert.match(page, /<ConfirmButton formAction=\{deleteProject\}[^>]*yes="Delete for good"/); assert.match(page, /name="confirm" required/);
+  assert.match(page, /summary=\{<span className="btn">Actions ▾<\/span>\}/); assert.match(page, />‹ All projects<\/Link>/, "two buttons that do not look alike");
+  const pa = readFileSync(new URL("../components/ProjectActions.tsx", import.meta.url), "utf8");
+  for (const x of ["holdProject", "closeProject", "cancelProject", "deleteProject"]) assert.match(pa, new RegExp(`<HoldButton formAction=\\{${x}\\}`), `${x} is held to confirm`);
+  assert.match(readFileSync(new URL("../app/(app)/proj/boards/page.tsx", import.meta.url), "utf8"), /<ProjectActions /, "the same actions in the list of projects");
   assert.match(actions, /if \(!s\.roles\.includes\("SUPERADMIN"\)\) fail\("Super admin only"\);/);
   assert.match(actions, /project_on_hold/);
 });
@@ -586,6 +588,6 @@ test("59 · (16/12) lessons learned drafted by S.A.M. at closure; « New project
   assert.equal(swapReg("Reissue OM-C for T7-AVG; T7AVG pack", "T7-AVG", "T7-AVX"), "Reissue OM-C for T7-AVX; T7AVX pack");
   assert.match(actions, /export async function duplicateProject\(/); assert.match(actions, /checks: \(t\.checks \?\? \[\]\)\.map\(\(c\) => \(\{ label: c\.label, done: false \}\)\)/, "everything starts again");
   assert.doesNotMatch(actions.slice(actions.indexOf("export async function duplicateProject("), actions.indexOf("async function setProjectStatus(")), /status: t\.status|answer: t\.answer|due: t\.due/, "no status, answer or date copied");
-  assert.match(page, />New project from this one…<\/span>/); assert.match(page, />Save as template…<\/span>/); assert.match(page, /defaultValue=\{p\.lessons \?\? \(mayEdit \? rexDraft : ""\)\}/);
+  { const pa = readFileSync(new URL("../components/ProjectActions.tsx", import.meta.url), "utf8"); assert.match(pa, />New project from this one…<\/span>/); assert.match(pa, />Save as template…<\/span>/); } assert.match(page, /defaultValue=\{p\.lessons \?\? \(mayEdit \? rexDraft : ""\)\}/);
   assert.match(actions, /if \(to === "closed"\) redirect\(`\/proj\/boards\/\$\{p\.id\}#lessons`\)/);
 });

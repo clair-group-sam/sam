@@ -17,6 +17,7 @@ import ProjectRework from "@/components/ProjectRework";
 import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import Lazy from "@/components/Lazy";
+import ProjectActions from "@/components/ProjectActions";
 import { draftRex } from "@/lib/rex";
 import { buildBoard, loadExchanges, type ExRow, type FormRow } from "@/lib/authority-board";
 import { exchangeAuthorities } from "@/lib/authority-forms";
@@ -412,26 +413,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>}
         right={<><span className={"pill " + (p.status === "closed" ? "green" : p.status === "open" ? "amber" : "")} style={{ alignSelf: "center" }}>{PROJECT_STATUS_LABEL[p.status]}</span>
           {/* 16/12 (Guillaume) · what happens to the project: on hold, resume, close; cancel or delete (super admin) */}
-          {(mayEdit || s.superadmin) && <Lazy className="more pmenu" summary={<span className="btn">Project ▾</span>} title="On hold, close, cancel, delete"><div className="morepanel" style={{ width: 380 }}>
-            {mayEdit && p.status === "open" && <form action={holdProject} className="grid gap-1"><input type="hidden" name="id" value={p.id} /><span className="mini">Put on hold: the project stays as it is, its dates stop being chased.</span><div className="flex gap-2"><input name="reason" className="inp" placeholder="Why (optional)" /><button className="btn sm" type="submit">Put on hold</button></div></form>}
-            {mayEdit && p.status === "on_hold" && <form action={resumeProject}><input type="hidden" name="id" value={p.id} /><button className="btn sm primary" type="submit">Resume the project</button></form>}
-            {mayEdit && (p.status === "open" || p.status === "on_hold") && <form><input type="hidden" name="id" value={p.id} /><ConfirmButton formAction={closeProject} className="btn sm" yes="Close it" message={`Close “${p.title}”? ${tasks.filter((t) => t.status !== "done" && t.status !== "not_needed").length} task(s) are still open; nothing is deleted and it can be opened again.`}>Close the project</ConfirmButton></form>}
-            {mayEdit && p.status === "closed" && <form action={resumeProject}><input type="hidden" name="id" value={p.id} /><button className="btn sm" type="submit">Open it again</button></form>}
-            {/* 16/12 (Guillaume) · reuse the project: its structure as a template, or a new project for a close case */}
-            {mayEdit && <Lazy className="mgrp" summary={<span className="mini underline">New project from this one…</span>}><form action={duplicateProject} className="grid gap-1 mt-1"><input type="hidden" name="id" value={p.id} />
-              <span className="mini">Same tasks, forms, posts, durations and dependencies; everything To do, without dates, answers, documents nor exchanges.</span>
-              <input name="title" className="inp" required defaultValue={`${p.title} (copy)`} />
-              <div className="flex gap-2"><input name="reg" className="inp mono" placeholder={`Registration (was ${p.pivot?.aircraft_reg ?? "none"})`} /><input type="date" name="started_at" className="inp" defaultValue={t0} /></div>
-              <button className="btn sm primary" type="submit">Create the new project</button></form></Lazy>}
-            {cmm && <Lazy className="mgrp" summary={<span className="mini underline">Save as template…</span>}><div className="grid gap-1 mt-1">
-              <span className="mini">The project as it ran (tasks, posts, real durations, dependencies, forms) becomes the starting point of the next ones.</span>
-              {p.template_code && <form action={pushToTemplate}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="mode" value="update" /><button className="btn sm" type="submit">Update template {p.template_code}</button></form>}
-              <form action={pushToTemplate} className="flex gap-2 items-end flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="mode" value="new" /><input name="code" className="inp mono" style={{ width: 120 }} placeholder="NEW-CODE" required /><input name="name" className="inp" style={{ flex: 1 }} placeholder="Name" /><button className="btn sm" type="submit">Save as new template</button></form>
-            </div></Lazy>}
-            {s.superadmin && p.status !== "cancelled" && p.status !== "closed" && <form className="grid gap-1 mgrp"><input type="hidden" name="id" value={p.id} /><span className="mini">Cancel: the project is kept, greyed, with its history; its CAA files in preparation go on standby.</span><div className="flex gap-2"><input name="reason" className="inp" placeholder="Why" /><ConfirmButton formAction={cancelProject} className="btn sm" yes="Cancel the project" message={`Cancel “${p.title}”? It stays in the list, greyed, with its history.`}>Cancel</ConfirmButton></div></form>}
-            {s.superadmin && <form className="grid gap-1 mdel"><input type="hidden" name="id" value={p.id} /><span className="mini">Delete for good: tasks, documents, exchanges and history of the project are lost. CAA files opened from it are kept, on standby.</span><label className="mini flex gap-2 items-center"><input type="checkbox" name="confirm" required /> I understand that all its data are lost</label><ConfirmButton formAction={deleteProject} className="btn sm danger" yes="Delete for good" message={`Delete “${p.title}” and all its data? This cannot be undone.`}>Delete the project</ConfirmButton></form>}
-          </div></Lazy>}
-          <Link href="/proj/boards" className="btn">‹ Projects</Link></>} />
+          {(mayEdit || s.superadmin) && <Lazy className="more pmenu" summary={<span className="btn">Actions ▾</span>} title="On hold, close, new project from it, template, cancel, delete">
+            <ProjectActions p={{ id: p.id, title: p.title, status: p.status, template_code: p.template_code, reg: p.pivot?.aircraft_reg ?? null }} mayEdit={mayEdit} cmm={cmm} superadmin={s.superadmin} openTasks={tasks.filter((t) => t.status !== "done" && t.status !== "not_needed").length} today={t0} /></Lazy>}
+          <Link href="/proj/boards" className="btn">‹ All projects</Link></>} />
       {p.description && (() => { const b = brief(p.description); const n = (a: string[]) => (a.length > 1 ? <span className="n">{a.length}</span> : null); return (
         <section className="card pbrief mb-4">
           {b.summary.length > 0 && <p className="psum">{b.summary.join("\n\n")}</p>}

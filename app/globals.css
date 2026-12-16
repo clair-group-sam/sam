@@ -1597,3 +1597,6 @@ input[type="checkbox"].sw:disabled{opacity:.5;cursor:default}
 .hold-hint{font-size:13px;color:var(--slate6)}.hold-hint:empty{display:none}
 /* 16/12 · « Project ▾ » in the head: a button, not the small square of the task menus (details.more>summary) */
 details.more.pmenu{align-self:center}details.more.pmenu>summary{width:auto;height:auto;border:0;background:none;padding:0;line-height:normal;white-space:nowrap}details.more.pmenu>summary .btn{white-space:nowrap}details.more.pmenu[open]>summary{background:none}details.more.pmenu .morepanel{text-align:left;top:40px}
+/* 16/12 · the actions on a project (components/ProjectActions): one line each, the text left, the button (held to confirm) right */
+.paspanel{width:420px;max-width:86vw;gap:0;padding:6px 12px}.paspanel>form,.paspanel>details{padding:8px 0;border-top:1px solid var(--line)}.paspanel>:first-child{border-top:0}
+.parow{display:flex;align-items:center;gap:12px;justify-content:space-between}.parow .paact{flex:none}.paspanel .inp{margin-top:6px}
