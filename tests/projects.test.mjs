@@ -125,7 +125,7 @@ test("13 · each task has a type (tag and filter), given by S.A.M. or read from 
   assert.equal(k("Have the new owner appoint the San Marino domiciled representative for SM 27"), "application");
   assert.equal(k("Check all approvals held and release T7-AVG for its first NCC flight"), "decision");
   assert.equal(k("Sign San Marino CAMO contract for T7-AVG"), "contract");
-  assert.match(page, /plateOf\(a\.title, a\.link_ref \?\? where/, "without a form number the plate is the authority it goes to");
+  assert.match(readFileSync(new URL("../lib/authority-board.ts", import.meta.url), "utf8"), /plateOf\(a\.title, a\.link_ref \?\? authority\)/, "without a form number the plate is the authority it goes to");
   assert.match(page, /className="ktag"/); assert.match(page, /href=\{qs\(\{ kind: k \}\)\}/); assert.match(page, /<select name="kind"/);
   assert.match(readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), /- kind: what the task is/);
 });
@@ -176,7 +176,7 @@ test("18 · answered decisions and reviewed assumptions fold apart; an Ask task 
   assert.match(page, /<ProjectRework auto=\{autoRework\}/);
   const rw = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8");
   assert.match(rw, /Answers received to the "Ask" tasks/); assert.match(rw, /"settled":\[/);
-  assert.match(page, /s\.superadmin && active && a\.status !== "not_needed" && !granted/, "the brief for Claude: super admin only");
+  assert.match(page, /s\.superadmin && active && !off && !granted/, "the brief for Claude: super admin only");
   assert.match(actions, /export async function markAppSent\(/);
 });
 
@@ -432,7 +432,7 @@ test("43 · (2.1) « My work » first: the tasks and applications of the user's 
   assert.match(page, /const who = whoQ === "all" \? "all" : whoQ && whoQ !== "me" && postsHere\.includes\(whoQ\) \? whoQ : hasMine \? "me" : "all";/);
   assert.match(page, />My work<\/Link>/); assert.match(page, />Whole project<\/Link>/);
   assert.match(page, /const viewGroups = groups\.map\(\(g\) => \(\{ \.\.\.g, tasks: g\.tasks\.filter\(inView\) \}\)\)/);
-  assert.match(page, /appRows\.filter\(\(r\) => inView\(r\.a\) \|\|/, "the applications of the post too");
+  assert.match(page, /const formShown = \(r: FormRow\) => \(!afMine \|\| mine\(r\.a\) \|\| \(!!r\.filing && mine\(r\.filing\)\)\)/, "the forms of the post too (« My forms », 16/12)");
 });
 
 test("44 · (2.2, 2.5) a section says where it stands on one line; tasks late → now → waiting → later, the done ones folded", () => {
@@ -456,8 +456,8 @@ test("46 · (2.7, 2.8) an application card: forms · authority · date · post �
   const { appName, officialName } = await import("../lib/filing.ts");
   assert.equal(officialName("SM 64A"), "Nominated Airworthiness Coordinator"); assert.equal(officialName("SM 04"), "Designated Airspace Approval (GA)");
   assert.equal(appName("SM 30: San Marino specific approval application"), "CPDLC Approval"); assert.equal(appName("CAD 289: NCC declaration"), "NCC declaration", "a form S.A.M. does not know keeps its name");
-  assert.match(page, /<details className="tofile"/); assert.match(page, /filing task \{taskRef\(p\.code, ft\.num\)\}/); assert.match(page, /ok: d\.status === "done"/);
-  assert.match(page, /what\.length > 140 \? <details className="appwhat">/);
+  assert.match(page, /<div className="eyebrow">To file<\/div>/); assert.match(page, /\{taskRef\(p\.code, r\.filing\.num\) \|\| "Filing task"\}/); assert.match(page, /w\.status === "done" \? "ok" : ""/);
+  assert.match(page, /<details key=\{a\.id\} id=\{`a-\$\{a\.id\}`\} className=\{"frow"/, "the long description only when the line is opened");
   assert.match(readFileSync(new URL("../supabase/migrations/20261216100000_filing_tasks.sql", import.meta.url), "utf8"), /'SM 04: Designated Airspace Approval \(GA\)'/);
 });
 
@@ -469,4 +469,83 @@ test("47 · (2.9) the forms of a task are put in the page only when its menu is 
   assert.match(css16, /\.trow\.t3 \.tl1\{display:flex/);
   assert.match(css16, /\.trow\.t3 \.tl2\{flex-wrap:nowrap;overflow:hidden;white-space:nowrap\}/, "the second line stays one line (16/12, checked on T7AVG-029/055)");
   assert.match(css16, /\.trow\.t3 \.tact \.btn,[^{]*\{padding:3px 11px/, "the action does not make the first line taller");
+});
+
+/* ---- 16/12/2026 · « Authorities – Forms & Exchanges » ---- */
+const board16 = readFileSync(new URL("../lib/authority-board.ts", import.meta.url), "utf8");
+const aact = readFileSync(new URL("../app/(app)/proj/boards/authority-actions.ts", import.meta.url), "utf8");
+const mig16 = readFileSync(new URL("../supabase/migrations/20261216160000_authority_exchanges.sql", import.meta.url), "utf8");
+
+test("48 · (1.1, 1.3) one block per authority, in the order of the project (dragged), forms then exchanges, folds remembered", async () => {
+  const { orderAuthorities } = await import("../lib/authority-forms.ts");
+  assert.deepEqual(orderAuthorities(["TM-CAD", "SMAR"], ["SMAR", "TM-CAD"]), ["SMAR", "TM-CAD"]);
+  assert.deepEqual(orderAuthorities(["TM-CAD", "SMAR", "DSAC"], ["SMAR"]), ["SMAR", "TM-CAD", "DSAC"], "a new authority goes at the end");
+  assert.match(mig16, /add column if not exists authority_order text\[\]/); assert.match(mig16, /array\['SMAR', 'TM-CAD'\] where id::text like '80f3ce01-%'/);
+  const ab = readFileSync(new URL("../components/AuthorityBoard.tsx", import.meta.url), "utf8");
+  assert.match(ab, /draggable onDragStart/); assert.match(ab, /saveAuthorityOrder\(projectId, next\)/); assert.match(ab, /localStorage\.setItem\(key/);
+  assert.match(page, /<div className="eyebrow">A · Forms<\/div>[\s\S]*<div className="eyebrow">B · Exchanges<\/div>/);
+  assert.match(page, />Authorities – Forms &amp; Exchanges<\/Link>/);
+});
+
+test("49 · (1.2, 4.2) the block says channel, contact and where things stand; the same counters in one table for all authorities", async () => {
+  const { countersOf } = await import("../lib/authority-forms.ts");
+  const c = countersOf([{ step: "To prepare", due: "2026-12-21" }, { step: "Preparing", due: "2026-12-24" }, { step: "Filed", due: null }, { step: "Granted", due: null }, { step: "Not needed", due: "2026-12-01" }], [{ status: "Asked" }, { status: "Answered" }, { status: "To ask" }]);
+  assert.deepEqual(c, { toPrepare: 2, filed: 1, granted: 1, open: 2, next: "2026-12-21" });
+  assert.match(page, /forms to prepare · <b>\{c\.filed\}<\/b> filed · <b>\{c\.granted\}<\/b> granted/); assert.match(page, /contact \$\{au\.contact_name\}/);
+  assert.match(page, /<table className="tbl authov">/);
+  assert.doesNotMatch(mig16, /Stefanelli|Bilgen/, "names of people are entered in References › Authorities, not written in the code");
+});
+
+test("50 · (2.1, 2.2, 2.5) forms by theme, with their step; those not needed grey at the bottom of their theme", async () => {
+  const { themeOf, stepOf } = await import("../lib/authority-forms.ts");
+  const th = (title) => themeOf({ title });
+  assert.equal(th("SM 113, SM 01, SM 01A, SM 27: change of owner"), "Registry & owner"); assert.equal(th("SM 64A: Nominated Airworthiness Coordinator"), "Airworthiness");
+  assert.equal(th("SM 09, SM 76A, SM 100: Equipment forms"), "Airworthiness"); assert.equal(th("SMAR: Electronic technical log prior acceptance"), "Airworthiness");
+  assert.equal(th("CAME: CAME revision: addition of T7-AVG"), "Airworthiness"); assert.equal(th("SM 03: MEL approval"), "Operations"); assert.equal(th("CAD 289: NCC declaration"), "Operations");
+  assert.equal(th("SM 15: Licence validation for pilots"), "Licences"); assert.equal(themeOf({ title: "SM 03: MEL", theme: "Airworthiness" }), "Airworthiness", "set by hand wins");
+  assert.equal(stepOf({ status: "todo" }, null, { status: "todo" }), "To prepare"); assert.equal(stepOf({ status: "todo" }, null, { status: "in_progress" }), "Preparing");
+  assert.equal(stepOf({ status: "in_progress", sent_at: "2026-12-20" }, null, null), "Filed"); assert.equal(stepOf({ status: "todo" }, { stage: "remarks" }, null), "With the authority");
+  assert.equal(stepOf({ status: "done" }, null, null), "Granted"); assert.equal(stepOf({ status: "not_needed" }, null, null), "Not needed");
+  assert.match(board16, /Number\(x\.step === "Not needed"\) - Number\(y\.step === "Not needed"\)/); assert.match(page, /className=\{"frow" \+ \(off \? " off" : ""\)\}/);
+});
+
+test("51 · (2.3, 2.4) a form line opens on its pieces, what it waits for, its filing task, its documents; the same subject with the other authority is linked", async () => {
+  const { twinsOf } = await import("../lib/authority-forms.ts");
+  const tw = twinsOf([{ f: { id: "030", title: "SM 03: MEL approval" }, authority: "SMAR" }, { f: { id: "mel", title: "MEL approval by TM-CAD" }, authority: "TM-CAD" }, { f: { id: "047", title: "SM 138: PBCS approval" }, authority: "SMAR" }, { f: { id: "035", title: "SPA: Specific approval application to TM-CAD: LVTO and PBCS" }, authority: "TM-CAD" }, { f: { id: "015", title: "SM 64A: Nominated Airworthiness Coordinator" }, authority: "SMAR" }]);
+  assert.deepEqual(tw.get("030"), [{ id: "mel", authority: "TM-CAD" }]); assert.deepEqual(tw.get("047"), [{ id: "035", authority: "TM-CAD" }]); assert.equal(tw.get("015"), undefined);
+  assert.match(page, />Also with: \{x\.authority\}<\/a>/); assert.match(page, /<div className="eyebrow">Waits for<\/div>/); assert.match(page, /<div className="eyebrow">Documents<\/div>/);
+});
+
+test("52 · (3.1–3.3) exchanges: the Ask tasks addressed to the authority (one data, also in Tasks), an Ask to two authorities in both blocks", async () => {
+  const { exchangeAuthorities, exchangeStatus } = await import("../lib/authority-forms.ts");
+  assert.deepEqual(exchangeAuthorities("Ask SMAR and TM-CAD to accept one harmonised T7-AVG MEL"), ["SMAR", "TM-CAD"]);
+  assert.deepEqual(exchangeAuthorities("Get TM-CAD written confirmation that the T7-AVG MEL is approved by SMAR only"), ["SMAR", "TM-CAD"]);
+  assert.deepEqual(exchangeAuthorities("Ask TM-CAD: is the NCC declaration still active?"), ["TM-CAD"]);
+  assert.equal(exchangeStatus({ status: "todo" }), "To ask"); assert.equal(exchangeStatus({ status: "in_progress" }), "Asked"); assert.equal(exchangeStatus({ status: "done", answer: "Yes" }), "Answered");
+  assert.match(board16, /tasks\.filter\(\(t\) => guessKind\(t\) === "ask"\)/); assert.match(board16, /asks\.filter\(\(x\) => x\.to\.includes\(code\)\)/);
+  assert.match(page, /one data with the task: answering it here or there is the same/);
+});
+
+test("53 · (3.4, 3.5) « + Add an exchange »; an answer changes nothing by itself: it counts for the rework, S.A.M. proposes", async () => {
+  const { pendingOf } = await import("../lib/rework-pending.ts");
+  assert.equal(pendingOf([{ action: "project_exchange_answered", at: "2026-12-16T10:00" }]), 1);
+  assert.match(mig16, /create table if not exists public\.project_exchanges/); assert.match(mig16, /status in \('to_ask', 'asked', 'answered'\)/);
+  assert.match(aact, /export async function addExchange\(/); assert.match(aact, /export async function answerExchange\(/);
+  assert.doesNotMatch(aact, /from\("project_tasks"\)\.update/, "an exchange never updates a task");
+  assert.match(aact, /redirect\(`\/proj\/boards\/\$\{p\.id\}\?view=auth&exchange=\$\{ex\}#rework`\)/); assert.match(page, /const exAnswered = exchangeQ \?/);
+  assert.match(page, />\+ Add an exchange<\/span>/);
+});
+
+test("54 · (4.1, 4.4) « My forms » and a filter by step; « Export this authority » to Excel or PDF", async () => {
+  const { authorityCsv } = await import("../lib/authority-forms.ts");
+  const csv = authorityCsv("SMAR", [{ ref: "T7AVG-015", plate: "SM 64A", title: "Nominated Airworthiness Coordinator", post: "NPCA", send: "21/12/2026", step: "To prepare", theme: "Airworthiness" }], [{ date: "11/12/2026", subject: "Ask", dir: "Asked", who: "", status: "Answered", answer: 'Yes, "active"' }]);
+  assert.ok(csv.startsWith("﻿")); assert.match(csv, /"T7AVG-015";"SM 64A"/); assert.match(csv, /"Yes, ""active"""/);
+  assert.match(page, />My forms<\/Link>/); assert.match(page, /\[\.\.\.STEPS, "Not needed"\]\.map/);
+  assert.match(page, /Export this authority \(Excel\)/); assert.match(readFileSync(new URL("../app/(app)/proj/boards/[id]/authority/[code]/route.ts", import.meta.url), "utf8"), /format"\) !== "print"/);
+});
+
+test("55 · (5) the applications move without loss and no status changes; the old « Applications » card is gone", () => {
+  assert.doesNotMatch(page, /<span className="eyebrow">Applications<\/span>/);
+  assert.doesNotMatch(mig16, /status\s*=/, "the migration changes no status");
+  assert.match(board16, /const apps = tasks\.filter\(\(t\) => t\.link_kind === "authority_file"\)/, "the same data: the applications of the project");
 });

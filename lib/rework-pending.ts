@@ -4,7 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Project } from "@/lib/projects";
 
-export const ANSWER_ACTIONS = ["project_decision_answered", "project_decision_reopened", "project_assumption_judged", "task_answered"];
+export const ANSWER_ACTIONS = ["project_decision_answered", "project_decision_reopened", "project_assumption_judged", "task_answered", "project_exchange_answered"]; // 16/12 · an answer of an authority recorded in « Exchanges »
 export const CLEAR_ACTIONS = ["project_reworked_with_sam", "project_rework_dismissed"];
 /** Pure: the answers after the last rework (or dismissal). */
 export function pendingOf(log: { action: string; at: string }[]): number {

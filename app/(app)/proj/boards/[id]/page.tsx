@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { PageHeader, Metric } from "@/components/Page";
 import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
-import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile } from "@/lib/authority";
+import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
 import { addTask, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf, riskOf } from "@/lib/project-brief";
@@ -17,6 +17,11 @@ import ProjectRework from "@/components/ProjectRework";
 import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import Lazy from "@/components/Lazy";
+import AuthorityBoard, { type BoardBlock } from "@/components/AuthorityBoard";
+import { buildBoard, loadExchanges, type ExRow, type FormRow } from "@/lib/authority-board";
+import { STEPS } from "@/lib/authority-forms";
+import { addExchange, answerExchange, markExchangeAsked } from "../authority-actions";
+import type { Authority } from "@/lib/claude-brief";
 import { appName, filingHint, filingPlan, filingTitle, type FTask } from "@/lib/filing";
 import CopyButton from "@/components/CopyButton";
 import { claudeBrief } from "@/lib/claude-brief";
@@ -37,11 +42,11 @@ const TONES = ["tone-a", "tone-b", "tone-c", "tone-d"];
 const APP_STEPS = ["Preparing", "Filed", "With the authority", "Granted"];
 
 export const maxDuration = 300; // PRJ-04 · the rework of the plan by S.A.M. can take a minute or two
-export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; kind?: string; answer?: string; who?: string }> }) {
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; kind?: string; answer?: string; who?: string; af?: string; step?: string; exchange?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/login");
   const { id } = await params;
-  const { view = "tasks", kind: kindQ, answer: answerQ, who: whoQ } = await searchParams;
+  const { view = "tasks", kind: kindQ, answer: answerQ, who: whoQ, af: afQ, step: stepQ, exchange: exchangeQ } = await searchParams;
   const db = supabaseAdmin();
   const loaded = await loadProject(db, id);
   if (!loaded) notFound();
@@ -78,9 +83,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // left: what people do; right: the applications S.A.M. prepares and files
   const work = tasks.filter((t) => t.link_kind !== "authority_file");
   const apps = tasks.filter((t) => t.link_kind === "authority_file");
-  const appTypes = apps.length ? new Map((await loadTypes(db)).map((t) => [t.code, t])) : new Map();
+  const appTypes: Map<string, FileType> = apps.length ? new Map((await loadTypes(db)).map((t) => [t.code, t])) : new Map();
   const { data: afData } = await db.from("authority_files").select("*").eq("project_id", p.id);
-  const auths = s.superadmin ? await loadAuthorities(db) : new Map();
+  const auths = await loadAuthorities(db); // 16/12 · the channel and contact of each authority, shown on its block
+  const exRecords = await loadExchanges(db, p.id);
   const hh = await headers(); const origin = `${hh.get("x-forwarded-proto") ?? "https"}://${hh.get("x-forwarded-host") ?? hh.get("host")}`;
   const files = (afData ?? []) as AuthorityFile[];
   const personIds = [...new Set([p.owner_person, ...tasks.map((t) => t.done_by), ...tasks.map((t) => t.owner_person)].filter((x): x is string => !!x))];
@@ -92,7 +98,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const pendingN = mayEdit ? await syncReworkTask(db, p) : 0; // 12/12 · answers given since the last rework (and the Inbox line kept in step)
   // 12/12 · back from "Done, with this answer": S.A.M. proposes at once what the answer changes
   const answered = answerQ ? tasks.find((t) => t.id === answerQ && t.answer) : undefined;
-  const autoRework = answered ? { label: answered.title, instruction: `Answer received to the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks to add, change or drop, and the decisions and assumptions it settles.` } : null;
+  // 16/12 · back from an answer recorded in « Exchanges »: S.A.M. proposes at once what it changes
+  const exAnswered = exchangeQ ? exRecords.find((e) => e.id === exchangeQ && e.answer) : undefined;
+  const autoRework = exAnswered ? { label: exAnswered.subject, instruction: `Answer received from ${exAnswered.authority} to "${exAnswered.subject}": ${exAnswered.answer}. Propose what it changes in the project: tasks or forms to add, change or drop, and the decisions and assumptions it settles.` } : answered ? { label: answered.title, instruction: `Answer received to the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks to add, change or drop, and the decisions and assumptions it settles.` } : null;
   const kindCount = new Map<string, number>(); for (const t of work) if (t.status !== "not_needed") { const k = guessKind(t); kindCount.set(k, (kindCount.get(k) ?? 0) + 1); }
   // 16/12 (Guillaume) · « My work » first: the tasks and applications of the posts of the person who opens the project; a selector
   // shows another post or the whole project
@@ -228,7 +236,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {line2 && <div className="tl2">
           {open && openDs.length > 0 ? <span className="twait" title={`Waits for: ${openDs.map((d) => d.title).join(", ")}`}>Waiting for: {openDs[0].title.length > 48 ? openDs[0].title.slice(0, 46) + "…" : openDs[0].title}{openDs.length > 1 ? ` and ${openDs.length - 1} more` : ""}</span>
             : open && readyIds.has(t.id) && t.status === "todo" ? <span className="tready">Ready to start</span> : null}
-          {app && <a className="tapp" href={`#a-${app.id}`} title={app.title}>Application {taskRef(p.code, app.num) || plateOf(app.title, app.link_ref ?? "").plate}</a>}
+          {app && <a className="tapp" href={`/proj/boards/${p.id}?view=auth#a-${app.id}`} title={app.title}>Application {taskRef(p.code, app.num) || plateOf(app.title, app.link_ref ?? "").plate}</a>}
           {hint === "mark_filed" && app && <form action={markAppSent} className="inl"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={app.id} /><input type="hidden" name="sent_at" value={t0} /><button className="btn sm" type="submit" title="S.A.M. does not change it by itself">Mark application as Filed?</button></form>}
           {hint === "not_needed" && app && mayEdit && <form action={updateTask} className="inl"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="status" value="not_needed" /><input type="hidden" name="not_needed_reason" value={`Its application is not needed${app.not_needed_reason ? `: ${app.not_needed_reason}` : ""}`} /><button className="btn sm" type="submit">Application not needed: set this task Not needed?</button></form>}
           {(t.checks ?? []).length > 0 && <span className="tchecks">{(t.checks ?? []).map((c, i) => <form key={i} action={toggleFilingCheck} className="inl"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><input type="hidden" name="i" value={i} /><button type="submit" className={"tcheck" + (c.done ? " on" : "")} disabled={!canWork} aria-pressed={c.done} title={c.done ? "Ticked: untick" : "Tick when this form is ready"}>{c.done ? "☑" : "☐"} {c.label}</button></form>)}</span>}
@@ -242,6 +250,136 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>}
       </div>);
   };
+
+  // 16/12/2026 (Guillaume, T7-AVG) · « Authorities – Forms & Exchanges »: one block per authority (order of the project, dragged),
+  // its forms by theme and its exchanges; the applications and the Ask tasks, shown here too (one data, two displays)
+  const board = buildBoard({ p, tasks, deps, files, taskFiles, types: appTypes as Map<string, FileType>, auths, exchanges: exRecords, start: (t) => proj.get(t.id)!.start, filingOf });
+  const afMine = afQ === "mine"; const stepF = stepQ && (STEPS as readonly string[]).concat("Not needed").includes(stepQ) ? stepQ : null;
+  const aq = (x: { af?: string | null; step?: string | null }) => { const u = new URLSearchParams({ view: "auth" }); const af = x.af === undefined ? (afMine ? "mine" : null) : x.af; const st = x.step === undefined ? stepF : x.step; if (af) u.set("af", af); if (st) u.set("step", st); return `/proj/boards/${p.id}?${u.toString()}`; };
+  const formShown = (r: FormRow) => (!afMine || mine(r.a) || (!!r.filing && mine(r.filing))) && (!stepF || r.step === stepF);
+  const STEP_TONE: Record<string, string> = { "To prepare": "", Preparing: "amber", Filed: "blue", "With the authority": "blue", Granted: "green", "Not needed": "" };
+  const authName = (code: string) => board.find((b) => b.code === code)?.auth?.name ?? code;
+  const channelOf = (au: Authority | null) => !au ? "channel not set (References › Authorities)" : au.channel === "email" ? `e-mail ${au.email_to ?? ""}${Object.keys(au.form_emails ?? {}).length ? ` (${Object.entries(au.form_emails).map(([k, v]) => `${v} for ${k}`).join(", ")})` : ""}` : au.channel === "post" ? "post" : au.portal_name ?? "portal";
+  const formRow = (r: FormRow, code: string) => { const a = r.a; const f = r.file; const off = r.step === "Not needed"; const granted = r.step === "Granted";
+    const canOpen = mayWork(a) && !a.link_id && a.status !== "done" && !off && active; const canSkip = mayEdit && !off && !a.link_id && active;
+    const canDone = cmm && a.status !== "done" && !off && !a.link_id && active; const canReopen = cmm && a.status === "done" && !a.link_id && active;
+    const up = upstream(a.id, deps, byId).filter((t) => t.status !== "not_needed"); const filed = !!(a.sent_at || f?.submitted_at || granted);
+    return (
+      <details key={a.id} id={`a-${a.id}`} className={"frow" + (off ? " off" : "")}>
+        <summary>
+          <span className="fplate mono">{r.plate}</span><span className="ftitle">{r.title}</span>{r.object && <span className="fobj">{r.object}</span>}
+          <span className="post">{r.post}</span>
+          <span className="fdate">{off ? (a.not_needed_reason ? `not needed: ${a.not_needed_reason}` : "not needed") : r.send ? `${r.step === "To prepare" || r.step === "Preparing" ? "to send" : "sent"} ${fr(r.send)}` : ""}</span>
+          <span className={"pill fstep " + STEP_TONE[r.step]}>{r.step}</span>
+          {r.docs.length > 0 && <span className="tclip" title={r.docs.map((d) => d.name).join(", ")}><Icon name="clip" size={12} /> {r.docs.length}</span>}
+          {r.twins.map((x) => <a key={x.id} className="ftwin" href={`#a-${x.id}`} title={`The same subject with ${authName(x.authority)}`}>Also with: {x.authority}</a>)}
+        </summary>
+        <div className="fbody">
+          <div className="mini">{taskRef(p.code, a.num)} · {authName(code)}{f && <> · <Link className="underline" href={`/proj/auth/${f.id}`}>CAA file{f.portal_ref ? ` ${f.portal_ref}` : ""}</Link>, {STAGE_LABEL[f.stage] ?? f.stage}</>}</div>
+          {a.detail && <p className="mini">{a.detail}</p>}
+          <div className="fcols">
+            <div><div className="eyebrow">To file</div><ul className="fchk">
+              {r.filing ? <li className={r.filing.status === "done" ? "ok fil" : "fil"}>{r.filing.status === "done" ? "✓" : "○"} <a className="underline" href={`/proj/boards/${p.id}?who=all#t-${r.filing.id}`}>{taskRef(p.code, r.filing.num) || "Filing task"}</a> {r.filing.title} <span className="mini">({STATUS_LABEL[r.filing.status]})</span></li> : <li className="amber">○ no filing task yet</li>}
+              {r.pieces.map((x, i) => <li key={i} className={filed || r.filing?.status === "done" ? "ok" : ""}>{filed || r.filing?.status === "done" ? "✓" : "○"} {x}</li>)}</ul></div>
+            <div><div className="eyebrow">Waits for</div>{r.waits.length ? <ul className="fchk">{r.waits.map((w) => <li key={w.id} className={w.status === "done" ? "ok" : ""}>{w.status === "done" ? "✓" : "○"} <a className="underline" href={`/proj/boards/${p.id}?who=all#t-${w.id}`}>{taskRef(p.code, w.num) || "Task"}</a> {w.title}</li>)}</ul> : <p className="mini">Nothing.</p>}</div>
+            <div><div className="eyebrow">Documents</div>{r.docs.length ? <ul className="fchk">{r.docs.map((d) => <li key={d.id}>{d.path ? <a className="underline" href={`/api/files/${d.path}`} target="_blank" rel="noreferrer">{d.name}</a> : d.name}</li>)}</ul> : <p className="mini">None yet: attach them to the filing task.</p>}</div>
+          </div>
+          {(canOpen || canSkip || canDone || canReopen) && <div className="flex gap-2 flex-wrap items-end">
+            {canOpen && <form action={openFileForTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><button className="btn sm" type="submit">Open the CAA file now</button></form>}
+            {canSkip && <Lazy className="mgrp" summary={<span className="mini underline">Not needed…</span>}><form action={updateTask} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="not_needed" /><input name="not_needed_reason" className="inp" placeholder="Why (kept for the authority)" required /><button className="btn sm" type="submit">Not needed</button></form></Lazy>}
+            {canDone && <Lazy className="mgrp" summary={<span className="mini underline">Already granted outside S.A.M.…</span>}><form action={updateTask} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="done" /><input name="done_at" type="date" className="inp" /><button className="btn sm" type="submit">Already granted</button></form></Lazy>}
+            {canReopen && <form action={updateTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="todo" /><button className="btn sm" type="submit">Reopen</button></form>}
+          </div>}
+          {/* 12/12 (Guillaume) · the third way: S.A.M. prepares, the super admin's own Claude files or drafts the e-mail; nobody else */}
+          {s.superadmin && active && !off && !granted && (() => { const au = auths.get(code) ?? null;
+            const brief = claudeBrief({ ref: taskRef(p.code, a.num), entityName: ENT[p.entity]?.name ?? p.entity, reg: p.pivot?.aircraft_reg ?? null, aircraftType: p.pivot?.aircraft_type ?? null, project: p.title, plate: r.plate, name: r.title, detail: a.detail, typeCode: a.link_ref, authority: au, authorityCode: code,
+              prepared: up.filter((t) => t.status === "done").map((t) => ({ title: t.title, answer: t.answer })), documents: taskFiles.filter((x) => x.task_id === a.id || up.some((t) => t.id === x.task_id)).map((x) => ({ name: x.name, url: x.path ? `${origin}/api/files/${x.path}` : null })),
+              signer: { name: s.name, post: "Compliance Monitoring Manager" } });
+            return <Lazy className="forclaude" summary={<>{`Prepare the application (${au?.channel === "email" ? "e-mail" : au?.channel === "post" ? "post" : au?.portal_name ?? code})`}{a.sent_at ? <span className="pill green">sent {fr(a.sent_at)}</span> : null}</>}>
+              <div className="grid gap-2 mt-2"><div className="flex items-center gap-2"><CopyButton text={brief} label="Copy the brief" /><span className="mini">{au ? "Paste it where you prepare the application." : `No “${code}” in References › Authorities: add its channel and addresses.`}</span></div>
+                <pre className="cbrief">{brief}</pre>
+                {!a.sent_at && !f?.submitted_at && <form action={markAppSent} className="flex items-center gap-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="date" name="sent_at" className="inp" style={{ width: 160 }} defaultValue={t0} /><button className="btn sm" type="submit">I sent it</button><span className="mini">Only then it shows as filed.</span></form>}</div></Lazy>; })()}
+        </div>
+      </details>);
+  };
+  const exRow = (x: ExRow, code: string) => (
+    <details key={x.key} className="xrow" id={`x-${code}-${x.key}`}>
+      <summary><span className="xdate">{x.date ? fr(x.date) : ""}</span><span className="xsub">{x.subject}</span><span className="xdir">{x.dir}</span><span className="post">{x.who ?? ""}</span>
+        <span className={"pill " + (x.status === "Answered" ? "green" : x.status === "Asked" ? "amber" : "")}>{x.status}</span>
+        {x.answer && <span className="xans" title={x.answer}>{x.answer}</span>}{x.docs.length > 0 && <span className="tclip"><Icon name="clip" size={12} /> {x.docs.length}</span>}
+        {x.others.map((o) => <a key={o} className="ftwin" href={`#auth-${o}`}>Also with: {o}</a>)}</summary>
+      <div className="fbody">
+        {x.task && <div className="mini">Task <a className="underline" href={`/proj/boards/${p.id}?who=all#t-${x.task.id}`}>{taskRef(p.code, x.task.num) || "Ask"}</a> · {x.owner ?? "no post"} · one data with the task: answering it here or there is the same</div>}
+        {x.question && <div><div className="eyebrow">Question</div><p className="mini" style={{ whiteSpace: "pre-wrap" }}>{x.question}</p></div>}
+        {x.answer && <div><div className="eyebrow">Answer{x.date && x.status === "Answered" ? ` (${fr(x.date)})` : ""}</div><p className="mini" style={{ whiteSpace: "pre-wrap" }}>{x.answer}</p></div>}
+        {x.docs.length > 0 && <ul className="fchk">{x.docs.map((d) => <li key={d.id}>{d.path ? <a className="underline" href={`/api/files/${d.path}`} target="_blank" rel="noreferrer">{d.name}</a> : d.name}</li>)}</ul>}
+        {x.impacts.length > 0 && <div><div className="eyebrow">Impact</div><ul className="fchk">{x.impacts.map((t) => <li key={t.id}><a className="underline" href={t.link_kind === "authority_file" ? `#a-${t.id}` : `/proj/boards/${p.id}?who=all#t-${t.id}`}>{taskRef(p.code, t.num) || "Task"}</a> {t.title} <span className="mini">({STATUS_LABEL[t.status]})</span></li>)}</ul><span className="mini">S.A.M. proposes the changes in « Rework the plan »; nothing changes by itself.</span></div>}
+        {x.task && x.status !== "Answered" && mayWork(x.task) && active && <Lazy className="mgrp" summary={<span className="mini underline">Answer received…</span>}><form action={setAskDone} className="grid gap-1 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={x.task.id} /><textarea name="answer" className="inp" rows={3} required minLength={3} maxLength={1500} placeholder="The answer of the authority" /><div><button className="btn sm primary" type="submit">Done, with this answer</button> <span className="mini">S.A.M. then proposes what it changes; nothing is applied without you.</span></div></form></Lazy>}
+        {x.record && x.status === "To ask" && mayEdit && active && <form action={markExchangeAsked}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="exchange_id" value={x.record.id} /><button className="btn sm" type="submit">Asked today</button></form>}
+        {x.record && x.status !== "Answered" && mayEdit && active && <Lazy className="mgrp" summary={<span className="mini underline">Answer received…</span>}><form action={answerExchange} encType="multipart/form-data" className="grid gap-1 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="exchange_id" value={x.record.id} />
+          <div className="flex gap-2"><input type="date" name="answered_at" className="inp" style={{ width: 160 }} defaultValue={t0} /><input type="file" name="file" className="inp" /></div>
+          <textarea name="answer" className="inp" rows={3} required placeholder="The answer of the authority" />
+          <label className="mini">What it changes (tasks or forms)<select name="impacts" multiple className="inp" size={4}>{tasks.filter((t) => t.status !== "not_needed").map((t) => <option key={t.id} value={t.id}>{taskRef(p.code, t.num)} {t.title}</option>)}</select></label>
+          <div><button className="btn sm primary" type="submit">Save the answer</button> <span className="mini">S.A.M. then proposes the changes; the owner validates.</span></div></form></Lazy>}
+      </div>
+    </details>);
+  const blocks: BoardBlock[] = board.map((b) => { const c = b.counters; const au = b.auth;
+    const rows = b.forms.map((g) => ({ ...g, rows: g.rows.filter(formShown) })).filter((g) => g.rows.length);
+    return { code: b.code,
+      head: <span className="ahead"><b>{au?.name ?? b.code}</b> <span className="mono mini">({b.code})</span><span className="mini">{channelOf(au)}</span><span className="mini">{au?.contact_name ? `contact ${au.contact_name}` : "no contact set"}</span>
+        <span className="mini acount"><b>{c.toPrepare}</b> forms to prepare · <b>{c.filed}</b> filed · <b>{c.granted}</b> granted · <b className={c.open ? "amber" : ""}>{c.open}</b> question{c.open === 1 ? "" : "s"} open</span>{c.next && <span className="mini">next {fr(c.next)}</span>}</span>,
+      body: <div className="cb grid gap-3">
+        <div className="flex items-center gap-3 flex-wrap mini">{au?.notes && <span title={au.notes}>{au.notes.length > 110 ? au.notes.slice(0, 108) + "…" : au.notes}</span>}<span className="ml-auto" />
+          <a className="underline" href={`/proj/boards/${p.id}/authority/${encodeURIComponent(b.code)}?format=csv`}>Export this authority (Excel)</a><a className="underline" href={`/proj/boards/${p.id}/authority/${encodeURIComponent(b.code)}?format=print`} target="_blank" rel="noreferrer">(PDF)</a></div>
+        <div><div className="eyebrow">A · Forms</div>
+          {rows.length ? rows.map((g) => <div key={g.theme} className="ftheme"><div className="fthemeh">{g.theme} <span className="mini">{g.rows.length}</span></div>{g.rows.map((r) => formRow(r, b.code))}</div>)
+            : <p className="mini">{b.forms.length ? "No form for this filter." : "No form for this authority."}</p>}</div>
+        <div><div className="eyebrow">B · Exchanges</div>
+          {b.exchanges.length ? b.exchanges.map((x) => exRow(x, b.code)) : <p className="mini">No exchange yet.</p>}
+          {mayEdit && active && <Lazy className="addtask mt-1" summary={<span className="mini">+ Add an exchange</span>}>
+            <form action={addExchange} encType="multipart/form-data" className="grid grid-cols-6 gap-2 mt-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="authority" value={b.code} />
+              <label className="col-span-2"><span className="mini">Date</span><input type="date" name="at" className="inp" defaultValue={t0} /></label>
+              <label className="col-span-2"><span className="mini">Way</span><select name="direction" className="inp" defaultValue="asked"><option value="asked">Question (asked by us)</option><option value="received">Received from the authority</option></select></label>
+              <label className="col-span-2"><span className="mini">Status</span><select name="status" className="inp" defaultValue="to_ask"><option value="to_ask">To ask</option><option value="asked">Asked</option></select></label>
+              <label className="col-span-4"><span className="mini">Subject</span><input name="subject" className="inp" required maxLength={300} /></label>
+              <label className="col-span-2"><span className="mini">With</span><input name="counterpart" className="inp" defaultValue={au?.contact_name ?? ""} /></label>
+              <label className="col-span-6"><span className="mini">Question / text</span><textarea name="question" className="inp" rows={2} /></label>
+              <label className="col-span-6"><span className="mini">Answer (if already received)</span><textarea name="answer" className="inp" rows={2} /></label>
+              <label className="col-span-2"><span className="mini">Post following it</span><input name="owner_role" className="inp mono" placeholder="CMM" /></label>
+              <label className="col-span-2"><span className="mini">Also with</span><select name="also" className="inp" defaultValue=""><option value="">no other authority</option>{board.filter((o) => o.code !== b.code).map((o) => <option key={o.code} value={o.code}>{o.auth?.name ?? o.code}</option>)}</select></label>
+              <label className="col-span-2"><span className="mini">E-mail or PDF</span><input type="file" name="file" className="inp" /></label>
+              <label className="col-span-6"><span className="mini">What the answer changes (tasks or forms)</span><select name="impacts" multiple className="inp" size={3}>{tasks.filter((t) => t.status !== "not_needed").map((t) => <option key={t.id} value={t.id}>{taskRef(p.code, t.num)} {t.title}</option>)}</select></label>
+              <div className="col-span-6"><button className="btn primary sm" type="submit">Add the exchange</button> <span className="mini">An answer changes nothing by itself: S.A.M. proposes in « Rework the plan ».</span></div>
+            </form></Lazy>}
+        </div>
+      </div> }; });
+  const authView = (
+    <section className="grid gap-3" id="authorities">
+      <div className="card"><div className="ch"><span className="eyebrow">Authorities – Forms &amp; Exchanges</span><span className="mini">{board.length} authorit{board.length === 1 ? "y" : "ies"}; drag a block by ⠿ to change their order</span></div>
+        <table className="tbl authov"><thead><tr><th>Authority</th><th>Channel</th><th>Contact</th><th>To prepare</th><th>Filed</th><th>Granted</th><th>Questions open</th><th>Next</th></tr></thead><tbody>
+          {board.map((b) => <tr key={b.code}><td><a className="underline" href={`#auth-${b.code}`}><b>{b.auth?.name ?? b.code}</b></a> <span className="mono mini">{b.code}</span></td><td className="mini">{channelOf(b.auth)}</td><td className="mini">{b.auth?.contact_name ?? "—"}</td><td>{b.counters.toPrepare}</td><td>{b.counters.filed}</td><td>{b.counters.granted}</td><td className={b.counters.open ? "amber" : ""}>{b.counters.open}</td><td className="mini">{b.counters.next ? fr(b.counters.next) : "—"}</td></tr>)}
+        </tbody></table>
+        <div className="cb flex items-center gap-2 flex-wrap" role="group" aria-label="Filter the forms">
+          <Link href={aq({ af: null })} className={"kchip" + (!afMine ? " on" : "")}>All forms</Link><Link href={aq({ af: "mine" })} className={"kchip" + (afMine ? " on" : "")}>My forms</Link>
+          <span className="mini">Step:</span><Link href={aq({ step: null })} className={"kchip" + (!stepF ? " on" : "")}>Any</Link>
+          {[...STEPS, "Not needed"].map((x) => <Link key={x} href={aq({ step: x })} className={"kchip" + (stepF === x ? " on" : "")}>{x}</Link>)}
+        </div>
+        {/* 16/12 · the applications without their filing task (see lib/filing.ts) */}
+        {mayEdit && active && missing.length > 0 && <div className="cb"><details className="filingfix" open><summary><b>{missing.length} application{missing.length > 1 ? "s have" : " has"} no task to prepare and file {missing.length > 1 ? "them" : "it"}</b></summary>
+          <form action={createFilingTasks} className="grid gap-1 mt-2"><input type="hidden" name="id" value={p.id} />
+            {missing.map((r) => { const a = byId.get(r.app.id)!; const where = authorityOf(a, fileOf(a)?.authority, ENT[p.entity]?.auth ?? null); const due = (a.sent_at ?? proj.get(a.id)!.start).slice(0, 10);
+              return <label key={a.id} className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="pick" value={a.id} defaultChecked style={{ marginTop: 3 }} />
+                <span><span className="mono mini">{taskRef(p.code, a.num)}</span> {r.mode === "link" ? <>link the task that already does it: <b>{r.task!.title}</b> <span className="mini">({taskRef(p.code, byId.get(r.task!.id)?.num) || "task"})</span></> : <><b>{filingTitle(a, where)}</b> <span className="mini">· {a.owner_role ?? "no post"} · {a.status === "not_needed" ? "not needed, as its application" : `due ${fr(due)}, 2 d`}</span></>}</span></label>; })}
+            {releaseTask && releaseMissing > 0 && <label className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="release" value={releaseTask.id} defaultChecked style={{ marginTop: 3 }} /><span>And make <b>{releaseTask.title}</b> wait for the {releaseMissing} application{releaseMissing > 1 ? "s" : ""} it does not wait for yet (filing and approval in the critical path)</span></label>}
+            <div className="flex items-center gap-2 mt-1"><button className="btn primary sm" type="submit">Create the missing filing tasks</button><span className="mini">No status changes. Each filing task waits for what its application waited for; the application then waits for it.</span></div>
+          </form></details></div>}
+      </div>
+      <AuthorityBoard projectId={p.id} blocks={blocks} mayOrder={mayEdit && active} />
+      {mayEdit && active && <Lazy className="addtask" summary={<span className="mini">+ Add a form (application)</span>}>
+        <form action={addTask} className="grid grid-cols-3 gap-2 mt-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="link_kind" value="authority_file" /><input type="hidden" name="phase_id" value={phases[phases.length - 1]?.id ?? ""} />
+          <input name="title" className="inp col-span-2" placeholder="SM 03: Application for Minimum Equipment List Approval" required /><input name="link_ref" className="inp mono" placeholder="Type (OM-APP…)" required />
+          <div className="col-span-3"><button className="btn sm" type="submit">+ Add</button> <span className="mini">Its task « Prepare and file » comes with it.</span></div></form></Lazy>}
+    </section>);
 
   return (
     <>
@@ -351,9 +489,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </section>
       )}
 
-      <div className="grid grid-cols-3 gap-4 items-start">
-        <div className="col-span-2 grid gap-4">
-          <div className="tabs"><Link href={`/proj/boards/${p.id}`} className={"tab" + (view === "tasks" ? " on" : "")}>Tasks by department</Link><Link href={`/proj/boards/${p.id}?view=gantt`} className={"tab" + (view === "gantt" ? " on" : "")}>Timeline</Link><span className="mini ml-auto">Dates are projected from durations and dependencies.</span></div>
+      <div className={"grid gap-4 items-start" + (view === "auth" ? "" : " grid-cols-3")}>
+        <div className={(view === "auth" ? "" : "col-span-2 ") + "grid gap-4"}>
+          <div className="tabs"><Link href={`/proj/boards/${p.id}`} className={"tab" + (view === "tasks" ? " on" : "")}>Tasks by department</Link><Link href={`/proj/boards/${p.id}?view=auth`} className={"tab" + (view === "auth" ? " on" : "")}>Authorities – Forms &amp; Exchanges</Link><Link href={`/proj/boards/${p.id}?view=gantt`} className={"tab" + (view === "gantt" ? " on" : "")}>Timeline</Link><span className="mini ml-auto">Dates are projected from durations and dependencies.</span></div>
           {view === "tasks" && <div className="whosel" role="group" aria-label="Whose work">
             <Link href={qs({ who: "me" })} className={"kchip" + (who === "me" ? " on" : "")} aria-disabled={!hasMine}>My work</Link>
             <Link href={qs({ who: "all" })} className={"kchip" + (who === "all" ? " on" : "")}>Whole project</Link>
@@ -361,6 +499,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             {who === "me" && <span className="mini">your posts: {[...myPosts].filter((x) => postsHere.includes(x)).join(", ") || "none here"}</span>}
             {!hasMine && whoQ === "me" && <span className="mini">nothing for your posts in this project: the whole project is shown</span>}
           </div>}
+          {view === "auth" && authView}
           {view === "gantt" && <section className="card"><div className="ch"><span className="eyebrow">Timeline</span><span className="mini">projected, {fr(p.started_at)} → {end ? fr(end) : "—"}</span></div><div className="cb"><Gantt projectId={p.id} phases={phases} tasks={tasks} proj={proj} startedAt={p.started_at} target={p.target_date} /></div></section>}
           {view === "tasks" && kindCount.size > 1 && <div className="kfilter" role="group" aria-label="Filter the tasks by type">
             <Link href={qs({ kind: null })} className={"kchip all" + (!kindF ? " on" : "")}>All</Link>
@@ -399,91 +538,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>
 
         <div className="grid gap-4">
-          {/* the applications S.A.M. prepares and files; each fills up as the tasks it depends on are done */}
-          <section className="card">
-            <div className="ch"><span className="eyebrow">Applications</span><span className="mini">{who === "all" ? apps.length : `${appRows.filter((r) => inView(r.a)).length} of ${apps.length}`}, each with its task « Prepare and file »</span></div>
-            <div className="cb grid gap-3">
-              {/* 16/12 (Guillaume) · the applications without their filing task: listed, created (or the existing task linked) once validated */}
-              {mayEdit && active && missing.length > 0 && <details className="filingfix" open><summary><b>{missing.length} application{missing.length > 1 ? "s have" : " has"} no task to prepare and file {missing.length > 1 ? "them" : "it"}</b></summary>
-                <form action={createFilingTasks} className="grid gap-1 mt-2"><input type="hidden" name="id" value={p.id} />
-                  {missing.map((r) => { const a = byId.get(r.app.id)!; const where = appRows.find((x) => x.a.id === a.id)?.where ?? ""; const due = (a.sent_at ?? proj.get(a.id)!.start).slice(0, 10);
-                    return <label key={a.id} className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="pick" value={a.id} defaultChecked style={{ marginTop: 3 }} />
-                      <span><span className="mono mini">{taskRef(p.code, a.num)}</span> {r.mode === "link" ? <>link the task that already does it: <b>{r.task!.title}</b> <span className="mini">({taskRef(p.code, byId.get(r.task!.id)?.num) || "task"})</span></> : <><b>{filingTitle(a, where)}</b> <span className="mini">· {a.owner_role ?? "no post"} · {a.status === "not_needed" ? "not needed, as its application" : `due ${fr(due)}, 2 d`}</span></>}</span></label>; })}
-                  {releaseTask && releaseMissing > 0 && <label className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="release" value={releaseTask.id} defaultChecked style={{ marginTop: 3 }} /><span>And make <b>{releaseTask.title}</b> wait for the {releaseMissing} application{releaseMissing > 1 ? "s" : ""} it does not wait for yet (filing and approval in the critical path)</span></label>}
-                  <div className="flex items-center gap-2 mt-1"><button className="btn primary sm" type="submit">Create the missing filing tasks</button><span className="mini">No status changes. Each filing task waits for what its application waited for; the application then waits for it.</span></div>
-                </form></details>}
-              {appRows.filter((r) => inView(r.a) || (filingOf.get(r.a.id) && inView(filingOf.get(r.a.id)!))).map(({ a, f, up, doneUp, ty, where, tone }) => {
-                const granted = (f && ["approved", "published", "closed"].includes(f.stage)) || (!f && a.status === "done");
-                const step = granted ? 4 : a.sent_at && !f ? 2 : !f ? -1 : f.stage === "submitted" || f.stage === "remarks" ? 2 : 0; // index of the current step; 4 = all done, -1 = not opened yet
-                const canOpen = mayWork(a) && !a.link_id && a.status !== "done" && a.status !== "not_needed" && active;
-                const canSkip = mayEdit && a.status !== "not_needed" && !a.link_id && active;
-                const canDone = cmm && a.status !== "done" && a.status !== "not_needed" && !a.link_id && active;
-                const canReopen = cmm && a.status === "done" && !a.link_id && active;
-                const { plate } = plateOf(a.title, a.link_ref ?? where ?? "CAA"); // without a form number, the plate is the authority it goes to
-                const name = appName(a.title, a.link_ref ?? where ?? "CAA"); // 16/12 · the official title of the form when S.A.M. knows it
-                const ft = filingOf.get(a.id); const direct = depsOf(a).filter((d) => d.id !== ft?.id && d.status !== "not_needed");
-                const pieces = (ty?.checklist ?? []).map((c: { label: string }) => c.label); const filed = !!(a.sent_at || f?.submitted_at || granted);
-                const what = a.detail ?? ty?.notes ?? null;
-                const left = up.filter((t) => t.status !== "done");
-                return (
-                  <div key={a.id} id={`a-${a.id}`} className={"appc " + tone + (a.status === "not_needed" ? " off" : "")}>
-                    {/* the plate carries the form number, then the name the authority gives the application and one sentence on what it is for */}
-                    <div className="apphead">
-                      <span className="plate">{plate}</span>
-                      <div className="flex-1 min-w-0">
-                        {where && <div className="appauth">{taskRef(p.code, a.num) && <span className="tref mono">{taskRef(p.code, a.num)} · </span>}{where}{a.status !== "not_needed" && <span className="appsend"> · {fileOf(a)?.submitted_at ? `sent ${fr(fileOf(a)!.submitted_at!)}` : a.sent_at ? `sent ${fr(a.sent_at)}` : granted ? "granted" : `to send ${fr(sendAt(a))}`}</span>}<span> · {a.owner_role ?? "CMM"}</span>{a.status !== "not_needed" && <span> · {step < 0 ? "Not filed" : APP_STEPS[Math.min(step, 3)]}</span>}</div>}
-                        <b className="appname">{f ? <Link className="underline" href={`/proj/auth/${f.id}`}>{name}</Link> : name}</b>
-                      </div>
-                      {(canOpen || canSkip || canDone || canReopen) && (
-                        <details className="more"><summary title="Open now, not needed, already granted">⋯</summary>
-                          <div className="morepanel" style={{ width: 340 }}>
-                            {canOpen && <form action={openFileForTask} className="flex items-center gap-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><button className="btn" type="submit">Open the application now</button><span className="mini">without waiting for the tasks</span></form>}
-                            {canSkip && <form action={updateTask} className="grid gap-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="not_needed" /><span className="mini">Not needed in this project, because (kept for the authority)</span><div className="flex gap-2"><input name="not_needed_reason" className="inp" placeholder="reason" required /><button className="btn" type="submit">Not needed</button></div></form>}
-                            {canDone && <form action={updateTask} className="grid gap-1" title="Application already granted outside S.A.M. (project taken over from Monday / Centrik)"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="done" /><span className="mini">Already granted outside S.A.M., on</span><div className="flex gap-2"><input name="done_at" type="date" className="inp" /><button className="btn" type="submit">Already granted</button></div></form>}
-                            {canReopen && <form action={updateTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="todo" /><button className="btn" type="submit">Reopen</button></form>}
-                          </div>
-                        </details>
-                      )}
-                    </div>
-                    {what && (what.length > 140 ? <details className="appwhat"><summary>{what.slice(0, 120)}…</summary>{what}</details> : <p className="appwhat">{what}</p>)}
-                    {/* 16/12 (Guillaume) · what has to be done to file it: its filing task, the tasks it waits for, the pieces; ticked from the tasks */}
-                    {a.status !== "not_needed" && (ft || direct.length > 0 || pieces.length > 0) && (() => { const items = [...(ft ? [{ k: ft.id, ok: ft.status === "done", label: <><a className="underline" href={`#t-${ft.id}`}>{taskRef(p.code, ft.num) || "Task"}</a> {ft.title}</>, cls: "fil" }] : []),
-                        ...direct.map((d) => ({ k: d.id, ok: d.status === "done", label: <><a className="underline" href={`#t-${d.id}`}>{taskRef(p.code, d.num) || "Task"}</a> {d.title}</>, cls: "" })),
-                        ...pieces.map((x: string, i: number) => ({ k: `p${i}`, ok: filed || ft?.status === "done", label: <>{x}</>, cls: "pc" }))];
-                      const okN = items.filter((x) => x.ok).length;
-                      return <details className="tofile" open={!granted && who !== "all"}><summary>To file <b>{okN} / {items.length}</b>{ft ? <> · <a className="underline" href={`#t-${ft.id}`}>filing task {taskRef(p.code, ft.num)}</a></> : <span className="amber"> · no filing task yet</span>}</summary>
-                        <ul>{items.map((x) => <li key={x.k} className={(x.ok ? "ok " : "") + x.cls}><span aria-hidden="true">{x.ok ? "✓" : "○"}</span> {x.label}</li>)}</ul></details>; })()}
-                    {/* 12/12 (Guillaume) · the third way: S.A.M. prepares, the super admin's own Claude files or drafts the e-mail; nobody else */}
-                    {s.superadmin && active && a.status !== "not_needed" && !granted && (() => { const au = auths.get(where) ?? null;
-                      const brief = claudeBrief({ ref: taskRef(p.code, a.num), entityName: ENT[p.entity]?.name ?? p.entity, reg: p.pivot?.aircraft_reg ?? null, aircraftType: p.pivot?.aircraft_type ?? null, project: p.title, plate, name, detail: a.detail, typeCode: a.link_ref, authority: au, authorityCode: where,
-                        prepared: up.filter((t) => t.status === "done").map((t) => ({ title: t.title, answer: t.answer })), documents: taskFiles.filter((x) => x.task_id === a.id || up.some((t) => t.id === x.task_id)).map((x) => ({ name: x.name, url: x.path ? `${origin}/api/files/${x.path}` : null })),
-                        signer: { name: s.name, post: "Compliance Monitoring Manager" } });
-                      return <details className="forclaude"><summary>{`Prepare the application (${au?.channel === "email" ? "e-mail" : au?.channel === "post" ? "post" : au?.portal_name ?? where})`}{a.sent_at ? <span className="pill green">sent {fr(a.sent_at)}</span> : null}</summary>
-                        <div className="grid gap-2 mt-2"><div className="flex items-center gap-2"><CopyButton text={brief} label="Copy the brief" /><span className="mini">{au ? "Paste it where you prepare the application." : `No “${where}” in References › Authorities: add its channel and addresses.`}</span></div>
-                          <pre className="cbrief">{brief}</pre>
-                          {!a.sent_at && !f?.submitted_at && <form action={markAppSent} className="flex items-center gap-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="date" name="sent_at" className="inp" style={{ width: 160 }} defaultValue={t0} /><button className="btn sm" type="submit">I sent it</button><span className="mini">Only then it shows as filed.</span></form>}</div></details>; })()}
-                    {a.status === "not_needed" ? <div className="mini"><span className="pill">Not needed</span> {a.not_needed_reason ?? ""}</div> : (<>
-                      <div className="appsteps">{APP_STEPS.map((l, i) => <span key={l} className={i < step ? "done" : i === step ? "cur" : ""}>{l}</span>)}</div>
-                      <div className="mini flex items-center gap-2 flex-wrap">
-                        {f ? <><span className={"pill " + STAGE_TONE[f.stage]}>{STAGE_LABEL[f.stage]}</span>{f.portal_ref && <span className="mono">{f.portal_ref}</span>}<span className="ml-auto">{a.owner_role ?? "CMM"}</span></>
-                          : granted ? <span className="green">granted {fr(a.done_at)}, outside S.A.M.</span>
-                          : isConditional(a) ? <span><span className="pill">Conditional</span> your call: open it from the menu, or mark it not needed</span>
-                          : left.length ? <span title={left.map((t) => t.title).join("\n")}><b>Waits for {left.length} {left.length > 1 ? "tasks" : "task"}</b>{up.length ? `, ${doneUp} of ${up.length} done` : ""}. Next: {left[0].title.length > 60 ? left[0].title.slice(0, 58) + "…" : left[0].title}</span>
-                          : <span>Ready to file{ft ? <>: <a className="underline" href={`#t-${ft.id}`}>{ft.title.length > 60 ? ft.title.slice(0, 58) + "…" : ft.title}</a></> : ""}</span>}
-                      </div></>)}
-                  </div>);
-              })}
-              {!apps.length && <p className="mini text-slate6">No application in this project.</p>}
-              {mayEdit && active && (
-                <details className="addtask" style={{ marginTop: 4 }}><summary className="mini">+ Add an application</summary>
-                  <form action={addTask} className="grid grid-cols-3 gap-2 mt-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="link_kind" value="authority_file" /><input type="hidden" name="phase_id" value={phases[phases.length - 1]?.id ?? ""} />
-                    <input name="title" className="inp col-span-2" placeholder="Application" required /><input name="link_ref" className="inp mono" placeholder="Type (OM-APP…)" required />
-                    <div className="col-span-3"><button className="btn" type="submit">+ Add</button></div></form>
-                </details>
-              )}
-            </div>
-          </section>
-
+          {/* 16/12 · the applications are now in « Authorities – Forms & Exchanges » (one block per authority, with the exchanges) */}
+          {view !== "auth" && apps.length > 0 && <Link href={`/proj/boards/${p.id}?view=auth`} className="card cb authlink"><b>Authorities – Forms &amp; Exchanges</b><span className="mini">{board.map((b) => `${b.code}: ${b.counters.toPrepare} to prepare, ${b.counters.filed} filed, ${b.counters.granted} granted, ${b.counters.open} open`).join(" · ")}</span>{missing.length > 0 && mayEdit && <span className="pill amber">{missing.length} without filing task</span>}</Link>}
           <details className="card"><summary className="ch" style={{ cursor: "pointer" }}><span className="eyebrow">Project settings</span><span className="mini">title, owner, dates, status</span></summary>
             <form action={saveProject} className="cb grid gap-2"><input type="hidden" name="id" value={p.id} />
               <label><span className="mini">Title</span><input name="title" className="inp" defaultValue={p.title} disabled={!mayEdit} /></label>

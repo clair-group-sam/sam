@@ -1496,3 +1496,22 @@ details.dept>summary .dnext{color:var(--slate6)}
 .trow.t3 .tl2>.objlink{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis}
 .trow.t3 .tl2>.tnote{flex:1 1 0;min-width:60px}
 .trow.t3 .tl2:has(.tnote[open]),.trow.t3 .tl2:has(.askdone[open]){flex-wrap:wrap;white-space:normal;overflow:visible}
+/* 16/12 (Guillaume) · Authorities – Forms & Exchanges */
+.authblk>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 16px}.authblk>summary::-webkit-details-marker{display:none}
+.authblk[open]>summary{border-bottom:1px solid var(--line)}.authblk.dragging{opacity:.5}
+.draghandle{cursor:grab;color:var(--slate6);font-size:16px;padding:0 4px}
+.ahead{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;flex:1;min-width:0}.ahead .acount{margin-left:auto}.ahead b.amber,.authov td.amber{color:var(--amber-ink, #8a5a00);font-weight:700}
+.authov{font-size:13px}.authov td,.authov th{padding:6px 10px}
+.ftheme{margin-top:6px}.fthemeh{font-weight:700;font-size:12.5px;color:var(--slate6);text-transform:uppercase;letter-spacing:.03em;margin:8px 0 2px}
+.frow,.xrow{border-top:1px solid var(--line)}.frow>summary,.xrow>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:4px 10px;padding:6px 4px;white-space:nowrap;overflow:hidden}
+.frow>summary::-webkit-details-marker,.xrow>summary::-webkit-details-marker{display:none}.frow>summary:hover,.xrow>summary:hover{background:var(--blue05)}
+.fplate{flex:none;font-weight:700;font-size:12.5px;background:var(--field);border-radius:4px;padding:1px 6px}
+.ftitle{font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis}.fobj{color:var(--slate6);font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.frow .post,.xrow .post{font-family:var(--mono, ui-monospace, monospace);font-size:12px;color:var(--slate6);flex:none}
+.fdate{font-size:12.5px;color:var(--slate6);flex:none;margin-left:auto}.fstep{flex:none}.ftwin{flex:none;font-size:12px;font-weight:600;color:var(--navy);text-decoration:underline}
+.frow.off>summary{opacity:.55}.frow .fbody,.xrow .fbody{padding:6px 8px 10px;display:grid;gap:8px;background:var(--blue05)}
+.fcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.fchk{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:2px;font-size:12.5px}.fchk li{color:var(--slate6)}.fchk li.ok{color:var(--green-ink)}.fchk li.fil{font-weight:600}.fchk li.amber{color:var(--amber-ink)}
+.xdate{flex:none;font-size:12.5px;color:var(--slate6);width:78px}.xsub{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}.xdir{flex:none;font-size:12px;color:var(--slate6)}
+.xans{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--slate6);font-size:12.5px;flex:1}
+.authlink{display:grid;gap:4px}.authlink:hover{background:var(--blue05)}
+@media (max-width:900px){.fcols{grid-template-columns:1fr}.frow>summary,.xrow>summary{flex-wrap:wrap;white-space:normal}}
