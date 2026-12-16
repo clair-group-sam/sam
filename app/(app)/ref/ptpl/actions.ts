@@ -31,7 +31,7 @@ function parseTemplate(fd: FormData): { phases: ProjectTemplate["phases"]; tasks
     if (link) { const [kind, ref] = link.split(":").map((x) => x.trim()); if (!LINKS.includes(kind)) fail(`Line ${i + 1} (${title}): unknown link kind “${kind}” (manual, authority_file, certificate, moc).`); t.link_kind = kind as TemplateTask["link_kind"]; if (ref) t.link_ref = ref.toUpperCase(); }
     if (detail) t.detail = detail;
     const ents = aoc.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean); // 16/12 · a task for some AOCs only
-    if (ents.some((e) => !["AJD", "ASJ", "ASF", "TEC"].includes(e))) fail(`Line ${i + 1} (${title}): unknown AOC “${aoc}” (AJD, ASJ, ASF, TEC).`);
+    if (ents.some((e) => !["ASJMT", "ASJFR", "ASFFR", "ASTFR"].includes(e))) fail(`Line ${i + 1} (${title}): unknown AOC “${aoc}” (ASJMT, ASJFR, ASFFR, ASTFR).`);
     if (ents.length) t.entities = ents;
     return t;
   });

@@ -23,7 +23,7 @@ function parseChecklist(text: string[], previous: ChecklistItem[]): ChecklistIte
     let key = prev?.key ?? slug(label);
     while (used.has(key)) key = `${key}_`;
     used.add(key);
-    const entities = aoc.split(",").map((x) => x.trim().toUpperCase()).filter((x) => ["AJD", "ASJ", "ASF", "TEC"].includes(x)); // 16/12 · an item for some entities only (forms differ in Malta and France)
+    const entities = aoc.split(",").map((x) => x.trim().toUpperCase()).filter((x) => ["ASJMT", "ASJFR", "ASFFR", "ASTFR"].includes(x)); // 16/12 · an item for some entities only (forms differ in Malta and France)
     return { key, label, role: role || null, required: !/^(optional|opt|o)$/i.test(flag), ...(entities.length ? { entities } : {}) };
   }).filter((c) => c.label);
 }

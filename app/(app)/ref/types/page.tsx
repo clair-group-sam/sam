@@ -36,7 +36,7 @@ function TypeForm({ t, isNew }: { t: FileType | null; isNew?: boolean }) {
           </tr>))}</tbody></table>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <label><span className="mini">Dossier checklist, one item per line: <code>Label | ROLE | optional | AOC</code> (AOC empty for all, or AJD / ASJ when the item is for that entity only)</span><textarea name="checklist" className="inp mono" rows={Math.max(6, (t?.checklist.length ?? 0) + 2)} defaultValue={checklist} /></label>
+        <label><span className="mini">Dossier checklist, one item per line: <code>Label | ROLE | optional | AOC</code> (AOC empty for all, or ASJMT / ASJFR when the item is for that entity only)</span><textarea name="checklist" className="inp mono" rows={Math.max(6, (t?.checklist.length ?? 0) + 2)} defaultValue={checklist} /></label>
         <label><span className="mini">Close-out steps, one per line</span><textarea name="closeout" className="inp" rows={Math.max(6, (t?.closeout.length ?? 0) + 2)} defaultValue={(t?.closeout ?? []).join("\n")} /></label>
       </div>
       <label><span className="mini">Notes (rules of the portal, key identifier, pitfalls)</span><textarea name="notes" className="inp" rows={2} defaultValue={t?.notes ?? ""} /></label>
