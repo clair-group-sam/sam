@@ -389,7 +389,7 @@ test("38 · (1.1, 1.2) each application gets exactly one task « Prepare and fil
   assert.deepEqual(m, { "011": "link:013", "022": "link:023", "015": "create:", "021": "create:", "038": "create:", "048": "linked:f48" });
   assert.equal(new Set(plan.filter((r) => r.task).map((r) => r.task.id)).size, plan.filter((r) => r.task).length, "no task serves two applications");
   assert.equal(filingTitle(tasks[4], "SMAR"), "Prepare and file SM 64A to SMAR: Nominated Airworthiness Coordinator");
-  assert.match(fsrv, /owner_role: app\.owner_role/); assert.match(fsrv, /days: 2, due, kind: "application", for_app: app\.id/); assert.match(fsrv, /To attach: \$\{pieces\.join\("; "\)\}/);
+  assert.match(fsrv, /owner_role: app\.owner_role/); assert.match(fsrv, /days: days \?\? 2, due, kind: "application", for_app: app\.id/); // 16/12 (9HMAF) · the preparation time comes from the form assert.match(fsrv, /To attach: \$\{pieces\.join\("; "\)\}/);
   const mig = readFileSync(new URL("../supabase/migrations/20261216100000_filing_tasks.sql", import.meta.url), "utf8");
   assert.match(mig, /add column if not exists for_app uuid references public\.project_tasks\(id\) on delete set null/); assert.match(mig, /project_tasks_for_app_unique/);
   assert.match(actions, /if \(created && row\.link_kind === "authority_file"\)[\s\S]{0,200}createFiling\(/, "a new application comes with its filing task");
@@ -558,8 +558,8 @@ test("56 · T7-AVG: SM 113 / SM 01 + SM 01A / SM 27 split; SM 04 · 05 · 06 · 
   assert.doesNotMatch(m.replace(/status = 'todo'|status <> 'todo'|a\.status/g, ""), /set status|status =/, "no status set");
 });
 
-test("57 · (17/12) departments then « Forms & authorities », as on the Monday board; no line shown twice", () => {
-  assert.match(page, /const work = tasks\.filter\(\(t\) => t\.link_kind !== "authority_file" && !t\.for_app && !\(guessKind\(t\) === "ask" && exchangeAuthorities\(t\.title, t\.detail\)\.length\)\);/);
+test("57 · (17/12) departments then « Forms & authorities », as on the Monday board; (16/12, 9HMAF) the task « Prepare and file » is with its department again", () => {
+  assert.match(page, /const work = tasks\.filter\(\(t\) => t\.link_kind !== "authority_file" && !\(guessKind\(t\) === "ask" && exchangeAuthorities\(t\.title, t\.detail\)\.length\)\);/);
   assert.match(page, /const view = view0 === "auth" \? "tasks" : view0;/, "an old link to the tab still opens the page");
   assert.match(page, /<div className="grid gap-4 items-start">\s*<div className="grid gap-4">/, "full width");
   assert.match(css16, /\.mrow\{display:grid;grid-template-columns:minmax\(0,1fr\) 84px 70px 104px 84px 96px 30px/);
@@ -610,4 +610,68 @@ test("61 · (16/12) one bank of templates for AJD and ASJ; a task (or a checklis
   const m = readFileSync(new URL("../supabase/migrations/20261216210000_templates_per_aoc.sql", import.meta.url), "utf8");
   assert.match(m, /\(e->>'link_ref'\) in \('CAME', 'AMP', 'CAMO-VAR'\)/); assert.match(m, /"entities": \["ASJFR"\]/); assert.doesNotMatch(m + readFileSync(new URL("../supabase/migrations/20261216200000_aircraft_templates_cat_ncc.sql", import.meta.url), "utf8"), /'(AJD|ASJ|ASF|TEC)'/, "today's entity codes (renamed 29/10)");
   assert.match(readFileSync(new URL("../lib/authority.ts", import.meta.url), "utf8"), /export const checklistFor = /);
+});
+
+// ---- 16/12/2026 (Guillaume, 9HMAF) · the forms of a project are edited as a whole, and the end of the project follows them ----
+import { leadTimeFor, inheritWaits, inheritPost, downstreamOf } from "../lib/filing.ts";
+import { project as projectChain, projectedEnd as chainEnd } from "../lib/projection.ts";
+const serverLib = readFileSync(new URL("../lib/filing-server.ts", import.meta.url), "utf8");
+
+test("F1 · « + Add a form » and « Edit the form » carry the post, the authority, the phase, the preparation, the lead time and « Waits for »", () => {
+  for (const a of ["addForm", "saveForm"]) { assert.match(actions, new RegExp(`export async function ${a}\\(`)); assert.match(page, new RegExp(`action=\\{${a}\\}`)); }
+  for (const f of ["owner_role", "authority", "phase_id", "prep_days", "lead_days", "depends_on", "link_ref", "title"]) assert.match(page.slice(page.indexOf("const formFields"), page.indexOf("const formRow")), new RegExp(`name="${f}"`), `field ${f}`);
+  assert.match(page, /Edit the form/);
+  assert.doesNotMatch(page, /action=\{addTask\}[^>]*>\s*<input type="hidden" name="id"[^>]*><input type="hidden" name="link_kind" value="authority_file"/, "a form is no longer added with a title and a reference only");
+});
+
+test("F2 · the authority chosen on the form wins over what S.A.M. reads", () => {
+  assert.equal(authorityOf({ title: "SM 02: Application for the Issue of a C of A", authority: "TM-CAD" }, null, "TM-CAD"), "TM-CAD");
+  assert.equal(authorityOf({ title: "SM 02: Application for the Issue of a C of A", authority: null }, null, "TM-CAD"), "SMAR");
+  assert.equal(authorityOf({ title: "Certificate of airworthiness", authority: " SMAR " }, null, "TM-CAD"), "SMAR");
+});
+
+test("F3 · the task « Prepare and file » takes the post and the « Waits for » of its form, and keeps what was set on it by hand", () => {
+  assert.equal(inheritPost("CMM", "NPCA", "CMM"), "NPCA", "same post as the form: it follows");
+  assert.equal(inheritPost("CMM", "NPCA", null), "NPCA");
+  assert.equal(inheritPost("CMM", "NPCA", "CAMO"), "CAMO", "given to another post by hand: kept");
+  assert.deepEqual(inheritWaits(["a", "b"], ["b", "c"], ["a", "b", "x"]), { add: ["c"], remove: ["a"] }, "x was added by hand on the task: kept");
+  assert.deepEqual(inheritWaits([], ["a"], ["a"]), { add: [], remove: [] });
+  assert.match(serverLib, /patch\.due = null/, "its date is no longer fixed: it follows what it waits for");
+  assert.match(actions, /createFiling\(db, p, app, null\)/, "nor when the missing filing tasks are created");
+  assert.doesNotMatch(page, /!t\.for_app && !\(guessKind/, "it is listed with the tasks of its department");
+});
+
+test("F4 · a form cannot wait for what waits for it", () => {
+  const deps = [{ task_id: "filing", depends_on: "t1" }, { task_id: "form", depends_on: "filing" }, { task_id: "next", depends_on: "form" }, { task_id: "last", depends_on: "next" }];
+  assert.deepEqual([...downstreamOf(["form", "filing"], deps)].sort(), ["form", "last", "next"]);
+});
+
+test("F5 · the usual lead times: registration 6 weeks, CofA 11 weeks, aircraft added to the AOC 5 weeks", () => {
+  assert.equal(leadTimeFor("SM 01: Application for Registration of Aircraft"), 42);
+  assert.equal(leadTimeFor("Registration"), 42);
+  assert.equal(leadTimeFor("COFA"), 77);
+  assert.equal(leadTimeFor("SM 02: Application for the Issue of a C of A"), 77);
+  assert.equal(leadTimeFor("OpSpecs: addition of the aircraft to the AOC"), 35);
+  assert.equal(leadTimeFor("De-registration from the T7 register"), null);
+  assert.equal(leadTimeFor("SM 03: Application for Minimum Equipment List Approval"), null);
+});
+
+test("F6 · the projected end follows tasks → form → decision of the authority → the tasks after it", () => {
+  const T = (id, days, extra = {}) => ({ id, title: id, status: "todo", days, due: null, started_at: null, done_at: null, link_kind: null, ...extra });
+  const start = "2027-06-01"; // in the future: no slide to today
+  const tasks = [T("radiation", 10), T("other", 3),
+    T("fileReg", 2, { for_app: "reg" }), T("reg", 42, { link_kind: "authority_file" }),
+    T("fileCofa", 5, { for_app: "cofa" }), T("cofa", 77, { link_kind: "authority_file" }),
+    T("fileOps", 2, { for_app: "ops" }), T("ops", 35, { link_kind: "authority_file" }), T("release", 1)];
+  const D = (a, b) => ({ task_id: a, depends_on: b });
+  const deps = [D("fileReg", "radiation"), D("reg", "radiation"), D("reg", "fileReg"), D("fileCofa", "reg"), D("cofa", "reg"), D("cofa", "fileCofa"), D("fileOps", "cofa"), D("ops", "cofa"), D("ops", "fileOps"), D("release", "ops")];
+  const pj = projectChain(tasks, deps, start);
+  const plus = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  assert.equal(pj.get("reg").start, plus(start, 12), "to send = the last task waited for + the preparation");
+  assert.equal(pj.get("reg").end, plus(start, 54), "decision = sent + lead time");
+  assert.equal(pj.get("fileCofa").start, plus(start, 54), "the next form is prepared once the first is granted");
+  assert.equal(pj.get("cofa").end, plus(start, 54 + 5 + 77));
+  assert.equal(chainEnd(tasks, pj), plus(start, 54 + 82 + 2 + 35 + 1));
+  for (const id of ["radiation", "fileReg", "reg", "fileCofa", "cofa", "fileOps", "ops", "release"]) assert.equal(pj.get(id).critical, true, `${id} on the critical path`);
+  assert.equal(pj.get("other").critical, false);
 });

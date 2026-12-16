@@ -10,7 +10,7 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, duplicateProject, cancelProject, closeProject, deleteProject, holdProject, resumeProject, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { addForm, saveForm, addTask, duplicateProject, cancelProject, closeProject, deleteProject, holdProject, resumeProject, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf, riskOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
@@ -23,7 +23,7 @@ import { buildBoard, loadExchanges, type ExRow, type FormRow } from "@/lib/autho
 import { exchangeAuthorities } from "@/lib/authority-forms";
 import { addExchange, answerExchange, markExchangeAsked } from "../authority-actions";
 import type { Authority } from "@/lib/claude-brief";
-import { appName, filingHint, filingPlan, filingTitle, type FTask } from "@/lib/filing";
+import { appName, filingHint, filingPlan, filingTitle, leadTimeFor, type FTask } from "@/lib/filing";
 import CopyButton from "@/components/CopyButton";
 import { claudeBrief } from "@/lib/claude-brief";
 import { taskRef } from "@/lib/task-ref";
@@ -85,7 +85,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // left: what people do; right: the applications S.A.M. prepares and files
   // 17/12 (Guillaume) · the forms, their « Prepare and file » tasks and the questions to an authority are in the section « Forms &
   // authorities »; the departments keep the rest (no line shown twice)
-  const work = tasks.filter((t) => t.link_kind !== "authority_file" && !t.for_app && !(guessKind(t) === "ask" && exchangeAuthorities(t.title, t.detail).length));
+  // 16/12 (Guillaume, 9HMAF) · the task « Prepare and file » of a form is the work of its post: it is in the list of its department
+  // again, edited as any task (the form row keeps showing where it stands)
+  const work = tasks.filter((t) => t.link_kind !== "authority_file" && !(guessKind(t) === "ask" && exchangeAuthorities(t.title, t.detail).length));
   const apps = tasks.filter((t) => t.link_kind === "authority_file");
   const appTypes: Map<string, FileType> = apps.length ? new Map((await loadTypes(db)).map((t) => [t.code, t])) : new Map();
   const { data: afData } = await db.from("authority_files").select("*").eq("project_id", p.id);
@@ -261,6 +263,20 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const board = buildBoard({ p, tasks, deps, files, taskFiles, types: appTypes as Map<string, FileType>, auths, exchanges: exRecords, start: (t) => proj.get(t.id)!.start, filingOf });
   const authName = (code: string) => board.find((b) => b.code === code)?.auth?.name ?? code;
   const channelOf = (au: Authority | null) => !au ? "channel not set (References › Authorities)" : au.channel === "email" ? `e-mail ${au.email_to ?? ""}${Object.keys(au.form_emails ?? {}).length ? ` (${Object.entries(au.form_emails).map(([k, v]) => `${v} for ${k}`).join(", ")})` : ""}` : au.channel === "post" ? "post" : au.portal_name ?? "portal";
+  // 16/12 (Guillaume, 9HMAF) · the fields of a form, the same when it is added and when it is edited
+  const authCodes = [...new Set([...auths.keys(), ...board.map((b) => b.code), ENT[p.entity]?.auth ?? ""].filter(Boolean))].sort();
+  const byNum = [...tasks].sort((x, y) => (x.num ?? 9999) - (y.num ?? 9999) || x.ord - y.ord);
+  const waitOptions = (skip: string[]) => byNum.filter((x) => !skip.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{[taskRef(p.code, x.num), x.link_kind === "authority_file" ? "[form]" : "", x.title, x.status === "done" ? "(done)" : x.status === "not_needed" ? "(not needed)" : ""].filter(Boolean).join(" ")}</option>);
+  const formFields = (a: Task | null, ft: Task | null, read: string) => (<>
+    <label className="col-span-4"><span className="mini">Title, the form number first</span><input name="title" className="inp" defaultValue={a?.title ?? ""} placeholder="SM 02: Application for the Issue of a C of A" required maxLength={200} /></label>
+    <label className="col-span-2"><span className="mini">Reference (type of application)</span><input name="link_ref" className="inp mono" defaultValue={a?.link_ref ?? ""} placeholder="AW-CERT, OM-APP…" readOnly={!!a?.link_id} title={a?.link_id ? "The CAA file is opened: its type no longer changes" : undefined} /></label>
+    <label className="col-span-2"><span className="mini">Post</span><input name="owner_role" className="inp mono" defaultValue={a?.owner_role ?? ""} placeholder="NPCA, NPFO, CMM…" maxLength={16} /></label>
+    <label className="col-span-2"><span className="mini">Authority</span><select name="authority" className="inp" defaultValue={a?.authority ?? ""}><option value="">{read}</option>{authCodes.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+    <label className="col-span-2"><span className="mini">Phase (timeline)</span><select name="phase_id" className="inp" defaultValue={a?.phase_id ?? phases[phases.length - 1]?.id ?? ""}>{phases.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+    <label className="col-span-3"><span className="mini">Preparation (days, once what it waits for is done)</span><input name="prep_days" type="number" min={0} max={730} className="inp" defaultValue={ft?.days ?? 2} /></label>
+    <label className="col-span-3"><span className="mini">Authority lead time (days, from the day it is sent)</span><input name="lead_days" type="number" min={0} max={730} className="inp" defaultValue={a?.days ?? ""} placeholder={a ? String(leadTimeFor(a.title) ?? "") : "registration 42, CofA 77, AOC 35"} /></label>
+    <label className="col-span-6"><span className="mini">Waits for (tasks and forms; Ctrl or ⌘ to pick several)</span><select name="depends_on" multiple className="inp" size={8} defaultValue={a ? deps.filter((d) => d.task_id === a.id && d.depends_on !== ft?.id).map((d) => d.depends_on) : []}>{waitOptions(a ? [a.id, ...(ft ? [ft.id] : [])] : [])}</select></label>
+  </>);
   const formRow = (r: FormRow, code: string) => { const a = r.a; const f = r.file; const off = r.step === "Not needed"; const granted = r.step === "Granted";
     const canOpen = mayWork(a) && !a.link_id && a.status !== "done" && !off && active; const canSkip = mayEdit && !off && !a.link_id && active;
     const canDone = cmm && a.status !== "done" && !off && !a.link_id && active; const canReopen = cmm && a.status === "done" && !a.link_id && active;
@@ -286,6 +302,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <div className="fbody">
           <div className="mini">{taskRef(p.code, a.num)} · {authName(code)}{f && <> · <Link className="underline" href={`/proj/auth/${f.id}`}>CAA file{f.portal_ref ? ` ${f.portal_ref}` : ""}</Link>, {STAGE_LABEL[f.stage] ?? f.stage}</>}</div>
           {a.detail && <p className="mini">{a.detail}</p>}
+          {!off && !granted && <div className="mini">{filed ? <>Sent {fr((f?.submitted_at ?? a.sent_at ?? proj.get(a.id)!.start).slice(0, 10))}</> : <>To send {fr(proj.get(a.id)!.start)} (last task waited for{ft ? `, plus ${ft.days ?? 2} d of preparation` : ""})</>}
+            {" · "}authority lead time {a.days != null ? `${a.days} d` : "not set"} · decision expected <b>{fr(proj.get(a.id)!.end)}</b>{proj.get(a.id)!.critical ? " · on the critical path" : ""}</div>}
           <div className="fcols">
             <div><div className="eyebrow">To file</div><ul className="fchk">
               {r.filing ? <li className={r.filing.status === "done" ? "ok fil" : "fil"}>{r.filing.status === "done" ? "✓" : "○"} <a className="underline" href={`/proj/boards/${p.id}?who=all#t-${r.filing.id}`}>{taskRef(p.code, r.filing.num) || "Filing task"}</a> {r.filing.title} <span className="mini">({STATUS_LABEL[r.filing.status]})</span></li> : <li className="amber">○ no filing task yet</li>}
@@ -299,6 +317,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             {canDone && <Lazy className="mgrp" summary={<span className="mini underline">Already granted outside S.A.M.…</span>}><form action={updateTask} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="done" /><input name="done_at" type="date" className="inp" /><button className="btn sm" type="submit">Already granted</button></form></Lazy>}
             {canReopen && <form action={updateTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} /><input type="hidden" name="status" value="todo" /><button className="btn sm" type="submit">Reopen</button></form>}
           </div>}
+          {mayEdit && active && <details className="mgrp"><summary className="mini underline" style={{ cursor: "pointer" }}>Edit the form</summary>
+            <form action={saveForm} className="grid grid-cols-6 gap-2 mt-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={a.id} />
+              {formFields(a, ft ?? null, `${authorityOf({ ...a, authority: null }, f?.authority, ENT[p.entity]?.auth ?? null)} (read from the form)`)}
+              <div className="col-span-6"><button className="btn primary sm" type="submit">Save the form</button> <span className="mini">Its task « Prepare and file » takes the post and the « Waits for » of the form; its date follows them.</span></div>
+            </form></details>}
           {/* 12/12 (Guillaume) · the third way: S.A.M. prepares, the super admin's own Claude files or drafts the e-mail; nobody else */}
           {s.superadmin && active && !off && !granted && (() => { const au = auths.get(code) ?? null;
             const brief = claudeBrief({ ref: taskRef(p.code, a.num), entityName: ENT[p.entity]?.name ?? p.entity, reg: p.pivot?.aircraft_reg ?? null, aircraftType: p.pivot?.aircraft_type ?? null, project: p.title, plate: r.plate, name: r.title, detail: a.detail, typeCode: a.link_ref, authority: au, authorityCode: code,
@@ -354,7 +377,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <form action={createFilingTasks} className="grid gap-1 mt-2"><input type="hidden" name="id" value={p.id} />
             {missing.map((r) => { const a = byId.get(r.app.id)!; const where = authorityOf(a, fileOf(a)?.authority, ENT[p.entity]?.auth ?? null); const due = (a.sent_at ?? proj.get(a.id)!.start).slice(0, 10);
               return <label key={a.id} className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="pick" value={a.id} defaultChecked style={{ marginTop: 3 }} />
-                <span><span className="mono mini">{taskRef(p.code, a.num)}</span> {r.mode === "link" ? <>link the task that already does it: <b>{r.task!.title}</b> <span className="mini">({taskRef(p.code, byId.get(r.task!.id)?.num) || "task"})</span></> : <><b>{filingTitle(a, where)}</b> <span className="mini">· {a.owner_role ?? "no post"} · {a.status === "not_needed" ? "not needed, as its application" : `due ${fr(due)}, 2 d`}</span></>}</span></label>; })}
+                <span><span className="mono mini">{taskRef(p.code, a.num)}</span> {r.mode === "link" ? <>link the task that already does it: <b>{r.task!.title}</b> <span className="mini">({taskRef(p.code, byId.get(r.task!.id)?.num) || "task"})</span></> : <><b>{filingTitle(a, where)}</b> <span className="mini">· {a.owner_role ?? "no post"} · {a.status === "not_needed" ? "not needed, as its application" : `2 d of preparation, to send about ${fr(due)}`}</span></>}</span></label>; })}
             {releaseTask && releaseMissing > 0 && <label className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="release" value={releaseTask.id} defaultChecked style={{ marginTop: 3 }} /><span>And make <b>{releaseTask.title}</b> wait for the {releaseMissing} application{releaseMissing > 1 ? "s" : ""} it does not wait for yet (filing and approval in the critical path)</span></label>}
             <div className="flex items-center gap-2 mt-1"><button className="btn primary sm" type="submit">Create the missing filing tasks</button><span className="mini">No status changes. Each filing task waits for what its application waited for; the application then waits for it.</span></div>
           </form></details></div>}
@@ -386,9 +409,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             </form></Lazy>}
           </div>); })}
       {mayEdit && active && <Lazy className="addtask fpad" summary={<span className="mini">+ Add a form</span>}>
-        <form action={addTask} className="grid grid-cols-3 gap-2 mt-2"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="link_kind" value="authority_file" /><input type="hidden" name="phase_id" value={phases[phases.length - 1]?.id ?? ""} />
-          <input name="title" className="inp col-span-2" placeholder="SM 03: Application for Minimum Equipment List Approval" required /><input name="link_ref" className="inp mono" placeholder="Type (OM-APP…)" required />
-          <div className="col-span-3"><button className="btn sm" type="submit">+ Add</button> <span className="mini">Its task « Prepare and file » comes with it.</span></div></form></Lazy>}
+        <form action={addForm} className="grid grid-cols-6 gap-2 mt-2"><input type="hidden" name="id" value={p.id} />
+          {formFields(null, null, "read from the form number")}
+          <div className="col-span-6"><button className="btn primary sm" type="submit">+ Add the form</button> <span className="mini">Its task « Prepare and file » comes with it, at the same post, waiting for the same tasks. « To send » = the last of them + the preparation; what waits for the form starts after the lead time.</span></div></form></Lazy>}
     </details>);
 
   // 16/12 (Guillaume) · the lessons learned drafted from the data when the project closes (lib/rex.ts)

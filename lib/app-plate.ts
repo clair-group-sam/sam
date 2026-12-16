@@ -12,9 +12,10 @@ export function plateOf(title: string, fallback: string): { plate: string; name:
   if (codes.some((c) => c.length > 12) || codes.length > 6) return { plate: fallback, name: title }; // 16/12 · SM 04, 05, 06, 30, 138 filed together
   return { plate: codes.join(" · "), name: cap(m[2].trim()) };
 }
-/** The authority an application goes to: its form number first (SM xx = San Marino CAA; CAD xxx, CAME, SPA = TM-CAD), then the
+/** The authority an application goes to: the one chosen by hand on the form, else its form number (SM xx = San Marino CAA; CAD xxx, CAME, SPA = TM-CAD), then the
  *  authority the text names, then the one recorded on the file, then the entity's own. */
-export function authorityOf(a: { title: string; detail?: string | null; link_ref?: string | null }, recorded?: string | null, entityDefault?: string | null): string {
+export function authorityOf(a: { title: string; detail?: string | null; link_ref?: string | null; authority?: string | null }, recorded?: string | null, entityDefault?: string | null): string {
+  if (a.authority && a.authority.trim()) return a.authority.trim(); // 16/12 · chosen by hand on the form (« Edit the form »): it wins
   const plate = plateOf(a.title, "").plate;
   if (/^SM\b/i.test(plate)) return "SMAR";
   if (/^(CAD\b|CAME\b|SPA\b|TM\b)/i.test(plate)) return "TM-CAD";

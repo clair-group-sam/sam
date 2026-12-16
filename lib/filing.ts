@@ -70,3 +70,33 @@ export function filingHint(task: { status: string }, app: { status: string; sent
   if (task.status === "done" && app.status !== "not_needed" && app.status !== "done" && !app.sent_at && !submitted) return "mark_filed";
   return null;
 }
+
+/* 16/12/2026 (Guillaume, 9HMAF) · a form is edited as a whole (post, authority, phase, preparation, what it waits for, authority
+ * lead time) and its task « Prepare and file » follows it. */
+/** The usual time an authority takes once the form is sent, in days (reference: 9H-ASJ; registration 6 weeks, CofA 11 weeks,
+ *  aircraft added to the AOC 5 weeks). Proposed when a form is added; the field on the form is what counts. */
+export function leadTimeFor(title: string): number | null {
+  const t = title;
+  if (/\bde-?registration\b|\bradiation\b/i.test(t)) return null;
+  if (/\bSM 02\b|\bC ?of ?A\b|certificate of airworthiness/i.test(t)) return 77;
+  if (/\bSM 01\b|\bregistration\b|\bimmatriculation\b/i.test(t)) return 42;
+  if (/\bAOC\b|\bOps ?Specs?\b|operations specifications/i.test(t)) return 35;
+  return null;
+}
+/** What the filing task waits for when its form changes: it loses what the form no longer waits for, gains what the form now
+ *  waits for, and keeps what was added to it by hand. */
+export function inheritWaits(oldWaits: string[], newWaits: string[], filingDepsNow: string[]): { add: string[]; remove: string[] } {
+  const next = new Set(newWaits), have = new Set(filingDepsNow);
+  return { add: [...next].filter((x) => !have.has(x)), remove: oldWaits.filter((x) => !next.has(x) && have.has(x)) };
+}
+/** The post of the filing task: the post of its form, unless it was given another one by hand. */
+export function inheritPost(oldAppPost: string | null, newAppPost: string | null, filingPost: string | null): string | null {
+  const n = (x: string | null) => (x ?? "").trim().toUpperCase();
+  return !n(filingPost) || n(filingPost) === n(oldAppPost) ? newAppPost : filingPost;
+}
+/** Every task that waits, directly or not, for one of the given tasks: a form cannot wait for them (that would be a loop). */
+export function downstreamOf(ids: string[], deps: FDep[]): Set<string> {
+  const out = new Set<string>(); const walk = (id: string) => { for (const d of deps) if (d.depends_on === id && !out.has(d.task_id)) { out.add(d.task_id); walk(d.task_id); } };
+  for (const id of ids) walk(id);
+  return out;
+}

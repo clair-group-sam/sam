@@ -14,7 +14,7 @@ export type Project = { authority_order?: string[] | null; code?: string | null;
 export type Phase = { id: string; project_id: string; ord: number; key: string | null; label: string };
 export type TaskStatus = "todo" | "in_progress" | "waiting" | "blocked" | "done" | "not_needed";
 export type LinkKind = "manual" | "authority_file" | "certificate" | "moc";
-export type Task = { theme?: string | null; for_app?: string | null; checks?: { label: string; done: boolean }[] | null; unlinked_ids?: string[] | null; link_title?: string | null; owner_edited?: boolean | null; num?: number | null; kind?: string | null; answer?: string | null; answered_at?: string | null; sent_at?: string | null; id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
+export type Task = { authority?: string | null; theme?: string | null; for_app?: string | null; checks?: { label: string; done: boolean }[] | null; unlinked_ids?: string[] | null; link_title?: string | null; owner_edited?: boolean | null; num?: number | null; kind?: string | null; answer?: string | null; answered_at?: string | null; sent_at?: string | null; id: string; project_id: string; phase_id: string | null; ord: number; key: string | null; title: string; detail: string | null; source: string | null; owner_role: string | null; owner_person: string | null; status: TaskStatus; not_needed_reason: string | null; days: number | null; due: string | null; started_at: string | null; done_at: string | null; done_by: string | null; link_kind: LinkKind | null; link_ref: string | null; link_id: string | null; note: string | null; created_at: string; updated_at: string };
 export type Dep = { task_id: string; depends_on: string };
 export type TaskFile = { text?: string | null; text_status?: "done" | "partial" | "failed" | null; text_note?: string | null; text_at?: string | null; mime?: string | null; id: string; task_id: string | null; project_id: string; name: string; path: string | null; size: number | null; uploaded_by: string | null; at: string };
 
@@ -46,58 +46,12 @@ export async function loadProject(db: SupabaseClient, id: string): Promise<{ pro
   return { project: p as Project, phases: (phases ?? []) as Phase[], tasks: (tasks ?? []) as Task[], deps: (deps ?? []) as Dep[], files: (files ?? []) as TaskFile[] };
 }
 
-/**
- * Projected dates: a task starts when all its dependencies are done (their done date, else their projected end), or at the
- * project start; it ends `days` later. A due date set by hand wins. Returns per task: start, end, late, blocking (open deps).
- */
-export type Projection = { start: string; end: string; late: boolean; openDeps: string[]; critical: boolean };
-export function project(tasks: Task[], deps: Dep[], startedAt: string): Map<string, Projection> {
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const depsOf = new Map<string, string[]>();
-  for (const d of deps) depsOf.set(d.task_id, [...(depsOf.get(d.task_id) ?? []), d.depends_on]);
-  const out = new Map<string, Projection>();
-  const t0 = today();
-  const visiting = new Set<string>();
-  const visit = (id: string): Projection => {
-    const got = out.get(id); if (got) return got;
-    const t = byId.get(id)!;
-    if (visiting.has(id)) { const p = { start: startedAt, end: startedAt, late: false, openDeps: [], critical: false }; out.set(id, p); return p; } // cycle guard
-    visiting.add(id);
-    let start = startedAt; const openDeps: string[] = [];
-    for (const dId of depsOf.get(id) ?? []) {
-      const d = byId.get(dId); if (!d) continue;
-      const dp = visit(dId);
-      const dEnd = d.status === "done" ? (d.done_at ?? dp.end) : d.status === "not_needed" ? startedAt : dp.end;
-      if (dEnd > start) start = dEnd;
-      if (d.status !== "done" && d.status !== "not_needed") openDeps.push(dId);
-    }
-    if (t.started_at && t.started_at < start) start = t.started_at;
-    // FB-016 · a task nobody has started yet cannot be late by projection alone: its projected start slides to today.
-    // "Late" then means: a due date set by hand has passed, or a task that WAS started has run past its duration.
-    if (t.status === "todo" && !t.started_at && !openDeps.length && start < t0) start = t0;
-    const end = t.status === "done" ? (t.done_at ?? start) : t.due ?? addDays(start, Math.max(0, t.days ?? 1));
-    const late = t.status !== "done" && t.status !== "not_needed" && end < t0;
-    const p = { start, end, late, openDeps, critical: false };
-    out.set(id, p); visiting.delete(id);
-    return p;
-  };
-  for (const t of tasks) visit(t.id);
-  // critical path: the open task(s) ending last, and their chain of dependencies
-  const open = tasks.filter((t) => t.status !== "done" && t.status !== "not_needed");
-  const lastEnd = open.reduce((m, t) => (out.get(t.id)!.end > m ? out.get(t.id)!.end : m), "");
-  const mark = (id: string) => { const p = out.get(id); if (!p || p.critical) return; p.critical = true; const t = byId.get(id)!; const ds = (depsOf.get(id) ?? []).filter((d) => byId.get(d) && byId.get(d)!.status !== "done" && byId.get(d)!.status !== "not_needed"); let best: string | null = null; for (const d of ds) if (!best || out.get(d)!.end > out.get(best)!.end) best = d; if (best) mark(best); void t; };
-  for (const t of open) if (out.get(t.id)!.end === lastEnd) mark(t.id);
-  return out;
-}
+export { project, projectedEnd, type Projection } from "./projection.ts";
+import type { Projection } from "./projection.ts";
 export function progress(tasks: Task[]): { done: number; total: number; pct: number } {
   const counted = tasks.filter((t) => t.status !== "not_needed");
   const done = counted.filter((t) => t.status === "done").length;
   return { done, total: counted.length, pct: counted.length ? Math.round((100 * done) / counted.length) : 0 };
-}
-export function projectedEnd(tasks: Task[], proj: Map<string, Projection>): string | null {
-  let m: string | null = null;
-  for (const t of tasks) if (t.status !== "done" && t.status !== "not_needed") { const e = proj.get(t.id)?.end ?? null; if (e && (!m || e > m)) m = e; }
-  return m;
 }
 
 export type Who = { personId: string | null; name: string };

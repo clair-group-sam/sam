@@ -6,8 +6,10 @@ import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isCompliancePost } from "@/lib/compliance-posts";
-import { filingPlan, type FTask } from "@/lib/filing";
-import { createFiling, linkFiling } from "@/lib/filing-server";
+import { downstreamOf, filingPlan, leadTimeFor, type FTask } from "@/lib/filing";
+import { createFiling, followForm, linkFiling } from "@/lib/filing-server";
+import { authorityOf } from "@/lib/app-plate";
+import { ENT } from "@/lib/nav";
 import { swapReg } from "@/lib/rex";
 import { getSession, basePost, type Session } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -115,6 +117,83 @@ export async function addTask(formData: FormData) {
   paths(p.id);
 }
 
+/* 16/12 (Guillaume, 9HMAF) · a form is added and edited as a whole: title, reference, post, authority, phase, preparation time,
+ * what it waits for (tasks and forms) and the authority lead time. Its task « Prepare and file » comes with it and follows it
+ * (lib/filing-server.ts › followForm). The dates are never typed: « to send » = the last task waited for + the preparation;
+ * the decision = the day sent + the lead time; what waits for the form starts then. */
+const days = (fd: FormData, k: string): number | null => { const v = str(fd, k); if (v === "") return null; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 730 ? n : fail("A number of days between 0 and 730."); };
+/** The authority typed on the form: empty, or the same as what S.A.M. reads from the form, is not stored. */
+function chosenAuthority(fd: FormData, p: Project, app: { title: string; detail?: string | null; link_ref?: string | null }, recorded: string | null): string | null {
+  const a = (opt(fd, "authority") ?? "").toUpperCase().replace(/[^A-Z0-9 -]/g, "").slice(0, 24).trim();
+  return !a || a === authorityOf({ ...app, authority: null }, recorded, ENT[p.entity]?.auth ?? null) ? null : a;
+}
+async function saveAuthority(db: Db, taskId: string, authority: string | null, was: string | null) {
+  if (authority === was) return;
+  const { error } = await db.from("project_tasks").update({ authority }).eq("id", taskId);
+  if (error) fail(`Everything is saved except the authority: ${/authority/.test(error.message) ? "the migration 20261216220000_project_form_authority is not applied yet" : error.message}`);
+}
+async function waitsFrom(db: Db, p: Project, fd: FormData, exclude: string[]): Promise<string[]> {
+  const ids = [...new Set(fd.getAll("depends_on").map(String).filter((d) => d && !exclude.includes(d)))];
+  if (!ids.length) return [];
+  const { data } = await db.from("project_tasks").select("id").eq("project_id", p.id).in("id", ids);
+  return ((data ?? []) as { id: string }[]).map((x) => x.id);
+}
+export async function addForm(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const title = str(formData, "title"); if (!title) fail("A title, with the form number first: « SM 02: Application for the Issue of a C of A ».");
+  const ref = opt(formData, "link_ref")?.toUpperCase() ?? null;
+  const { data: ty } = ref ? await db.from("authority_file_types").select("default_owner_role,target_days").eq("code", ref).maybeSingle() : { data: null };
+  const type = ty as { default_owner_role: string | null; target_days: number | null } | null;
+  const lead = days(formData, "lead_days") ?? leadTimeFor(title) ?? type?.target_days ?? null;
+  const prep = days(formData, "prep_days");
+  const waits = await waitsFrom(db, p, formData, []);
+  const { data: last } = await db.from("project_tasks").select("ord").eq("project_id", p.id).order("ord", { ascending: false }).limit(1);
+  const row = { project_id: p.id, phase_id: opt(formData, "phase_id"), ord: (((last ?? []) as { ord: number }[])[0]?.ord ?? 0) + 1, key: `t${Date.now().toString(36)}`, title, owner_role: opt(formData, "owner_role")?.toUpperCase() ?? type?.default_owner_role ?? "CMM",
+    days: lead, link_kind: "authority_file", link_ref: ref };
+  const { data: created, error } = await db.from("project_tasks").insert(row).select("*").single();
+  if (error || !created) fail(`The form could not be added: ${error?.message ?? "no row"}`);
+  const app = created as Task;
+  if (waits.length) { const ins = await db.from("project_task_deps").insert(waits.map((d) => ({ task_id: app.id, depends_on: d }))); if (ins.error) fail(`The form is added, but not what it waits for: ${ins.error.message}`); }
+  const r = await createFiling(db, p, app, null, prep); // it takes the post and the « Waits for » of the form
+  if ("error" in r) fail(`The form is added, but not its task « Prepare and file »: ${r.error}`);
+  await audit(db, s, p, "form_added", { form: title, post: row.owner_role, waits: waits.length, prep_days: prep ?? 2, lead_days: lead });
+  await saveAuthority(db, app.id, chosenAuthority(formData, p, app, null), null);
+  paths(p.id);
+}
+export async function saveForm(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Not allowed");
+  const L = await loadProject(db, p.id); if (!L) fail("Project not found");
+  const before = L.tasks.find((t) => t.id === str(formData, "task_id") && t.link_kind === "authority_file"); if (!before) fail("Form not found");
+  const filing = L.tasks.find((t) => t.for_app === before.id) ?? null;
+  const own = [before.id, ...(filing ? [filing.id] : [])];
+  const waits = await waitsFrom(db, p, formData, own);
+  const loop = downstreamOf(own, L.deps); const bad = waits.filter((w) => loop.has(w)).map((w) => L.tasks.find((t) => t.id === w)?.title ?? w);
+  if (bad.length) fail(`This form cannot wait for what waits for it: ${bad.slice(0, 3).join(", ")}`);
+  const title = str(formData, "title") || before.title;
+  const patch: Record<string, unknown> = { title, owner_role: opt(formData, "owner_role")?.toUpperCase() ?? null, updated_at: new Date().toISOString() };
+  if (formData.has("phase_id")) patch.phase_id = opt(formData, "phase_id");
+  if (formData.has("lead_days")) patch.days = days(formData, "lead_days");
+  if (formData.has("link_ref") && !before.link_id) patch.link_ref = opt(formData, "link_ref")?.toUpperCase() ?? null; // a CAA file already opened keeps its type
+  if (title.trim() !== before.title.trim()) patch.owner_edited = true; // kept by the next reworks of S.A.M.
+  const up = await db.from("project_tasks").update(patch).eq("id", before.id); if (up.error) fail(`The form could not be saved: ${up.error.message}`);
+  const { data: file } = before.link_id ? await db.from("authority_files").select("authority").eq("id", before.link_id).maybeSingle() : { data: null };
+  const auth = chosenAuthority(formData, p, { ...before, ...patch } as Task, (file as { authority?: string | null } | null)?.authority ?? null);
+  const after = { ...before, ...patch, authority: auth } as Task;
+  // what the form waits for: the tasks and forms ticked, and its own task « Prepare and file »
+  const oldWaits = L.deps.filter((d) => d.task_id === before.id && d.depends_on !== filing?.id).map((d) => d.depends_on);
+  const del = await db.from("project_task_deps").delete().eq("task_id", before.id); if (del.error) fail(`The « Waits for » could not be saved: ${del.error.message}`);
+  const rows = [...waits, ...(filing ? [filing.id] : [])].map((d) => ({ task_id: before.id, depends_on: d }));
+  if (rows.length) { const ins = await db.from("project_task_deps").insert(rows); if (ins.error) fail(`The « Waits for » could not be saved: ${ins.error.message}`); }
+  const prep = days(formData, "prep_days");
+  if (filing) { const e = await followForm(db, p, before, after, filing, oldWaits, waits, prep); if (e) fail(`The form is saved, but its task « Prepare and file » did not follow: ${e}`); }
+  else if (before.status !== "not_needed" && before.status !== "done") { const r = await createFiling(db, p, after, null, prep); if ("error" in r) fail(`The form is saved, but its task « Prepare and file » could not be created: ${r.error}`); }
+  await audit(db, s, p, "form_updated", { form: title, post: patch.owner_role, waits: waits.length, prep_days: prep, lead_days: patch.days ?? before.days });
+  await saveAuthority(db, before.id, auth, before.authority ?? null);
+  paths(p.id);
+}
+
 /* 16/12 (Guillaume, T7-AVG) · the applications that have no filing task yet: S.A.M. lists them (create one, or link the task that
  * already does the work), the owner ticks and validates. Optionally the release task (« … first flight ») then waits for every
  * application. No status changes. */
@@ -122,7 +201,6 @@ export async function createFilingTasks(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   if (!cmm && !owner) fail("Not allowed");
   const L = await loadProject(db, p.id); if (!L) fail("Project not found");
-  const proj = projectDates(L.tasks, L.deps, p.started_at);
   const plan = filingPlan(L.tasks as FTask[], L.deps);
   const picked = new Set(formData.getAll("pick").map(String));
   const byId = new Map(L.tasks.map((t) => [t.id, t]));
@@ -131,8 +209,8 @@ export async function createFilingTasks(formData: FormData) {
     if (r.mode === "linked" || !picked.has(r.app.id)) continue;
     const app = byId.get(r.app.id)!;
     if (r.mode === "link") { const e = await linkFiling(db, p, app, byId.get(r.task!.id)!); if (e) fails.push(`${app.title}: ${e}`); else done.push(`${app.title} ↔ ${r.task!.title}`); continue; }
-    const sendAt = (app.sent_at ?? proj.get(app.id)?.start ?? null)?.slice(0, 10) ?? null;
-    const x = await createFiling(db, p, app, app.status === "not_needed" ? null : sendAt);
+    // 16/12 (9HMAF) · no fixed date: the task ends when what the form waits for is done, plus its preparation
+    const x = await createFiling(db, p, app, null);
     if ("error" in x) fails.push(`${app.title}: ${x.error}`); else done.push(app.title);
   }
   // the release task waits for every application (and so for their filing tasks), when asked
