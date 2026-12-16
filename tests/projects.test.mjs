@@ -597,5 +597,5 @@ test("60 · (16/12) aircraft templates say CAT or NCC: new type, type already op
   for (const n of ["Aircraft addition — new type — CAT", "Aircraft addition — type already operated — CAT", "Aircraft addition — new type — NCC", "Aircraft addition — type already operated — NCC", "Aircraft removal — CAT", "Aircraft removal — NCC"]) assert.ok(m.includes(`'${n}'`), n);
   assert.match(m, /"title": "NCC declaration \(aircraft added, SPA declared\)"[^}]*"link_kind": "authority_file", "link_ref": "NCC"/);
   assert.match(m, /"title": "NCC declaration — aircraft removed"/); assert.match(m, /"title": "Operations specifications variation — removal"/);
-  assert.doesNotMatch(m.replace("', fees recorded'", ""), /fees/i, "no fees in projects");
+  assert.doesNotMatch(m.split("insert into").slice(1).join(""), /fee/i, "no fees in the tasks of the templates"); assert.match(m, /replace\(tasks::text, ', fees recorded', ''\)/);
 });
