@@ -171,7 +171,7 @@ test("17 · the brief S.A.M. hands to the owner's Claude: SMAR by e-mail (draft,
 
 test("18 · answered decisions and reviewed assumptions fold apart; an Ask task is done with its answer, then S.A.M. proposes", () => {
   assert.match(page, /className="pdone"><summary>Answered/); assert.match(page, /className="pdone"><summary>Reviewed/);
-  assert.match(page, /k === "ask" \? <details className="askdone">/);
+  assert.match(page, /: oc \? <details className="askdone">/); // 16/12 (9HMAF) · an Ask, a decision or a question
   assert.match(actions, /export async function setAskDone\(/); assert.match(actions, /\?answer=\$\{task\.id\}#rework/);
   assert.match(page, /<ProjectRework auto=\{autoRework\}/);
   const rw = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8");
@@ -674,4 +674,27 @@ test("F6 · the projected end follows tasks → form → decision of the authori
   assert.equal(chainEnd(tasks, pj), plus(start, 54 + 82 + 2 + 35 + 1));
   for (const id of ["radiation", "fileReg", "reg", "fileCofa", "cofa", "fileOps", "ops", "release"]) assert.equal(pj.get(id).critical, true, `${id} on the critical path`);
   assert.equal(pj.get("other").critical, false);
+});
+
+// ---- 16/12/2026 (Guillaume, 9HMAF) · a decision or a question is closed with its outcome, and the project follows ----
+import { outcomeOf } from "../lib/task-kind.ts";
+test("O1 · decisions, Ask tasks and tasks worded as a question need an outcome; ordinary work and forms do not", () => {
+  assert.equal(outcomeOf({ title: "Decide whether the XRS is operated as Same Type" }), "decision");
+  assert.equal(outcomeOf({ title: "Anything", kind: "decision" }), "decision");
+  assert.equal(outcomeOf({ title: "Ask TM-CAD: is the XRS handled as Same Type as Global Express 9H-SOC?" }), "answer");
+  assert.equal(outcomeOf({ title: "Check whether the MSM needs a change for this aircraft" }), "answer");
+  assert.equal(outcomeOf({ title: "Check whether LIFUS or a LIFUS waiver is needed for the crew" }), "answer");
+  assert.equal(outcomeOf({ title: "Confirm if an FSTD user approval is needed" }), "answer");
+  assert.equal(outcomeOf({ title: "Is a new MEL needed?" }), "answer");
+  assert.equal(outcomeOf({ title: "Sign LOI with the owner" }), null);
+  assert.equal(outcomeOf({ title: "Check flight report after import" }), null);
+  assert.equal(outcomeOf({ title: "Prepare and file COFA to TM-CAD: is it needed?", for_app: "x" }), null);
+  assert.equal(outcomeOf({ title: "Decide the MEL revision", link_kind: "manual" }), null, "bound to an object: the object is its outcome");
+});
+test("O2 · no way to « done » skips the outcome: the three actions check it, the line and the card ask for it", () => {
+  assert.equal((actions.match(/needOutcome\(task\)/g) ?? []).length, 3, "updateTask, tickTask and setTaskState");
+  assert.match(actions, /function needOutcome\(task: Task\) \{ const o = outcomeOf\(task\); if \(o && !\(task\.answer \?\? ""\)\.trim\(\)\) fail\(/);
+  assert.match(actions, /audit\(db, s, p, "task_answered", \{ task: task\.title, answer, outcome: o \}\)/, "counted as an answer waiting for a rework");
+  assert.match(page, /: oc \? <details className="askdone">/); assert.match(page, /outcomeOf\(t\) \? <a className="btn primary" href=\{`#t-\$\{t\.id\}`\}/);
+  assert.match(page, /done without an outcome/); assert.match(page, /"Decision taken on" : "Answer to"/, "S.A.M. is told which it is");
 });

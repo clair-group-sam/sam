@@ -28,3 +28,20 @@ export function guessKind(t: { title: string; link_kind?: string | null; kind?: 
   if (t.link_kind === "certificate") return "aircraft";
   return "other";
 }
+
+/* 16/12/2026 (Guillaume, 9HMAF) · a decision or a question is not « done » like other work: what was decided, or the answer found,
+ * is what the project needs. Such a task is closed with its outcome, and S.A.M. then proposes what it changes (nothing applied
+ * without the owner). « answer »: an Ask, or a task worded as a question (« Check whether… », « …? »). */
+export type Outcome = "decision" | "answer";
+const QUESTION = /^(check|confirm|determine|verify|assess|find out|establish|clarify|evaluate|see)\b[^.]*\b(whether|if)\b|\?\s*$/i;
+export function outcomeOf(t: { title: string; link_kind?: string | null; kind?: string | null; for_app?: string | null }): Outcome | null {
+  if (t.for_app || t.link_kind) return null; // a form, its filing task, a task bound to an object: their object is their outcome
+  const k = guessKind(t);
+  if (k === "decision") return "decision";
+  if (k === "ask" || QUESTION.test(t.title.trim())) return "answer";
+  return null;
+}
+export const OUTCOME_TEXT: Record<Outcome, { label: string; placeholder: string; missing: string; done: string }> = {
+  decision: { label: "The decision taken", placeholder: "e.g. Go: the aircraft enters the AOC as Same Type; the MEL of 9H-SOC is reused", missing: "This task is a decision: write what was decided. S.A.M. then proposes what it changes in the project.", done: "Done, with this decision" },
+  answer: { label: "The answer", placeholder: "e.g. Yes: OM-A 8.1 needs a paragraph on the XRS; no change to the MSM", missing: "This task is a question: write the answer. S.A.M. then proposes what it changes in the project.", done: "Done, with this answer" },
+};

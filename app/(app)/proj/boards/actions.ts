@@ -1,6 +1,6 @@
 "use server";
 import { syncReworkTask } from "@/lib/rework-pending";
-import { isKind } from "@/lib/task-kind";
+import { isKind, outcomeOf, OUTCOME_TEXT } from "@/lib/task-kind";
 import { answerDecision, brief, closeRisk, judgeAssumption, reopenRisk } from "@/lib/project-brief";
 import { fail } from "@/lib/fail";
 import { redirect } from "next/navigation";
@@ -248,6 +248,7 @@ export async function updateTask(formData: FormData) {
   if (formData.has("status")) {
     const st = str(formData, "status") as TaskStatus;
     if (["todo", "in_progress", "waiting", "blocked", "done", "not_needed"].includes(st)) {
+      if (st === "done" && task.status !== "done") needOutcome(task);
       patch.status = st;
       if (st === "done") { patch.done_at = opt(formData, "done_at") ?? today(); patch.done_by = s.person?.id ?? null; }
       else if (task.status === "done") { patch.done_at = null; patch.done_by = null; }
@@ -382,6 +383,7 @@ export async function tickTask(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task)) return;
   const done = task.status !== "done";
+  if (done) needOutcome(task);
   await db.from("project_tasks").update(done ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: new Date().toISOString(), ...byHand(s) } : { status: "in_progress", done_at: null, done_by: null, updated_at: new Date().toISOString(), ...byHand(s) }).eq("id", task.id);
   await audit(db, s, p, done ? "task_done" : "task_reopened", { task: task.title });
   paths(p.id); revalidatePath("/home/tasks");
@@ -390,6 +392,7 @@ export async function tickTask(formData: FormData) {
 async function setTaskState(formData: FormData, st: "todo" | "in_progress" | "done") {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.status === "not_needed" || task.status === st) return;
+  if (st === "done") needOutcome(task);
   const now = new Date().toISOString();
   const patch: Record<string, unknown> = st === "done" ? { status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), updated_at: now }
     : st === "in_progress" ? { status: "in_progress", done_at: null, done_by: null, started_at: task.started_at ?? today(), updated_at: now }
@@ -399,14 +402,20 @@ async function setTaskState(formData: FormData, st: "todo" | "in_progress" | "do
   await audit(db, s, p, st === "done" ? "task_done" : task.status === "done" ? "task_reopened" : `task_${st}`, { task: task.title, from: task.status });
   paths(p.id); revalidatePath("/home/tasks");
 }
-/** 12/12 (Guillaume) · an "Ask" task is done with the answer received; the owner is sent to the proposal of S.A.M. (nothing applied). */
+/** 16/12 (Guillaume, 9HMAF) · a decision or a question cannot be closed empty: its outcome is what the project needs. */
+function needOutcome(task: Task) { const o = outcomeOf(task); if (o && !(task.answer ?? "").trim()) fail(OUTCOME_TEXT[o].missing); }
+/** 12/12 (Guillaume) · an "Ask" task is done with the answer received; the owner is sent to the proposal of S.A.M. (nothing applied).
+ *  16/12 · the same for a decision and for a task worded as a question; and for one already done without its outcome (the date it
+ *  was done is kept). The post that answers is not always the owner: the owner then gets the line « rework the plan » in the Inbox. */
 export async function setAskDone(formData: FormData) {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
   const task = await taskOf(db, p, str(formData, "task_id")); if (!task || !mayWork(s, cmm, owner, task) || task.status === "not_needed") return;
-  const answer = str(formData, "answer").slice(0, 1500); if (answer.length < 3) fail("Write the answer received.");
-  const now = new Date().toISOString();
-  await db.from("project_tasks").update({ status: "done", done_at: today(), done_by: s.person?.id ?? null, started_at: task.started_at ?? today(), answer, answered_at: now, updated_at: now, ...byHand(s, "Done with the answer received") }).eq("id", task.id);
-  await audit(db, s, p, "task_answered", { task: task.title, answer });
+  const o = outcomeOf(task) ?? "answer";
+  const answer = str(formData, "answer").slice(0, 1500); if (answer.length < 3) fail(OUTCOME_TEXT[o].missing);
+  const now = new Date().toISOString(); const was = task.status === "done";
+  const up = await db.from("project_tasks").update({ status: "done", done_at: was ? task.done_at ?? today() : today(), done_by: was ? task.done_by ?? s.person?.id ?? null : s.person?.id ?? null, started_at: task.started_at ?? today(), answer, answered_at: now, updated_at: now, ...byHand(s, o === "decision" ? "Done with the decision taken" : "Done with the answer") }).eq("id", task.id);
+  if (up.error) fail(`The task could not be saved: ${up.error.message}`);
+  await audit(db, s, p, "task_answered", { task: task.title, answer, outcome: o });
   await syncReworkTask(db, p);
   paths(p.id); revalidatePath("/home/tasks");
   redirect(cmm || owner ? `/proj/boards/${p.id}?answer=${task.id}#rework` : `/proj/boards/${p.id}`);

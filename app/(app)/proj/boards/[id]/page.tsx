@@ -32,7 +32,7 @@ import { loadAuthorities } from "@/lib/authorities";
 import { headers } from "next/headers";
 import { authorityOf, plateOf } from "@/lib/app-plate";
 import { guessPivot } from "@/lib/pivot-guess";
-import { TASK_KIND, TASK_KINDS, guessKind, isKind } from "@/lib/task-kind";
+import { OUTCOME_TEXT, TASK_KIND, TASK_KINDS, guessKind, isKind, outcomeOf } from "@/lib/task-kind";
 import { READABLE, mimeOf } from "@/lib/doc-text";
 import EntityBand from "@/components/EntityBand";
 import { Icon } from "@/lib/icons";
@@ -106,7 +106,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const answered = answerQ ? tasks.find((t) => t.id === answerQ && t.answer) : undefined;
   // 16/12 · back from an answer recorded in « Exchanges »: S.A.M. proposes at once what it changes
   const exAnswered = exchangeQ ? exRecords.find((e) => e.id === exchangeQ && e.answer) : undefined;
-  const autoRework = exAnswered ? { label: exAnswered.subject, instruction: `Answer received from ${exAnswered.authority} to "${exAnswered.subject}": ${exAnswered.answer}. Propose what it changes in the project: tasks or forms to add, change or drop, and the decisions and assumptions it settles.` } : answered ? { label: answered.title, instruction: `Answer received to the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks to add, change or drop, and the decisions and assumptions it settles.` } : null;
+  const autoRework = exAnswered ? { label: exAnswered.subject, instruction: `Answer received from ${exAnswered.authority} to "${exAnswered.subject}": ${exAnswered.answer}. Propose what it changes in the project: tasks or forms to add, change or drop, and the decisions and assumptions it settles.` } : answered ? { label: answered.title, instruction: `${outcomeOf(answered) === "decision" ? "Decision taken on" : "Answer to"} the task "${answered.title}": ${answered.answer}. Propose what it changes in the project: tasks or forms to add, change or drop (a question answered "not needed" drops the work that depended on it; answered "needed" adds the work it calls for), and the decisions and assumptions it settles. If it changes nothing, say so.` } : null;
   const kindCount = new Map<string, number>(); for (const t of work) if (t.status !== "not_needed") { const k = guessKind(t); kindCount.set(k, (kindCount.get(k) ?? 0) + 1); }
   // 16/12 (Guillaume) · « My work » first: the tasks and applications of the posts of the person who opens the project; a selector
   // shows another post or the whole project
@@ -165,6 +165,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // 16/12 (Guillaume) · one task = one short line: [type] title · reference · post · date (the span on hover) · critical path · 📎;
   // one action (Start, Mark done); everything else in « ⋯ », put in the page only when it is opened. A second line only when it
   // says something: what it waits for, or ready to start; the linked object; the application it files; the note, folded.
+  // 16/12 (Guillaume, 9HMAF) · a decision or a question is closed with its outcome; S.A.M. then proposes what it changes
+  const outcomeForm = (t: Task, oc: "decision" | "answer") => (
+    <form action={setAskDone} className="askform"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
+      <label><span className="mini">{guessKind(t) === "ask" ? "The answer received" : OUTCOME_TEXT[oc].label}</span><textarea name="answer" className="inp" rows={3} required minLength={3} maxLength={1500} placeholder={guessKind(t) === "ask" ? "e.g. SMAR confirms SM 02 then SM 28; inspection on site; 15 working days" : OUTCOME_TEXT[oc].placeholder} /></label>
+      <button className="btn primary sm" type="submit">{OUTCOME_TEXT[oc].done}</button><span className="mini">S.A.M. then proposes what it changes in the project; nothing is applied without you.</span></form>);
+  const bareTasks = tasks.filter((t) => t.status === "done" && !(t.answer ?? "").trim() && outcomeOf(t));
   const taskRow = (t: Task) => {
     const pj = proj.get(t.id)!; const lk = links.get(t.id); const ds = depsOf(t); const openDs = ds.filter((d) => pj.openDeps.includes(d.id));
     const canWork = mayWork(t) && active; const tf = taskFiles.filter((f) => f.task_id === t.id); const open = t.status !== "done" && t.status !== "not_needed";
@@ -172,12 +178,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     const app = t.for_app ? byId.get(t.for_app) : undefined; const appFile = app ? fileOf(app) : undefined;
     const hint = app ? filingHint(t, app, !!appFile?.submitted_at) : null;
     const going = t.status === "in_progress" || t.status === "waiting" || t.status === "blocked";
+    const oc = outcomeOf(t); const bare = !!oc && t.status === "done" && !(t.answer ?? "").trim(); // 16/12 · a decision or a question done without its outcome
     const action = !open ? null : !canWork ? <span className={"pill " + STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</span>
       : t.status === "todo" ? <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button type="submit" formAction={setTaskInProgress} className="btn sm" title={later ? `Start now, before: ${openDs.map((d) => d.title).join(", ")}` : "Start the task"}>Start</button></form>
-      : k === "ask" ? <details className="askdone"><summary className="btn sm primary">Mark done…</summary>
-          <form action={setAskDone} className="askform"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
-            <label><span className="mini">The answer received</span><textarea name="answer" className="inp" rows={3} required minLength={3} maxLength={1500} placeholder="e.g. SMAR confirms SM 02 then SM 28; inspection on site; 15 working days" /></label>
-            <button className="btn primary sm" type="submit">Done, with this answer</button><span className="mini">S.A.M. then proposes what it changes in the project; nothing is applied without you.</span></form></details>
+      : oc ? <details className="askdone"><summary className="btn sm primary">Mark done…</summary>{outcomeForm(t, oc)}</details>
       : <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button type="submit" formAction={setTaskDone} className="btn sm primary">Mark done</button></form>;
     const more = [t.detail && open ? t.detail : "", t.note ?? ""].filter(Boolean).join(" · ");
     const line2 = (open && (openDs.length > 0 || readyIds.has(t.id))) || lk || app || t.answer || t.status === "not_needed" || more || (t.checks ?? []).length > 0;
@@ -190,12 +194,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <div className="mc-title"><span className="ktag" style={{ ["--kc" as string]: TASK_KIND[k].color }} title={t.kind ? TASK_KIND[k].label : `${TASK_KIND[k].label} (read from the title)`}>{TASK_KIND[k].label}</span><span className="tt" title={[t.title, t.detail, t.note ? `Note: ${t.note}` : ""].filter(Boolean).join("\n")}>{t.title}</span>{tf.length > 0 && <span className="tclip" title={tf.map((f) => f.name).join(", ")}><Icon name="clip" size={12} /> {tf.length}</span>}{(t.note || t.answer) && <span className="mnote" title={[t.answer ? `Answer: ${t.answer}` : "", t.note ? `Note: ${t.note}` : ""].filter(Boolean).join("\n")}>✎</span>}</div>
         <div className="mc-ref mono">{ref}</div>
         <div className="mc-post">{t.owner_person ? nameOf.get(t.owner_person) : t.owner_role ?? "—"}</div>
-        <div className="mc-st"><span className={"stpill " + st[1]} title={stTip || undefined}>{st[0]}{lk?.hint && open ? " •" : ""}</span></div>
+        <div className="mc-st"><span className={"stpill " + (bare ? "mp-wt" : st[1])} title={bare ? `Done without ${oc === "decision" ? "the decision taken" : "the answer"}: record it in « ⋯ » so the project follows` : stTip || undefined}>{bare ? "No outcome" : st[0]}{lk?.hint && open ? " •" : ""}</span></div>
         <div className={"mc-date" + (pj.late && open ? " red" : "")} title={t.status === "done" ? undefined : `${fr(pj.start)} → ${fr(pj.end)}${t.days ? `, ${t.days} d` : ""}${t.due ? ", fixed date" : ""}`}>{pj.critical && open && <span className="crit" title="Critical path: a day lost here moves the end of the project"><Icon name="bolt" size={11} /></span>}{t.status === "done" ? fr(t.done_at) : t.status === "not_needed" ? "" : fr(pj.end)}</div>
         <div className="mc-act">{action}</div>
         <div className="mc-more">
           {(canWork || (mayEdit && active) || tf.length > 0 || line2) && <Lazy className="more tmenu" summary="⋯" title="Details, edit, attach, not needed, delete">
             <div className="morepanel">
+              {bare && oc && canWork && <div className="mgrp"><div className="mini"><b>Done without {oc === "decision" ? "the decision taken" : "its answer"}.</b> Record it: it is what the project needs.</div>{outcomeForm(t, oc)}</div>}
               {line2 && <div className="mdetail">
           {open && openDs.length > 0 ? <span className="twait" title={`Waits for: ${openDs.map((d) => d.title).join(", ")}`}>Waiting for: {openDs[0].title.length > 48 ? openDs[0].title.slice(0, 46) + "…" : openDs[0].title}{openDs.length > 1 ? ` and ${openDs.length - 1} more` : ""}</span>
             : open && readyIds.has(t.id) && t.status === "todo" ? <span className="tready">Ready to start</span> : null}
@@ -513,6 +518,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span className="mini">applications, placed at their projected date</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
       </section>
 
+      {/* 16/12 (Guillaume, 9HMAF) · decisions and questions closed without their outcome: they changed nothing in the project */}
+      {active && bareTasks.length > 0 && (
+        <section className="card mb-4" style={{ borderTop: "3px solid var(--state-amber, var(--amber-ink))" }}>
+          <div className="ch"><span className="eyebrow">{bareTasks.length} decision{bareTasks.length > 1 ? "s" : ""} or question{bareTasks.length > 1 ? "s" : ""} done without an outcome</span><span className="mini">Record what was decided or answered: S.A.M. then proposes what it changes in the project.</span></div>
+          <ul className="cb" style={{ display: "grid", gap: 4 }}>{bareTasks.map((t) => <li key={t.id} className="text-[13px]"><span className="mono mini">{taskRef(p.code, t.num)}</span> <a className="underline" href={`${qs({ who: "all" })}#t-${t.id}`}>{t.title}</a> <span className="mini">{t.owner_role ?? "no post"}, done {fr(t.done_at)}</span></li>)}</ul>
+        </section>)}
+
       {/* everything that can move today: several tasks run side by side, none waits for the others of this list */}
       {view === "tasks" && active && ready.filter(inView).length > 0 && (
         <section className="card mb-4">
@@ -526,6 +538,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 </div>
                 {canWork && (t.status === "todo"
                   ? <form action={startTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button type="submit" className="btn">Start</button></form>
+                  : outcomeOf(t) ? <a className="btn primary" href={`#t-${t.id}`} title={`${OUTCOME_TEXT[outcomeOf(t)!].label}: asked on the line of the task`}>Mark done…</a>
                   : <form action={tickTask}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} /><button type="submit" className="btn primary">Mark done</button></form>)}
                 {!canWork && <span className={"pill " + STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</span>}
               </div>); })}
