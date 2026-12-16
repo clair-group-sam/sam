@@ -1515,3 +1515,22 @@ details.dept>summary .dnext{color:var(--slate6)}
 .xans{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--slate6);font-size:12.5px;flex:1}
 .authlink{display:grid;gap:4px}.authlink:hover{background:var(--blue05)}
 @media (max-width:900px){.fcols{grid-template-columns:1fr}.frow>summary,.xrow>summary{flex-wrap:wrap;white-space:normal}}
+/* 17/12 (Guillaume) · project tasks as clear as the Monday board: one row, the same columns everywhere, the status as a coloured pill */
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 84px 70px 104px 84px 96px 30px;align-items:center;gap:8px;padding:5px 16px;border-top:1px solid var(--line);min-height:36px;scroll-margin-top:90px}
+.mrow.f8{grid-template-columns:minmax(0,1fr) 84px 64px 100px 110px 80px 96px 30px}
+.mrow.mhead{min-height:0;padding-top:6px;padding-bottom:6px;font-size:11.5px;font-weight:700;color:var(--slate6);text-transform:uppercase;letter-spacing:.03em;background:var(--field)}
+.mrow:not(.mhead):hover{background:var(--blue05)}
+.mrow .mc-title{display:flex;align-items:center;gap:8px;min-width:0}.mrow .mc-title .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px;color:var(--navy)}
+.mrow .mc-title .ktag,.mrow .mc-title .fplate,.mrow .mc-title .tclip,.mrow .mc-title .mnote,.mrow .mc-title .ftwin,.mrow .mc-title .xtag{flex:none}
+.mrow .mc-ref,.mrow .mc-post{font-size:12px;color:var(--slate6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mrow .mc-post{font-family:var(--mono, ui-monospace, monospace)}
+.mrow .mc-date{font-size:12.5px;color:var(--slate6);white-space:nowrap}.mrow .mc-date.red{color:var(--state-red, #c0392b);font-weight:650}.mrow .mc-date .crit{color:var(--amber-ink, #8a5a00);margin-right:3px}
+.mrow .mc-act{justify-self:end}.mrow .mc-act form{display:inline}.mrow .mc-act .btn,.mrow .mc-act summary.btn{padding:3px 11px;font-size:12.5px;line-height:18px;white-space:nowrap}
+.mrow .mc-ans{font-size:12.5px;color:var(--slate6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow.muted .tt,.mrow.isdone .tt{color:var(--slate6);font-weight:500}.mrow.islate .tt{color:var(--state-red, #c0392b)}
+.mpill{display:block;text-align:center;border-radius:4px;padding:3px 6px;font-size:12px;font-weight:650;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpill.todo{background:#c4c4c4;color:#323338}.mpill.wt{background:#787d8a}.mpill.ip{background:#fdab3d}.mpill.done{background:#00c875}.mpill.nn{background:#e6e9ef;color:#676879}.mpill.blk{background:#df2f4a}.mpill.sent{background:#579bfc}
+.mnote{color:var(--slate6);font-size:12px;cursor:help}.xtag{font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--slate6)}
+.mdetail{display:grid;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.forms .fgroup{border-top:2px solid var(--line)}.forms .fauth{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px 16px 6px}
+.forms .fpad{padding:8px 16px}.forms .ftwin{font-size:11.5px;font-weight:600;color:var(--navy);text-decoration:underline}
+@media (max-width:900px){.mrow,.mrow.f8{grid-template-columns:minmax(0,1fr) 90px 30px}.mrow>.mc-ref,.mrow>.mc-post,.mrow>.mc-date,.mrow>.mc-ans,.mrow.f8>.mc-st:nth-of-type(5){display:none}.mrow.mhead{display:none}}

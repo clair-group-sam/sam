@@ -102,9 +102,9 @@ test("11 · applications in the order they are sent, those not needed at the bot
 });
 
 test("12 · a task in progress is highlighted in light orange, a done one in green", () => {
-  assert.match(page, /going \? " isprog"/);
+  assert.match(page, /going \? \["In progress", "ip"\]/); // 17/12 · a coloured status pill, as on Monday
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.trow\.t3\.isprog\{background:var\(--amber-s\)\}/); assert.match(css, /\.trow\.isdone\{background:var\(--green-s\)\}/);
+  assert.match(css, /\.mpill\.ip\{background:#fdab3d\}/); assert.match(css, /\.mpill\.done\{background:#00c875\}/); 
 });
 
 test("13 · each task has a type (tag and filter), given by S.A.M. or read from its title", () => {
@@ -196,7 +196,7 @@ test("20 · every task has a reference <project code>-<number>, shown on the lin
   assert.equal(taskRef("T7AVG", 14), "T7AVG-014"); assert.equal(taskRef("T7AVG", null), ""); assert.equal(taskRef(null, 3), "");
   const mig = readFileSync(new URL("../supabase/migrations/20261212140000_task_refs.sql", import.meta.url), "utf8");
   assert.match(mig, /aircraft_reg/); assert.match(mig, /create trigger project_tasks_num before insert/); assert.match(mig, /unique index if not exists project_tasks_num_unique/);
-  assert.match(page, /className="tref mono" title="Reference of the task"/); assert.match(page, /ref: taskRef\(p\.code, a\.num\)/);
+  assert.match(page, /<div className="mc-ref mono">\{ref\}<\/div>/); assert.match(page, /ref: taskRef\(p\.code, a\.num\)/);
   assert.match(readFileSync(new URL("../lib/inbox.ts", import.meta.url), "utf8"), /taskRef\(/);
 });
 
@@ -432,7 +432,7 @@ test("43 · (2.1) « My work » first: the tasks and applications of the user's 
   assert.match(page, /const who = whoQ === "all" \? "all" : whoQ && whoQ !== "me" && postsHere\.includes\(whoQ\) \? whoQ : hasMine \? "me" : "all";/);
   assert.match(page, />My work<\/Link>/); assert.match(page, />Whole project<\/Link>/);
   assert.match(page, /const viewGroups = groups\.map\(\(g\) => \(\{ \.\.\.g, tasks: g\.tasks\.filter\(inView\) \}\)\)/);
-  assert.match(page, /const formShown = \(r: FormRow\) => \(!afMine \|\| mine\(r\.a\) \|\| \(!!r\.filing && mine\(r\.filing\)\)\)/, "the forms of the post too (« My forms », 16/12)");
+  assert.match(page, /const fview = \(r: FormRow\) => who === "all" \|\| inView\(r\.a\) \|\| \(!!r\.filing && inView\(r\.filing\)\)/, "the forms of the post too (17/12)");
 });
 
 test("44 · (2.2, 2.5) a section says where it stands on one line; tasks late → now → waiting → later, the done ones folded", () => {
@@ -442,12 +442,12 @@ test("44 · (2.2, 2.5) a section says where it stands on one line; tasks late �
 });
 
 test("45 · (2.3, 2.4, 2.6) a task: one short line, one action, the rest in « ⋯ »; Delete apart, red, confirmed in the page", () => {
-  assert.match(page, /<span className="tt">\{t\.title\}<\/span>\s*\{ref && <span className="tref mono"/);
-  assert.match(page, /title=\{`\$\{fr\(pj\.start\)\} → \$\{fr\(pj\.end\)\}/, "the date alone, the span on hover");
-  assert.match(page, /Critical path<\/span>/); assert.doesNotMatch(page, /sets the end date/);
+  assert.match(page, /<div className="mrow mhead"><div>Task<\/div><div>Ref<\/div><div>Post<\/div><div>Status<\/div><div>Due<\/div>/, "the same columns for every task (17/12, Monday)");
+  assert.match(page, /title=\{t\.status === "done" \? undefined : `\$\{fr\(pj\.start\)\} → \$\{fr\(pj\.end\)\}/, "the date alone, the span on hover");
+  assert.match(page, /title="Critical path: a day lost here moves the end of the project"/); assert.doesNotMatch(page, /sets the end date/);
   assert.match(page, /<Lazy className="more tmenu" summary="⋯"/); assert.match(page, /className="mdel"/);
-  assert.match(page, /Waiting for: \{openDs\[0\]/); assert.match(page, /className="tready">Ready to start/);
-  assert.match(page, /<details className="tnote">/); assert.match(page, /className="tclip"/);
+  assert.match(page, /`Waits for: \$\{openDs\.map/); assert.match(page, /\{line2 && <div className="mdetail">/, "the details behind « ⋯ »");
+  assert.match(page, /className="tclip"/);
   const cb = readFileSync(new URL("../components/ConfirmButton.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(cb, /window\.confirm/); assert.match(cb, /role="alertdialog"/);
 });
@@ -457,7 +457,7 @@ test("46 · (2.7, 2.8) an application card: forms · authority · date · post �
   assert.equal(officialName("SM 64A"), "Nominated Airworthiness Coordinator"); assert.equal(officialName("SM 04"), "Designated Airspace Approval (GA)");
   assert.equal(appName("SM 30: San Marino specific approval application"), "CPDLC Approval"); assert.equal(appName("CAD 289: NCC declaration"), "NCC declaration", "a form S.A.M. does not know keeps its name");
   assert.match(page, /<div className="eyebrow">To file<\/div>/); assert.match(page, /\{taskRef\(p\.code, r\.filing\.num\) \|\| "Filing task"\}/); assert.match(page, /w\.status === "done" \? "ok" : ""/);
-  assert.match(page, /<details key=\{a\.id\} id=\{`a-\$\{a\.id\}`\} className=\{"frow"/, "the long description only when the line is opened");
+  assert.match(page, /<div key=\{a\.id\} id=\{`a-\$\{a\.id\}`\} className=\{"mrow f8"/, "one row per form; the long description behind « ⋯ »");
   assert.match(readFileSync(new URL("../supabase/migrations/20261216100000_filing_tasks.sql", import.meta.url), "utf8"), /'SM 04: Designated Airspace Approval \(GA\)'/);
 });
 
@@ -481,18 +481,17 @@ test("48 · (1.1, 1.3) one block per authority, in the order of the project (dra
   assert.deepEqual(orderAuthorities(["TM-CAD", "SMAR"], ["SMAR", "TM-CAD"]), ["SMAR", "TM-CAD"]);
   assert.deepEqual(orderAuthorities(["TM-CAD", "SMAR", "DSAC"], ["SMAR"]), ["SMAR", "TM-CAD", "DSAC"], "a new authority goes at the end");
   assert.match(mig16, /add column if not exists authority_order text\[\]/); assert.match(mig16, /array\['SMAR', 'TM-CAD'\] where id::text like '80f3ce01-%'/);
-  const ab = readFileSync(new URL("../components/AuthorityBoard.tsx", import.meta.url), "utf8");
-  assert.match(ab, /draggable onDragStart/); assert.match(ab, /saveAuthorityOrder\(projectId, next\)/); assert.match(ab, /localStorage\.setItem\(key/);
-  assert.match(page, /<div className="eyebrow">A · Forms<\/div>[\s\S]*<div className="eyebrow">B · Exchanges<\/div>/);
-  assert.match(page, />Authorities – Forms &amp; Exchanges<\/Link>/);
+  // 17/12 (Guillaume) · not a tab of its own: a section « Forms & authorities » after the departments, one group per authority, forms then exchanges
+  assert.match(page, /\{view === "tasks" && formsSection\}/); assert.match(page, /<span className="dname">Forms &amp; authorities<\/span>/);
+  assert.match(page, /<div>Form<\/div><div>Ref<\/div><div>Post<\/div><div>Preparation<\/div><div>Sent\?<\/div>[\s\S]*<div>Exchange<\/div>/);
+  assert.doesNotMatch(page, /Authorities – Forms &amp; Exchanges<\/Link>/);
 });
 
 test("49 · (1.2, 4.2) the block says channel, contact and where things stand; the same counters in one table for all authorities", async () => {
   const { countersOf } = await import("../lib/authority-forms.ts");
   const c = countersOf([{ step: "To prepare", due: "2026-12-21" }, { step: "Preparing", due: "2026-12-24" }, { step: "Filed", due: null }, { step: "Granted", due: null }, { step: "Not needed", due: "2026-12-01" }], [{ status: "Asked" }, { status: "Answered" }, { status: "To ask" }]);
   assert.deepEqual(c, { toPrepare: 2, filed: 1, granted: 1, open: 2, next: "2026-12-21" });
-  assert.match(page, /forms to prepare · <b>\{c\.filed\}<\/b> filed · <b>\{c\.granted\}<\/b> granted/); assert.match(page, /contact \$\{au\.contact_name\}/);
-  assert.match(page, /<table className="tbl authov">/);
+  assert.match(page, /\{c\.toPrepare\} to prepare · \{c\.filed\} sent · \{c\.granted\} granted · \{c\.open\} open/); assert.match(page, /\{au\?\.contact_name \?\? "no contact/);
   assert.doesNotMatch(mig16, /Stefanelli|Bilgen/, "names of people are entered in References › Authorities, not written in the code");
 });
 
@@ -506,14 +505,14 @@ test("50 · (2.1, 2.2, 2.5) forms by theme, with their step; those not needed gr
   assert.equal(stepOf({ status: "todo" }, null, { status: "todo" }), "To prepare"); assert.equal(stepOf({ status: "todo" }, null, { status: "in_progress" }), "Preparing");
   assert.equal(stepOf({ status: "in_progress", sent_at: "2026-12-20" }, null, null), "Filed"); assert.equal(stepOf({ status: "todo" }, { stage: "remarks" }, null), "With the authority");
   assert.equal(stepOf({ status: "done" }, null, null), "Granted"); assert.equal(stepOf({ status: "not_needed" }, null, null), "Not needed");
-  assert.match(board16, /Number\(x\.step === "Not needed"\) - Number\(y\.step === "Not needed"\)/); assert.match(page, /className=\{"frow" \+ \(off \? " off" : ""\)\}/);
+  assert.match(board16, /Number\(x\.step === "Not needed"\) - Number\(y\.step === "Not needed"\)/); assert.match(page, /Number\(x\.step === "Not needed"\) - Number\(y\.step === "Not needed"\)/, "not needed at the bottom of the authority");
 });
 
 test("51 · (2.3, 2.4) a form line opens on its pieces, what it waits for, its filing task, its documents; the same subject with the other authority is linked", async () => {
   const { twinsOf } = await import("../lib/authority-forms.ts");
   const tw = twinsOf([{ f: { id: "030", title: "SM 03: MEL approval" }, authority: "SMAR" }, { f: { id: "mel", title: "MEL approval by TM-CAD" }, authority: "TM-CAD" }, { f: { id: "047", title: "SM 138: PBCS approval" }, authority: "SMAR" }, { f: { id: "035", title: "SPA: Specific approval application to TM-CAD: LVTO and PBCS" }, authority: "TM-CAD" }, { f: { id: "015", title: "SM 64A: Nominated Airworthiness Coordinator" }, authority: "SMAR" }]);
   assert.deepEqual(tw.get("030"), [{ id: "mel", authority: "TM-CAD" }]); assert.deepEqual(tw.get("047"), [{ id: "035", authority: "TM-CAD" }]); assert.equal(tw.get("015"), undefined);
-  assert.match(page, />Also with: \{x\.authority\}<\/a>/); assert.match(page, /<div className="eyebrow">Waits for<\/div>/); assert.match(page, /<div className="eyebrow">Documents<\/div>/);
+  assert.match(page, />also \{x\.authority\}<\/a>/); assert.match(page, /<div className="eyebrow">Waits for<\/div>/); assert.match(page, /<div className="eyebrow">Documents<\/div>/);
 });
 
 test("52 · (3.1–3.3) exchanges: the Ask tasks addressed to the authority (one data, also in Tasks), an Ask to two authorities in both blocks", async () => {
@@ -541,8 +540,7 @@ test("54 · (4.1, 4.4) « My forms » and a filter by step; « Export this autho
   const { authorityCsv } = await import("../lib/authority-forms.ts");
   const csv = authorityCsv("SMAR", [{ ref: "T7AVG-015", plate: "SM 64A", title: "Nominated Airworthiness Coordinator", post: "NPCA", send: "21/12/2026", step: "To prepare", theme: "Airworthiness" }], [{ date: "11/12/2026", subject: "Ask", dir: "Asked", who: "", status: "Answered", answer: 'Yes, "active"' }]);
   assert.ok(csv.startsWith("﻿")); assert.match(csv, /"T7AVG-015";"SM 64A"/); assert.match(csv, /"Yes, ""active"""/);
-  assert.match(page, />My forms<\/Link>/); assert.match(page, /\[\.\.\.STEPS, "Not needed"\]\.map/);
-  assert.match(page, /Export this authority \(Excel\)/); assert.match(readFileSync(new URL("../app/(app)/proj/boards/[id]/authority/[code]/route.ts", import.meta.url), "utf8"), /format"\) !== "print"/);
+  assert.match(page, /title="Export this authority \(Excel\)">Excel<\/a>/); assert.match(readFileSync(new URL("../app/(app)/proj/boards/[id]/authority/[code]/route.ts", import.meta.url), "utf8"), /format"\) !== "print"/);
 });
 
 test("55 · (5) the applications move without loss and no status changes; the old « Applications » card is gone", () => {
@@ -557,4 +555,12 @@ test("56 · T7-AVG: SM 113 / SM 01 + SM 01A / SM 27 split; SM 04 · 05 · 06 · 
   assert.match(m, /and not exists \(select 1 from public\.project_tasks where id = any\(others\) and \(link_id is not null or sent_at is not null or status <> 'todo'\)\)/);
   assert.match(m, /update public\.project_task_files set task_id = g\.id where task_id = any\(others\)/, "documents kept");
   assert.doesNotMatch(m.replace(/status = 'todo'|status <> 'todo'|a\.status/g, ""), /set status|status =/, "no status set");
+});
+
+test("57 · (17/12) departments then « Forms & authorities », as on the Monday board; no line shown twice", () => {
+  assert.match(page, /const work = tasks\.filter\(\(t\) => t\.link_kind !== "authority_file" && !t\.for_app && !\(guessKind\(t\) === "ask" && exchangeAuthorities\(t\.title, t\.detail\)\.length\)\);/);
+  assert.match(page, /const view = view0 === "auth" \? "tasks" : view0;/, "an old link to the tab still opens the page");
+  assert.match(page, /<div className="grid gap-4 items-start">\s*<div className="grid gap-4">/, "full width");
+  assert.match(css16, /\.mrow\{display:grid;grid-template-columns:minmax\(0,1fr\) 84px 70px 104px 84px 96px 30px/);
+  assert.match(page, />Mark sent<\/button>/); assert.match(page, />Mark ready<\/button>/);
 });
