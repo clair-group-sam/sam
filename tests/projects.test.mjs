@@ -599,3 +599,15 @@ test("60 · (16/12) aircraft templates say CAT or NCC: new type, type already op
   assert.match(m, /"title": "NCC declaration — aircraft removed"/); assert.match(m, /"title": "Operations specifications variation — removal"/);
   assert.doesNotMatch(m.split("insert into").slice(1).join(""), /fee/i, "no fees in the tasks of the templates"); assert.match(m, /replace\(tasks::text, ', fees recorded', ''\)/);
 });
+
+test("61 · (16/12) one bank of templates for AJD and ASJ; a task (or a checklist item) can be for some AOCs only", async () => {
+  const { tasksFor } = await import("../lib/template-filter.ts");
+  const t = [{ key: "reg", deps: [] }, { key: "came", deps: ["reg"], entities: ["AJD"] }, { key: "app_came", deps: ["came"], entities: ["AJD"] }, { key: "eis", deps: ["app_came", "reg"] }];
+  assert.deepEqual(tasksFor(t, "AJD").map((x) => x.key), ["reg", "came", "app_came", "eis"]);
+  const asj = tasksFor(t, "ASJ"); assert.deepEqual(asj.map((x) => x.key), ["reg", "eis"]); assert.deepEqual(asj.find((x) => x.key === "eis").deps, ["reg"], "what waited for a task left out waits for what it waited for");
+  assert.match(readFileSync(new URL("../lib/projects.ts", import.meta.url), "utf8"), /tasks: tasksFor\(tpl0\.tasks, entity\)/);
+  assert.match(actions, /instantiate\(db, p\.id, tpl, p\.entity\)/);
+  const m = readFileSync(new URL("../supabase/migrations/20261216210000_templates_per_aoc.sql", import.meta.url), "utf8");
+  assert.match(m, /\(e->>'link_ref'\) in \('CAME', 'AMP', 'CAMO-VAR'\)/); assert.match(m, /"entities": \["ASJ"\]/);
+  assert.match(readFileSync(new URL("../lib/authority.ts", import.meta.url), "utf8"), /export const checklistFor = /);
+});

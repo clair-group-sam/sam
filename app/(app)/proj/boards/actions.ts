@@ -65,7 +65,7 @@ export async function createProject(formData: FormData) {
   if (error || !created) fail(error?.message ?? "Could not create the project");
   const p = created as Project;
   let n = 0;
-  if (tpl) n = await instantiate(db, p.id, tpl);
+  if (tpl) n = await instantiate(db, p.id, tpl, p.entity);
   else await db.from("project_phases").insert([{ project_id: p.id, ord: 1, key: "todo", label: "Tasks" }]);
   await audit(db, s, p, "project_created", { ...row, tasks: n });
   paths(p.id);
@@ -276,10 +276,12 @@ export async function pushToTemplate(formData: FormData) {
   const phaseKey = new Map(phases.map((ph) => [ph.id, ph.key || slug(ph.label)]));
   const used = new Set<string>(); const keyOf = new Map<string, string>();
   for (const t of tasks) { let k = t.key || slug(t.title) || "t"; while (used.has(k)) k += "_"; used.add(k); keyOf.set(t.id, k); }
+  const { data: prevTpl } = await db.from("project_templates").select("tasks").eq("code", code).maybeSingle(); const prevTasks = ((prevTpl as { tasks?: TemplateTask[] } | null)?.tasks ?? []);
   const tplTasks: TemplateTask[] = tasks.map((t) => {
     const real = t.status === "done" && t.started_at && t.done_at ? daysBetween(t.started_at, t.done_at) : null;
     const x: TemplateTask = { key: keyOf.get(t.id)!, phase: phaseKey.get(t.phase_id ?? "") ?? phaseKey.get(phases[0]?.id ?? "") ?? "tasks", title: t.title, owner_role: t.owner_role, days: real && real > 0 ? real : t.days ?? null, deps: deps.filter((d) => d.task_id === t.id).map((d) => keyOf.get(d.depends_on)!).filter(Boolean) };
     if (t.link_kind) x.link_kind = t.link_kind; if (t.link_ref) x.link_ref = t.link_ref; if (t.detail) x.detail = t.detail; if (t.source) x.source = t.source;
+    const was = prevTasks.find((y) => y.key === x.key); if (was?.entities?.length) x.entities = was.entities; // 16/12 · the AOCs a task is for are kept
     return x;
   });
   const { data: before } = await db.from("project_templates").select("*").eq("code", code).maybeSingle();

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
+import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType , checklistFor } from "@/lib/authority";
 
 export type NewFileInput = { entity: string; type_code: string; title?: string | null; owner_role?: string | null; trigger_kind?: string | null; trigger_note?: string | null; triggered_at?: string | null; target_date?: string | null;
   revision_id?: string | null; finding_ref?: string | null; aircraft_reg?: string | null; np_post_code?: string | null; moc_ref?: string | null };
@@ -23,7 +23,7 @@ export async function createAuthorityFile(db: SupabaseClient, actor: { personId:
   const { data: created, error } = await db.from("authority_files").insert(row).select("*").single();
   if (error || !created) throw new Error(error?.message ?? "Could not create the file");
   const f = created as AuthorityFile;
-  if (type.checklist?.length) await db.from("authority_file_items").insert(type.checklist.map((c, i) => ({ file_id: f.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false })));
+  if (checklistFor(type, f.entity).length) await db.from("authority_file_items").insert(checklistFor(type, f.entity).map((c, i) => ({ file_id: f.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false })));
   await db.from("authority_file_events").insert({ file_id: f.id, kind: "created", who: actor.name, actor: actor.personId, note: `File opened from type ${type.code}${via === "teams" ? " (via Teams)" : ""}`, meta: { type: type.code, portal: route.portal, via } });
   await db.from("audit_log").insert({ actor: actor.personId, entity: f.entity, object_type: "authority_file", object_id: f.id, action: "authority_file_created", after: { ...row, via } });
   await syncTasks(db, f);

@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isKind } from "@/lib/task-kind";
 import { linkState } from "@/lib/link-state";
+import { tasksFor } from "@/lib/template-filter";
 export { NOT_STARTED, linkState } from "@/lib/link-state";
 import { authorityOf } from "@/lib/app-plate";
-import { addDays, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
+import { addDays, checklistFor, routeFor, syncTasks, today, type AuthorityFile, type FileType } from "@/lib/authority";
 
 /** PRJ-02 · Projects: any objective broken into phases and tasks, orchestrating the objects S.A.M. already tracks. */
-export type TemplateTask = { kind?: string; key: string; phase: string; title: string; owner_role?: string | null; days?: number | null; deps?: string[]; link_kind?: LinkKind; link_ref?: string; detail?: string; source?: string };
+export type TemplateTask = { entities?: string[]; kind?: string; key: string; phase: string; title: string; owner_role?: string | null; days?: number | null; deps?: string[]; link_kind?: LinkKind; link_ref?: string; detail?: string; source?: string };
 export type ProjectTemplate = { code: string; name: string; description: string | null; entities: string[]; phases: { key: string; label: string }[]; tasks: TemplateTask[]; pivots: string[]; active: boolean; ord: number };
 export type ProjectStatus = "open" | "on_hold" | "closed" | "cancelled";
 export type Project = { authority_order?: string[] | null; code?: string | null; id: string; entity: string; template_code: string | null; title: string; description: string | null; owner_role: string | null; owner_person: string | null; status: ProjectStatus; pivot: Record<string, string>; started_at: string; target_date: string | null; closed_at: string | null; lessons: string | null; created_by: string | null; created_at: string; updated_at: string };
@@ -115,7 +116,7 @@ export async function openFileForProjectTask(db: SupabaseClient, who: Who, p: Pr
   const { data: created, error } = await db.from("authority_files").insert(row).select("*").single();
   if (error || !created) return null;
   const f = created as AuthorityFile;
-  if (type.checklist?.length) await db.from("authority_file_items").insert(type.checklist.map((c, i) => ({ file_id: f.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false })));
+  if (checklistFor(type, p.entity).length) await db.from("authority_file_items").insert(checklistFor(type, p.entity).map((c, i) => ({ file_id: f.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false })));
   await db.from("authority_file_events").insert({ file_id: f.id, kind: "created", who: who.name, actor: who.personId, note: `${origin} — project “${p.title}”, task “${task.title}”`, meta: { project_id: p.id, task_id: task.id } });
   // opened by a person from the task (never by S.A.M. alone, 14/12): that person starts the task
   await db.from("project_tasks").update({ link_id: f.id, status: task.status === "todo" ? "in_progress" : task.status, started_at: task.started_at ?? today(), updated_at: new Date().toISOString(), status_by: who.personId, status_mode: "manual", status_reason: `${origin}: CAA application opened` }).eq("id", task.id);
@@ -192,7 +193,8 @@ export async function resolveLinks(db: SupabaseClient, p: Project, tasks: Task[]
 }
 
 /** Instantiate a template: phases, tasks and dependencies, in order. Returns the number of tasks created. */
-export async function instantiate(db: SupabaseClient, projectId: string, tpl: ProjectTemplate): Promise<number> {
+export async function instantiate(db: SupabaseClient, projectId: string, tpl0: ProjectTemplate, entity?: string): Promise<number> {
+  const tpl = entity ? { ...tpl0, tasks: tasksFor(tpl0.tasks, entity) } : tpl0; // 16/12 · only the tasks of this AOC
   const phaseIds = new Map<string, string>();
   const phases = tpl.phases.map((ph, i) => ({ project_id: projectId, ord: i + 1, key: ph.key, label: ph.label }));
   const { data: phRows } = await db.from("project_phases").insert(phases).select("id,key");

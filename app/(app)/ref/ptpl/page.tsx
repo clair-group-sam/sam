@@ -11,7 +11,7 @@ import { saveTemplate } from "./actions";
 function templateText(t: ProjectTemplate | null): { phases: string; tasks: string } {
   return {
     phases: (t?.phases ?? []).map((p) => `${p.key} | ${p.label}`).join("\n"),
-    tasks: (t?.tasks ?? []).map((x) => [x.key, x.phase, x.title, x.owner_role ?? "", x.days ?? "", (x.deps ?? []).join(","), x.link_kind ? `${x.link_kind}:${x.link_ref ?? ""}` : "", x.detail ?? ""].join(" | ").replace(/( \| )+$/, "")).join("\n"),
+    tasks: (t?.tasks ?? []).map((x) => [x.key, x.phase, x.title, x.owner_role ?? "", x.days ?? "", (x.deps ?? []).join(","), x.link_kind ? `${x.link_kind}:${x.link_ref ?? ""}` : "", x.detail ?? "", (x.entities ?? []).join(",")].join(" | ").replace(/( \| )+$/, "")).join("\n"),
   };
 }
 function TemplateForm({ t, isNew }: { t: ProjectTemplate | null; isNew?: boolean }) {
@@ -31,7 +31,7 @@ function TemplateForm({ t, isNew }: { t: ProjectTemplate | null; isNew?: boolean
       </div>
       <div className="grid grid-cols-3 gap-3">
         <label><span className="mini">Phases, one per line: <code>key | Label</code></span><textarea name="phases" className="inp mono" rows={Math.max(8, (t?.phases.length ?? 0) + 2)} defaultValue={txt.phases} /></label>
-        <label className="col-span-2"><span className="mini">Tasks, one per line: <code>key | phase | Title | ROLE | days | dep1,dep2 | link:REF | detail</code> (link = manual:OM-A, authority_file:AC-NEW, certificate:insurance, moc)</span><textarea name="tasks" className="inp mono" rows={Math.max(8, (t?.tasks.length ?? 0) + 2)} defaultValue={txt.tasks} style={{ fontSize: 12.5 }} /></label>
+        <label className="col-span-2"><span className="mini">Tasks, one per line: <code>key | phase | Title | ROLE | days | dep1,dep2 | link:REF | detail | AOC</code> (link = manual:OM-A, authority_file:AC-NEW, certificate:insurance, moc; AOC = empty for all, or AJD / ASJ when the task is for that AOC only)</span><textarea name="tasks" className="inp mono" rows={Math.max(8, (t?.tasks.length ?? 0) + 2)} defaultValue={txt.tasks} style={{ fontSize: 12.5 }} /></label>
       </div>
       <div className="flex items-center gap-3"><button className="btn primary" type="submit">{isNew ? "+ Create the template" : "Save"}</button><span className="mini">Applies to projects opened afterwards; running projects keep their own tasks. Keys are what dependencies point to, keep them stable.</span></div>
     </form>
@@ -55,7 +55,7 @@ export default async function ProjectTemplates({ searchParams }: { searchParams:
           <div className="cb">
             {t.description && <p className="mini mb-2">{t.description}</p>}
             <div className="grid grid-cols-2 gap-4">
-              {t.phases.map((ph) => <div key={ph.key}><div className="eyebrow mb-1">{ph.label}</div><ol className="pl-5 text-[13px] grid gap-1">{t.tasks.filter((x) => x.phase === ph.key).map((x) => <li key={x.key}>{x.title}<span className="mini mono"> {x.owner_role ?? ""}{x.days ? `, ${x.days} d` : ""}{x.deps?.length ? `, after ${x.deps.join(", ")}` : ""}{x.link_kind ? `, ${x.link_kind}${x.link_ref ? `:${x.link_ref}` : ""}` : ""}</span></li>)}</ol></div>)}
+              {t.phases.map((ph) => <div key={ph.key}><div className="eyebrow mb-1">{ph.label}</div><ol className="pl-5 text-[13px] grid gap-1">{t.tasks.filter((x) => x.phase === ph.key).map((x) => <li key={x.key}>{x.title}<span className="mini mono"> {x.owner_role ?? ""}{x.days ? `, ${x.days} d` : ""}{x.deps?.length ? `, after ${x.deps.join(", ")}` : ""}{x.link_kind ? `, ${x.link_kind}${x.link_ref ? `:${x.link_ref}` : ""}` : ""}</span>{x.entities?.length ? <span className="pill" style={{ marginLeft: 6 }} title="Only for this AOC">{x.entities.join(", ")} only</span> : null}</li>)}</ol></div>)}
             </div>
             {cmm && <details className="mt-2" open={edit === t.code}><summary className="mini underline cursor-pointer">Edit this template</summary><TemplateForm t={t} /></details>}
           </div>

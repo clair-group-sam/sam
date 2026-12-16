@@ -10,7 +10,7 @@ import { saveType } from "./actions";
 
 /** One editable form per type (Compliance). The checklist is typed one item per line: "Label | ROLE | optional". */
 function TypeForm({ t, isNew }: { t: FileType | null; isNew?: boolean }) {
-  const checklist = (t?.checklist ?? []).map((c) => `${c.label}${c.role || c.required === false ? ` | ${c.role ?? ""}` : ""}${c.required === false ? " | optional" : ""}`).join("\n");
+  const checklist = (t?.checklist ?? []).map((c) => { const e = c.entities?.length ? c.entities.join(",") : ""; return `${c.label}${c.role || c.required === false || e ? ` | ${c.role ?? ""}` : ""}${c.required === false || e ? ` | ${c.required === false ? "optional" : ""}` : ""}${e ? ` | ${e}` : ""}`; }).join("\n");
   return (
     <form action={saveType} className="grid gap-3 mt-3 p-3" style={{ background: "var(--gray05)", borderRadius: 10 }}>
       <div className="grid grid-cols-4 gap-3">
@@ -36,7 +36,7 @@ function TypeForm({ t, isNew }: { t: FileType | null; isNew?: boolean }) {
           </tr>))}</tbody></table>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <label><span className="mini">Dossier checklist, one item per line: <code>Label | ROLE | optional</code></span><textarea name="checklist" className="inp mono" rows={Math.max(6, (t?.checklist.length ?? 0) + 2)} defaultValue={checklist} /></label>
+        <label><span className="mini">Dossier checklist, one item per line: <code>Label | ROLE | optional | AOC</code> (AOC empty for all, or AJD / ASJ when the item is for that entity only)</span><textarea name="checklist" className="inp mono" rows={Math.max(6, (t?.checklist.length ?? 0) + 2)} defaultValue={checklist} /></label>
         <label><span className="mini">Close-out steps, one per line</span><textarea name="closeout" className="inp" rows={Math.max(6, (t?.closeout.length ?? 0) + 2)} defaultValue={(t?.closeout ?? []).join("\n")} /></label>
       </div>
       <label><span className="mini">Notes (rules of the portal, key identifier, pitfalls)</span><textarea name="notes" className="inp" rows={2} defaultValue={t?.notes ?? ""} /></label>
@@ -76,7 +76,7 @@ export default async function Types() {
                   </div>
                   <div>
                     <div className="eyebrow mb-1">Dossier checklist</div>
-                    <ol className="pl-5 text-[13px] grid gap-1">{t.checklist.map((c) => <li key={c.key}>{c.label} <span className="mini mono">{c.role ?? ""}{c.required === false ? ", optional" : ""}</span></li>)}</ol>
+                    <ol className="pl-5 text-[13px] grid gap-1">{t.checklist.map((c) => <li key={c.key}>{c.label} <span className="mini mono">{c.role ?? ""}{c.required === false ? ", optional" : ""}</span>{c.entities?.length ? <span className="pill" style={{ marginLeft: 6 }}>{c.entities.join(", ")} only</span> : null}</li>)}</ol>
                   </div>
                 </div>
                 {cmm && <details className="mt-2"><summary className="mini underline cursor-pointer">Edit this type</summary><TypeForm t={t} /></details>}

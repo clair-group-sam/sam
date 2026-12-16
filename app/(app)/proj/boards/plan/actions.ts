@@ -45,7 +45,7 @@ export async function createFromPlan(input: Brief & { plan: Plan; keep: string[]
   if (error || !created) return { ok: false, error: error?.message ?? "Could not create the project." };
   const p = created as Project;
   const tpl = { code: "PLAN", name: title, description, entities: [entity], phases, tasks, pivots: [], active: true, ord: 0 } as unknown as ProjectTemplate;
-  const n = await instantiate(db, p.id, tpl);
+  const n = await instantiate(db, p.id, tpl, p.entity);
   await db.from("audit_log").insert({ actor: s.person?.id ?? null, entity, object_type: "project", object_id: p.id, action: "project_created_from_sam_plan", after: { title, goal: clean(input.goal, 3000), context: clean(input.context, 3000), proposed: plan.tasks.length, kept: n, model: clean(input.model, 80), sources: (input.sources ?? []).slice(0, 40).map((x) => ({ url: clean(x.url, 500), title: clean(x.title, 200) })), questions: plan.questions, answers: input.answers ?? {}, verdicts: input.verdicts ?? {}, risks: plan.risks, assumptions: plan.assumptions } });
   revalidatePath("/proj/boards");
   redirect(`/proj/boards/${p.id}`);

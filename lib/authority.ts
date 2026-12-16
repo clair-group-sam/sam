@@ -8,7 +8,9 @@ export type FileType = {
   checklist: ChecklistItem[]; closeout: string[];
   default_owner_role: string | null; needs_signature: boolean; target_days: number; ord: number; active: boolean; notes: string | null;
 };
-export type ChecklistItem = { key: string; label: string; role?: string | null; required?: boolean };
+export type ChecklistItem = { key: string; label: string; role?: string | null; required?: boolean; entities?: string[] };
+/** 16/12 (Guillaume) · the forms are not the same in Malta and in France: an item of a checklist can be for some entities only. */
+export const checklistFor = (t: { checklist?: ChecklistItem[] | null } | null | undefined, entity: string): ChecklistItem[] => (t?.checklist ?? []).filter((c) => !c.entities?.length || c.entities.includes(entity));
 export type AuthorityFile = {
   id: string; entity: string; type_code: string; title: string; stage: Stage; category: string | null; authority: string | null;
   portal: string | null; portal_ref: string | null; portal_url: string | null; owner_role: string | null; owner_person: string | null;
@@ -190,7 +192,7 @@ export async function followRevision(db: SupabaseClient, who: { name: string; pe
       const { data: created } = await db.from("authority_files").insert(row).select("*").single();
       if (!created) return;
       f = created as AuthorityFile;
-      if (type?.checklist?.length) await db.from("authority_file_items").insert(type.checklist.map((c, i) => ({ file_id: f!.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false, done: true, done_by: who.personId, done_at: new Date().toISOString(), note: "checked in the revision editor" })));
+      if (checklistFor(type, manual.entity).length) await db.from("authority_file_items").insert(checklistFor(type, manual.entity).map((c, i) => ({ file_id: f!.id, ord: i + 1, key: c.key, label: c.label, role: c.role ?? null, required: c.required !== false, done: true, done_by: who.personId, done_at: new Date().toISOString(), note: "checked in the revision editor" })));
       await ev(f.id, "created", `Opened from the revision editor (${manual.code} Rev ${rev.rev} sent to the authority)`);
     } else if (["draft", "compliance", "signing", "ready"].includes(f.stage)) {
       await db.from("authority_files").update({ stage, portal_ref: f.portal_ref ?? rev.authority_ref, submitted_at: stage === "submitted" ? f.submitted_at ?? today() : f.submitted_at, updated_at: new Date().toISOString() }).eq("id", f.id);
