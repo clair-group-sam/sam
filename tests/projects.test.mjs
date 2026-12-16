@@ -703,3 +703,20 @@ test("O3 · the form of « Mark done… » hangs under its button (it was drawn 
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.askdone\{position:relative/); assert.match(css, /\.morepanel \.askform,\.mgrp>\.askform\{position:static/);
 });
+
+// ---- 16/12/2026 (Guillaume, 9HMAF) · one answer gave « 5 to change, 16 no longer needed »: the project was cut at 60 tasks ----
+test("R1 · a project of more than 60 tasks is reworked whole: what S.A.M. did not name is neither changed nor dropped", async () => {
+  const { sanitizePlan } = await import("../lib/project-plan.ts").catch(() => ({ sanitizePlan: null }));
+  const planSrc = readFileSync(new URL("../lib/project-plan.ts", import.meta.url), "utf8"), rw = readFileSync(new URL("../lib/project-rework.ts", import.meta.url), "utf8"), ra = readFileSync(new URL("../app/(app)/proj/boards/rework-actions.ts", import.meta.url), "utf8");
+  assert.match(planSrc, /known: \{ posts: Set<string>; manuals: Set<string>; types: Set<string> \} \| null, max = 60\): Plan/); assert.match(planSrc, /if \(tasks\.length >= max\) break;/);
+  assert.match(rw, /sanitizePlan\(mergeChanges\(cur\.plan, raw, cur\.locked, cur\.wording\), ctx, Infinity\)/, "the proposal");
+  assert.match(ra, /sanitizePlan\(input\.plan, null, Infinity\)/, "and what is applied");
+  assert.match(ra, /diff\(cur, r\.plan, r\.why, new Set\(r\.why\.keys\(\)\)\)/, "only the keys S.A.M. named");
+  assert.match(rw, /&& named\(t\.key\)\)\.map\(/, "a task not named is never « no longer needed »");
+  if (sanitizePlan) { // when the module loads without its aliases
+    const tasks = Array.from({ length: 78 }, (_, i) => ({ key: `t${i}`, phase: "p", title: `Task ${i}`, deps: i ? [`t${i - 1}`] : [] }));
+    assert.equal(sanitizePlan({ phases: [{ key: "p", label: "P" }], tasks }, null).tasks.length, 60, "a new plan stays capped");
+    const whole = sanitizePlan({ phases: [{ key: "p", label: "P" }], tasks: [...tasks, { key: "msm", phase: "p", title: "Revise the MSM: FDM section", deps: [] }] }, null, Infinity);
+    assert.equal(whole.tasks.length, 79); assert.deepEqual(whole.tasks[77].deps, ["t76"], "the links to the tasks after the 60th are kept");
+  }
+});

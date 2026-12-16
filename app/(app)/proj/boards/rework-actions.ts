@@ -36,7 +36,7 @@ export async function proposeRework(id: string, extra?: string): Promise<{ ok: t
     const { data: born } = await db.from("audit_log").select("after").eq("object_type", "project").eq("object_id", p.id).eq("action", "project_created_from_sam_plan").order("at", { ascending: false }).limit(1);
     const first = (((born ?? []) as { after: { goal?: string; context?: string } | null }[])[0]?.after ?? {}) as { goal?: string; context?: string };
     const r = await reworkPlan(db, { personId: s.person?.id ?? null }, p, cur, [first.goal ? `What the project must achieve: ${first.goal}` : "", first.context ? `Context: ${first.context}` : "", fb.text, more ? `The owner also asks: ${more}` : ""].filter(Boolean).join("\n"));
-    return { ok: true, r: { plan: r.plan, settled: r.settled, judged: r.judged, closedRisks: r.closedRisks, ...diff(cur, r.plan, r.why), summaryBefore: cur.plan.summary, model: r.model, rounds: r.rounds } };
+    return { ok: true, r: { plan: r.plan, settled: r.settled, judged: r.judged, closedRisks: r.closedRisks, ...diff(cur, r.plan, r.why, new Set(r.why.keys())), summaryBefore: cur.plan.summary, model: r.model, rounds: r.rounds } };
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "S.A.M. could not rework the plan." }; }
 }
 
@@ -44,7 +44,9 @@ export async function proposeRework(id: string, extra?: string): Promise<{ ok: t
 export async function applyRework(input: { id: string; plan: Plan; add: string[]; change: string[]; drop: string[]; summary: boolean; model?: string; settled?: Settled[]; judged?: Judged[]; closedRisks?: ClosedRisk[] }): Promise<{ ok: true; done: { added: number; changed: number; dropped: number } } | { ok: false; error: string }> {
   const g = await guard(String(input.id)); if (!g) return { ok: false, error: "Not allowed, or the project is closed." };
   const { s, db, p } = g;
-  const next = sanitizePlan(input.plan, null); const cur = await currentPlan(db, p); const d = diff(cur, next); // recomputed here: only what is still true is applied
+  // recomputed here: only what is still true is applied. The whole project (no cap at 60 tasks), and only the lines the owner ticked.
+  const tickedKeys = new Set([...(Array.isArray(input.change) ? input.change : []), ...(Array.isArray(input.drop) ? input.drop : [])].map(String));
+  const next = sanitizePlan(input.plan, null, Infinity); const cur = await currentPlan(db, p); const d = diff(cur, next, new Map(), tickedKeys);
   const pick = (a: unknown) => new Set((Array.isArray(a) ? a : []).map(String));
   const A = pick(input.add), C = pick(input.change), D = pick(input.drop);
   const add = d.add.filter((t) => A.has(t.key)), change = d.change.filter((c) => C.has(c.key)), drop = d.drop.filter((x) => D.has(x.key));

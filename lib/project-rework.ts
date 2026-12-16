@@ -71,16 +71,24 @@ export function ownerFeedback(p: Project, cur: Current): { text: string; answere
 
 const norm = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** The difference between the project and the adjusted plan, on what may still be changed. */
-export function diff(cur: Current, next: Plan, why: Map<string, Reason> = new Map()): Pick<Rework, "add" | "change" | "drop" | "locked"> {
+/* 16/12 (Guillaume, 9HMAF) · `only`: the keys S.A.M. itself named in its changes. A task it did not name is never shown as changed
+ * or no longer needed, whatever the tidying of the plan did to it: one answer (« the MSM needs a change ») must give the few lines
+ * it calls for, not a list of side effects. The « after » of a task is shown as what is added and what is removed, not as two
+ * whole lists to compare by eye. */
+export function diff(cur: Current, next: Plan, why: Map<string, Reason> = new Map(), only?: Set<string>): Pick<Rework, "add" | "change" | "drop" | "locked"> {
+  const named = (k: string) => !only || only.has(k);
+  const afterOf = (a: string[], b: string[]): Change["what"] => { const plus = b.filter((x) => !a.includes(x)), minus = a.filter((x) => !b.includes(x));
+    return [...(plus.length ? [{ field: "Now also waits for", before: "", after: plus.map(titleOf).join("; ") }] : []), ...(minus.length ? [{ field: "No longer waits for", before: minus.map(titleOf).join("; "), after: "" }] : [])]; };
   const byKey = new Map(cur.plan.tasks.map((t) => [t.key, t])); const nextKeys = new Set(next.tasks.map((t) => t.key));
   const titleOf = (k: string) => next.tasks.find((t) => t.key === k)?.title ?? byKey.get(k)?.title ?? k;
   const phaseLabel = (pl: Plan, k: string) => pl.phases.find((x) => x.key === k)?.label ?? k;
   const add: Rework["add"] = []; const change: Change[] = []; const w = (k: string) => why.get(k) ?? {};
   for (const t of next.tasks) {
     const c = byKey.get(t.key); if (!c) { add.push({ ...t, ...w(t.key) }); continue; }
+    if (!named(t.key)) continue;
     const what: Change["what"] = []; const a = [...new Set(c.deps ?? [])].sort(), b = [...new Set(t.deps ?? [])].sort();
     if (cur.locked.has(t.key)) { // started or done: only its "after" may change (14/12)
-      if (a.join("|") !== b.join("|")) change.push({ key: t.key, title: c.title, what: [{ field: "After", before: a.map(titleOf).join("; ") || "nothing", after: b.map(titleOf).join("; ") || "nothing" }], ...w(t.key) });
+      if (a.join("|") !== b.join("|")) change.push({ key: t.key, title: c.title, what: afterOf(a, b), ...w(t.key) });
       continue;
     }
     if (norm(c.title) !== norm(t.title)) what.push({ field: "Title", before: c.title, after: t.title });
@@ -88,10 +96,10 @@ export function diff(cur: Current, next: Plan, why: Map<string, Reason> = new Ma
     if ((c.days ?? null) !== (t.days ?? null)) what.push({ field: "Days", before: c.days ? String(c.days) : "none", after: t.days ? String(t.days) : "none" });
     if (norm(c.detail) !== norm(t.detail) && norm(t.detail)) what.push({ field: "Detail", before: c.detail ?? "none", after: t.detail ?? "" });
     if (norm(phaseLabel(cur.plan, c.phase)) !== norm(phaseLabel(next, t.phase))) what.push({ field: "Phase", before: phaseLabel(cur.plan, c.phase), after: phaseLabel(next, t.phase) });
-    if (a.join("|") !== b.join("|")) what.push({ field: "After", before: a.map(titleOf).join("; ") || "nothing", after: b.map(titleOf).join("; ") || "nothing" });
+    if (a.join("|") !== b.join("|")) what.push(...afterOf(a, b));
     if (what.length) change.push({ key: t.key, title: c.title, what, ...w(t.key) });
   }
-  const drop = cur.plan.tasks.filter((t) => !nextKeys.has(t.key) && !cur.locked.has(t.key)).map((t) => ({ key: t.key, title: t.title, ...w(t.key) }));
+  const drop = cur.plan.tasks.filter((t) => !nextKeys.has(t.key) && !cur.locked.has(t.key) && named(t.key)).map((t) => ({ key: t.key, title: t.title, ...w(t.key) }));
   return { add, change, drop, locked: cur.locked.size };
 }
 
@@ -160,7 +168,7 @@ export async function reworkPlan(db: SupabaseClient, who: { personId: string | n
     raw = rounds === 1 ? value : mergeChangeSets(raw, value);
     if (!wasCut) break;
   }
-  const plan = sanitizePlan(mergeChanges(cur.plan, raw, cur.locked, cur.wording), ctx);
+  const plan = sanitizePlan(mergeChanges(cur.plan, raw, cur.locked, cur.wording), ctx, Infinity); // the whole project, however long
   if (!plan.tasks.length) throw new Error("S.A.M. returned an empty plan. Ask again.");
   const R = raw as { settled?: unknown; judged?: unknown; closed_risks?: unknown };
   const arr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);

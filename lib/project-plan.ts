@@ -71,7 +71,9 @@ export async function contextFor(db: SupabaseClient, entity: string): Promise<{ 
 }
 
 /** Makes whatever came back safe to create: known phases, unique keys, real dependencies without loops, links that exist. */
-export function sanitizePlan(raw: unknown, known: { posts: Set<string>; manuals: Set<string>; types: Set<string> } | null): Plan {
+/** `max`: a NEW plan holds 60 tasks at most. A project that exists is given with max = Infinity: it was cut at 60 too, and every
+ *  task after the 60th then looked « no longer needed » in a rework (16/12, 9HMAF: 78 tasks, 16 forms proposed for removal). */
+export function sanitizePlan(raw: unknown, known: { posts: Set<string>; manuals: Set<string>; types: Set<string> } | null, max = 60): Plan {
   const j = (raw ?? {}) as Record<string, unknown>;
   const strs = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, n).map((x) => x.slice(0, 400));
   const phases: Plan["phases"] = []; const pk = new Set<string>();
@@ -97,7 +99,7 @@ export function sanitizePlan(raw: unknown, known: { posts: Set<string>; manuals:
     if (link_kind) x.link_kind = link_kind; if (link_ref) x.link_ref = link_ref; if (flags.length) x.flags = flags;
     if (t?.unknown === true) x.unknown = true;
     if (isKind(t?.kind)) x.kind = t.kind as string;
-    tasks.push(x); if (tasks.length >= 60) break;
+    tasks.push(x); if (tasks.length >= max) break;
   }
   // dependencies: on kept tasks only, never on itself, and no loop (a dependency that would close a loop is dropped)
   const byKey = new Map(tasks.map((t) => [t.key, t]));
