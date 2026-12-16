@@ -565,3 +565,11 @@ test("57 · (17/12) departments then « Forms & authorities », as on the Monday
   assert.match(css16, /\.mrow\{display:grid;grid-template-columns:minmax\(0,1fr\) 84px 70px 104px 84px 96px 30px/);
   assert.match(page, />Mark sent<\/button>/); assert.match(page, />Mark ready<\/button>/);
 });
+
+test("58 · (16/12) the head of a project: on hold, resume, close, open again; cancel or delete for good (super admin, confirmed)", () => {
+  for (const a of ["holdProject", "resumeProject", "closeProject", "cancelProject", "deleteProject"]) assert.match(actions, new RegExp(`export async function ${a}\\(`));
+  assert.match(page, /summary=\{<span className="btn">Project ▾<\/span>\}/);
+  assert.match(page, /<ConfirmButton formAction=\{deleteProject\}[^>]*yes="Delete for good"/); assert.match(page, /name="confirm" required/);
+  assert.match(actions, /if \(!s\.roles\.includes\("SUPERADMIN"\)\) fail\("Super admin only"\);/);
+  assert.match(actions, /project_on_hold/);
+});

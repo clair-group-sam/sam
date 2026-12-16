@@ -474,6 +474,21 @@ export async function judgeAssumptionTrue(formData: FormData) { return withVerdi
 export async function judgeAssumptionNotTrue(formData: FormData) { return withVerdict(formData, "no"); }
 export async function judgeAssumptionToChange(formData: FormData) { return withVerdict(formData, "change"); }
 
+/** 16/12 (Guillaume) · from the head of the project: put it on hold, resume it, close it, open it again. Owner or CMM; in the audit log. */
+async function setProjectStatus(formData: FormData, to: "open" | "on_hold" | "closed") {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Only the owner of the project or the CMM can do this.");
+  if (p.status === "cancelled") fail("This project is cancelled.");
+  if (p.status === to) return;
+  const reason = opt(formData, "reason");
+  const { error } = await db.from("projects").update({ status: to, closed_at: to === "closed" ? today() : null, updated_at: new Date().toISOString() }).eq("id", p.id);
+  if (error) fail(`Not saved: ${error.message}`);
+  await audit(db, s, p, to === "on_hold" ? "project_on_hold" : to === "closed" ? "project_closed" : p.status === "closed" ? "project_reopened" : "project_resumed", { from: p.status, reason });
+  paths(p.id); revalidatePath("/home/tasks");
+}
+export async function holdProject(formData: FormData) { return setProjectStatus(formData, "on_hold"); }
+export async function resumeProject(formData: FormData) { return setProjectStatus(formData, "open"); }
+export async function closeProject(formData: FormData) { return setProjectStatus(formData, "closed"); }
 /** Super admin only: cancel a project (kept, greyed, with its history) or delete it for good (tasks, dependencies, attached documents). */
 export async function cancelProject(formData: FormData) {
   const { s, db, p } = await guard(str(formData, "id"));

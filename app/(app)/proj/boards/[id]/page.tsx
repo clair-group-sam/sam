@@ -10,7 +10,7 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { addTask, cancelProject, closeProject, deleteProject, holdProject, resumeProject, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf, riskOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
@@ -402,7 +402,17 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <span className="pchip"><i>Started</i>{fr(p.started_at)}</span>
           {p.target_date && <span className="pchip"><i>Target</i>{fr(p.target_date)}</span>}
         </div>}
-        right={<><span className={"pill " + (p.status === "closed" ? "green" : p.status === "open" ? "amber" : "")} style={{ alignSelf: "center" }}>{PROJECT_STATUS_LABEL[p.status]}</span><Link href="/proj/boards" className="btn">‹ Projects</Link></>} />
+        right={<><span className={"pill " + (p.status === "closed" ? "green" : p.status === "open" ? "amber" : "")} style={{ alignSelf: "center" }}>{PROJECT_STATUS_LABEL[p.status]}</span>
+          {/* 16/12 (Guillaume) · what happens to the project: on hold, resume, close; cancel or delete (super admin) */}
+          {(mayEdit || s.superadmin) && <Lazy className="more pmenu" summary={<span className="btn">Project ▾</span>} title="On hold, close, cancel, delete"><div className="morepanel" style={{ width: 380 }}>
+            {mayEdit && p.status === "open" && <form action={holdProject} className="grid gap-1"><input type="hidden" name="id" value={p.id} /><span className="mini">Put on hold: the project stays as it is, its dates stop being chased.</span><div className="flex gap-2"><input name="reason" className="inp" placeholder="Why (optional)" /><button className="btn sm" type="submit">Put on hold</button></div></form>}
+            {mayEdit && p.status === "on_hold" && <form action={resumeProject}><input type="hidden" name="id" value={p.id} /><button className="btn sm primary" type="submit">Resume the project</button></form>}
+            {mayEdit && (p.status === "open" || p.status === "on_hold") && <form><input type="hidden" name="id" value={p.id} /><ConfirmButton formAction={closeProject} className="btn sm" yes="Close it" message={`Close “${p.title}”? ${tasks.filter((t) => t.status !== "done" && t.status !== "not_needed").length} task(s) are still open; nothing is deleted and it can be opened again.`}>Close the project</ConfirmButton></form>}
+            {mayEdit && p.status === "closed" && <form action={resumeProject}><input type="hidden" name="id" value={p.id} /><button className="btn sm" type="submit">Open it again</button></form>}
+            {s.superadmin && p.status !== "cancelled" && p.status !== "closed" && <form className="grid gap-1 mgrp"><input type="hidden" name="id" value={p.id} /><span className="mini">Cancel: the project is kept, greyed, with its history; its CAA files in preparation go on standby.</span><div className="flex gap-2"><input name="reason" className="inp" placeholder="Why" /><ConfirmButton formAction={cancelProject} className="btn sm" yes="Cancel the project" message={`Cancel “${p.title}”? It stays in the list, greyed, with its history.`}>Cancel</ConfirmButton></div></form>}
+            {s.superadmin && <form className="grid gap-1 mdel"><input type="hidden" name="id" value={p.id} /><span className="mini">Delete for good: tasks, documents, exchanges and history of the project are lost. CAA files opened from it are kept, on standby.</span><label className="mini flex gap-2 items-center"><input type="checkbox" name="confirm" required /> I understand that all its data are lost</label><ConfirmButton formAction={deleteProject} className="btn sm danger" yes="Delete for good" message={`Delete “${p.title}” and all its data? This cannot be undone.`}>Delete the project</ConfirmButton></form>}
+          </div></Lazy>}
+          <Link href="/proj/boards" className="btn">‹ Projects</Link></>} />
       {p.description && (() => { const b = brief(p.description); const n = (a: string[]) => (a.length > 1 ? <span className="n">{a.length}</span> : null); return (
         <section className="card pbrief mb-4">
           {b.summary.length > 0 && <p className="psum">{b.summary.join("\n\n")}</p>}

@@ -1595,3 +1595,4 @@ input[type="checkbox"].sw:disabled{opacity:.5;cursor:default}
 .hold .hold-fill{position:absolute;inset:-1px;display:flex;align-items:center;justify-content:center;background:var(--hc);color:var(--white);clip-path:inset(0 100% 0 0)}
 .hold[aria-disabled="true"]{pointer-events:none}
 .hold-hint{font-size:13px;color:var(--slate6)}.hold-hint:empty{display:none}
+.pmenu{align-self:center}.pmenu>summary{width:auto;height:auto;border:0;background:none;padding:0;line-height:normal}.pmenu .morepanel{text-align:left}
