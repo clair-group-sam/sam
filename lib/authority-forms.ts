@@ -44,7 +44,8 @@ export function exchangeAuthorities(title: string, detail?: string | null): stri
   const t = `${title} ${detail ?? ""}`; const out: string[] = [];
   if (/\bSMAR\b|San Marino/i.test(t)) out.push("SMAR");
   if (/\bTM-?CAD\b|Transport Malta/i.test(t)) out.push("TM-CAD");
-  if (/\bDSAC\b/.test(t)) out.push("DSAC"); if (/\bOSAC\b/.test(t)) out.push("OSAC"); if (/\bEASA\b/.test(t)) out.push("EASA");
+  // 17/12 · EASA, DSAC, OSAC only when the question is put to them (« Compare EASA and TC MMEL » is not an exchange with EASA)
+  for (const x of ["DSAC", "OSAC", "EASA"]) if (new RegExp(String.raw`\b(ask|to|from|with)\s+(the\s+)?${x}\b`, "i").test(title)) out.push(x);
   return out;
 }
 export type ExStatus = "To ask" | "Asked" | "Answered";

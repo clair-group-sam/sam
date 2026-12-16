@@ -520,6 +520,7 @@ test("52 · (3.1–3.3) exchanges: the Ask tasks addressed to the authority (one
   assert.deepEqual(exchangeAuthorities("Ask SMAR and TM-CAD to accept one harmonised T7-AVG MEL"), ["SMAR", "TM-CAD"]);
   assert.deepEqual(exchangeAuthorities("Get TM-CAD written confirmation that the T7-AVG MEL is approved by SMAR only"), ["SMAR", "TM-CAD"]);
   assert.deepEqual(exchangeAuthorities("Ask TM-CAD: is the NCC declaration still active?"), ["TM-CAD"]);
+  assert.deepEqual(exchangeAuthorities("Ask SMAR and TM-CAD to accept one harmonised MEL (most restrictive of EASA and TC MMEL)"), ["SMAR", "TM-CAD"], "EASA named, not asked"); assert.deepEqual(exchangeAuthorities("Ask EASA about the MMEL"), ["EASA"]);
   assert.equal(exchangeStatus({ status: "todo" }), "To ask"); assert.equal(exchangeStatus({ status: "in_progress" }), "Asked"); assert.equal(exchangeStatus({ status: "done", answer: "Yes" }), "Answered"); assert.equal(exchangeStatus({ status: "done" }), "Answered", "done with the answer in its note (T7AVG-043)");
   assert.equal(plateOf("SM 04, SM 05, SM 06, SM 30, SM 138: Specific approvals", "X").plate, "SM 04 · SM 05 · SM 06 · SM 30 · SM 138", "five forms filed together keep their plate");
   assert.match(board16, /tasks\.filter\(\(t\) => guessKind\(t\) === "ask"\)/); assert.match(board16, /asks\.filter\(\(x\) => x\.to\.includes\(code\)\)/);

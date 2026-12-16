@@ -348,7 +348,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <details className="card dept forms" id="forms" open>
       <summary><span className="dname">Forms &amp; authorities</span><span className="mini mono dposts">{board.map((b) => b.code).join(" · ")}</span>
         <span className="mini dcount"><b>{board.reduce((n, b) => n + b.counters.toPrepare, 0)}</b> to prepare · {board.reduce((n, b) => n + b.counters.filed, 0)} sent · {board.reduce((n, b) => n + b.counters.granted, 0)} granted · <b className={board.some((b) => b.counters.open) ? "amber" : ""}>{board.reduce((n, b) => n + b.counters.open, 0)}</b> questions open</span></summary>
-      {mayEdit && active && missing.length > 0 && <div className="fpad"><details className="filingfix" open><summary><b>{missing.length} application{missing.length > 1 ? "s have" : " has"} no task to prepare and file {missing.length > 1 ? "them" : "it"}</b></summary>
+      {mayEdit && active && missing.length > 0 && <div className="fpad"><details className="filingfix"><summary><b>{missing.length} form{missing.length > 1 ? "s have" : " has"} no task « Prepare and file » yet</b> <span className="mini">open to review and create them</span></summary>
           <form action={createFilingTasks} className="grid gap-1 mt-2"><input type="hidden" name="id" value={p.id} />
             {missing.map((r) => { const a = byId.get(r.app.id)!; const where = authorityOf(a, fileOf(a)?.authority, ENT[p.entity]?.auth ?? null); const due = (a.sent_at ?? proj.get(a.id)!.start).slice(0, 10);
               return <label key={a.id} className="flex gap-2 text-[13px]" style={{ alignItems: "flex-start" }}><input type="checkbox" name="pick" value={a.id} defaultChecked style={{ marginTop: 3 }} />
