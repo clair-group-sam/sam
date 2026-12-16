@@ -698,3 +698,8 @@ test("O2 · no way to « done » skips the outcome: the three actions check it, 
   assert.match(page, /: oc \? <details className="askdone">/); assert.match(page, /outcomeOf\(t\) \? <a className="btn primary" href=\{`#t-\$\{t\.id\}`\}/);
   assert.match(page, /done without an outcome/); assert.match(page, /"Decision taken on" : "Answer to"/, "S.A.M. is told which it is");
 });
+
+test("O3 · the form of « Mark done… » hangs under its button (it was drawn out of sight since the rows are a grid)", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.askdone\{position:relative/); assert.match(css, /\.morepanel \.askform,\.mgrp>\.askform\{position:static/);
+});

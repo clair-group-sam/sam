@@ -1600,3 +1600,11 @@ details.more.pmenu{align-self:center}details.more.pmenu>summary{width:auto;heigh
 /* 16/12 · the actions on a project (components/ProjectActions): one line each, the text left, the button (held to confirm) right */
 .paspanel{width:420px;max-width:86vw;gap:0;padding:6px 12px}.paspanel>form,.paspanel>details{padding:8px 0;border-top:1px solid var(--line)}.paspanel>:first-child{border-top:0}
 .parow{display:flex;align-items:center;gap:12px;justify-content:space-between}.parow .paact{flex:none}.paspanel .inp{margin-top:6px}
+
+/* 16/12 (Guillaume) · « Mark done… » turned green but its form was nowhere: since the rows became a grid (.mrow) nothing positioned
+   held the form, so it was drawn at the top of the section, out of sight. The form now hangs under its own button; inside a
+   « ⋯ » panel it is laid in the panel. */
+.askdone{position:relative;display:inline-block;text-align:left}
+.askdone>.askform{top:calc(100% + 6px)}
+.morepanel .askform,.mgrp>.askform{position:static;width:auto;max-width:none;padding:0;border:0;box-shadow:none;background:transparent;margin-top:6px}
+.mrow:has(.askdone[open]){position:relative;z-index:5}
