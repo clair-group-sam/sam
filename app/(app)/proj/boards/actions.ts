@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { isCompliancePost } from "@/lib/compliance-posts";
 import { filingPlan, type FTask } from "@/lib/filing";
 import { createFiling, linkFiling } from "@/lib/filing-server";
+import { swapReg } from "@/lib/rex";
 import { getSession, basePost, type Session } from "@/lib/session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isCmm } from "@/lib/revisions";
@@ -474,6 +475,38 @@ export async function judgeAssumptionTrue(formData: FormData) { return withVerdi
 export async function judgeAssumptionNotTrue(formData: FormData) { return withVerdict(formData, "no"); }
 export async function judgeAssumptionToChange(formData: FormData) { return withVerdict(formData, "change"); }
 
+/* 16/12 (Guillaume) · « New project from this one »: the same structure for a close case (another aircraft, the same authorities):
+ * phases, tasks, posts, durations, dependencies, forms and their filing tasks, the order of the authorities. Everything starts To do:
+ * no dates, answers, notes, documents, exchanges nor history. The registration is replaced in the titles. */
+export async function duplicateProject(formData: FormData) {
+  const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
+  if (!cmm && !owner) fail("Only the owner of the project or the CMM can do this.");
+  const title = str(formData, "title"); if (!title) fail("Give the title of the new project.");
+  const reg = opt(formData, "reg")?.toUpperCase() ?? null; const oldReg = (p.pivot ?? {}).aircraft_reg ?? null;
+  const L = await loadProject(db, p.id); if (!L) fail("Project not found");
+  const pivot = { ...(p.pivot ?? {}), ...(reg ? { aircraft_reg: reg } : {}) };
+  const { data: created, error } = await db.from("projects").insert({ entity: p.entity, template_code: p.template_code, title, description: `New project from « ${p.title} » (${fr(today())}).`, owner_role: p.owner_role, owner_person: p.owner_person,
+    pivot, started_at: opt(formData, "started_at") ?? today(), target_date: opt(formData, "target_date"), created_by: s.person?.id ?? null, authority_order: p.authority_order ?? [] }).select("*").single();
+  if (error || !created) fail(error?.message ?? "Could not create the project");
+  const np = created as Project; const ph = new Map<string, string>();
+  for (const x of L.phases) { const { data } = await db.from("project_phases").insert({ project_id: np.id, ord: x.ord, key: x.key, label: x.label }).select("id").single(); if (data) ph.set(x.id, (data as { id: string }).id); }
+  const swap = (x: string | null) => (x ? swapReg(x, oldReg, reg) : x);
+  const ids = new Map<string, string>();
+  const keep = L.tasks.filter((t) => t.status !== "not_needed"); // what was not needed here is not carried over
+  for (const t of [...keep].sort((a, b) => Number(!!a.for_app) - Number(!!b.for_app) || a.ord - b.ord)) {
+    const { data, error: e } = await db.from("project_tasks").insert({ project_id: np.id, phase_id: t.phase_id ? ph.get(t.phase_id) ?? null : null, ord: t.ord, key: t.key, title: swap(t.title), detail: swap(t.detail), source: t.source,
+      owner_role: t.owner_role, days: t.days, link_kind: t.link_kind, link_ref: t.link_ref, link_title: t.link_title ?? null, kind: t.kind ?? null, theme: t.theme ?? null,
+      for_app: t.for_app ? ids.get(t.for_app) ?? null : null, checks: (t.checks ?? []).map((c) => ({ label: c.label, done: false })) }).select("id").single();
+    if (e || !data) fail(`The task « ${t.title} » could not be copied: ${e?.message ?? "no answer"}`);
+    ids.set(t.id, (data as { id: string }).id);
+  }
+  const deps = L.deps.filter((x) => ids.has(x.task_id) && ids.has(x.depends_on)).map((x) => ({ task_id: ids.get(x.task_id)!, depends_on: ids.get(x.depends_on)! }));
+  if (deps.length) { const { error: e } = await db.from("project_task_deps").insert(deps); if (e) fail(`Dependencies not copied: ${e.message}`); }
+  await audit(db, s, np, "project_created_from_project", { from: p.id, from_title: p.title, tasks: ids.size, reg });
+  await audit(db, s, p, "project_duplicated", { to: np.id, title });
+  paths(np.id);
+  redirect(`/proj/boards/${np.id}`);
+}
 /** 16/12 (Guillaume) · from the head of the project: put it on hold, resume it, close it, open it again. Owner or CMM; in the audit log. */
 async function setProjectStatus(formData: FormData, to: "open" | "on_hold" | "closed") {
   const { s, db, p, cmm, owner } = await guard(str(formData, "id"));
@@ -485,6 +518,7 @@ async function setProjectStatus(formData: FormData, to: "open" | "on_hold" | "cl
   if (error) fail(`Not saved: ${error.message}`);
   await audit(db, s, p, to === "on_hold" ? "project_on_hold" : to === "closed" ? "project_closed" : p.status === "closed" ? "project_reopened" : "project_resumed", { from: p.status, reason });
   paths(p.id); revalidatePath("/home/tasks");
+  if (to === "closed") redirect(`/proj/boards/${p.id}#lessons`); // 16/12 · S.A.M. has drafted the lessons learned: to read and validate
 }
 export async function holdProject(formData: FormData) { return setProjectStatus(formData, "on_hold"); }
 export async function resumeProject(formData: FormData) { return setProjectStatus(formData, "open"); }

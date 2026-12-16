@@ -10,13 +10,14 @@ import { ENT } from "@/lib/nav";
 import { isCmm } from "@/lib/revisions";
 import { STAGE_LABEL, STAGE_TONE, fr, loadTypes, today, type AuthorityFile, type FileType } from "@/lib/authority";
 import { DEPARTMENTS, LINK_LABEL, PIVOT_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, departmentOf, isConditional, loadProject, progress, project as projectDates, projectedEnd, resolveLinks, upstream, type Task, type TaskStatus } from "@/lib/projects";
-import { addTask, cancelProject, closeProject, deleteProject, holdProject, resumeProject, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
+import { addTask, duplicateProject, cancelProject, closeProject, deleteProject, holdProject, resumeProject, createFilingTasks, toggleFilingCheck, cancelTaskDraft, deleteTask, detachTaskLink, openFileForTask, pushToTemplate, removeTaskFile, saveProject, startDraftForTask, startTask, tickTask, updateTask, setTaskTodo, setTaskInProgress, setTaskDone, setAskDone, markAppSent, uploadTaskFile, answerDecisionLine, closeRiskLine, reopenRiskLine, judgeAssumptionTrue, judgeAssumptionNotTrue, judgeAssumptionToChange } from "../actions";
 import { assumptionOf, brief, decisionOf, riskOf } from "@/lib/project-brief";
 import Gantt from "@/components/Gantt";
 import ProjectRework from "@/components/ProjectRework";
 import ProjectFiles from "@/components/ProjectFiles";
 import ConfirmButton from "@/components/ConfirmButton";
 import Lazy from "@/components/Lazy";
+import { draftRex } from "@/lib/rex";
 import { buildBoard, loadExchanges, type ExRow, type FormRow } from "@/lib/authority-board";
 import { exchangeAuthorities } from "@/lib/authority-forms";
 import { addExchange, answerExchange, markExchangeAsked } from "../authority-actions";
@@ -389,6 +390,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <div className="col-span-3"><button className="btn sm" type="submit">+ Add</button> <span className="mini">Its task « Prepare and file » comes with it.</span></div></form></Lazy>}
     </details>);
 
+  // 16/12 (Guillaume) · the lessons learned drafted from the data when the project closes (lib/rex.ts)
+  const rexB = brief(p.description ?? ""); const rexRisks = rexB.risks.map(riskOf);
+  const rexDraft = (p.status === "closed" || pr.pct === 100) ? draftRex({ title: p.title, started_at: p.started_at, created_at: (p as { created_at?: string }).created_at ?? p.started_at, target: p.target_date, end: (p as { closed_at?: string | null }).closed_at ?? t0,
+    tasks, authorityOf: (t) => authorityOf(t as Task, fileOf(t as Task)?.authority, ENT[p.entity]?.auth ?? null), askLike: (t) => guessKind(t as Task) === "ask",
+    closedRisks: rexRisks.filter((x) => x.closed).map((x) => ({ r: x.r, why: x.why })), openRisks: rexRisks.filter((x) => !x.closed).map((x) => x.r),
+    exchanges: exRecords.map((e) => ({ authority: e.authority, subject: e.subject, answer: e.answer, at: e.at, answered_at: e.answered_at })) }) : "";
+
   return (
     <>
       <EntityBand entity={p.entity} current={s.entity} multi={s.group || s.entities.length > 1} what="project" />
@@ -409,6 +417,17 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             {mayEdit && p.status === "on_hold" && <form action={resumeProject}><input type="hidden" name="id" value={p.id} /><button className="btn sm primary" type="submit">Resume the project</button></form>}
             {mayEdit && (p.status === "open" || p.status === "on_hold") && <form><input type="hidden" name="id" value={p.id} /><ConfirmButton formAction={closeProject} className="btn sm" yes="Close it" message={`Close “${p.title}”? ${tasks.filter((t) => t.status !== "done" && t.status !== "not_needed").length} task(s) are still open; nothing is deleted and it can be opened again.`}>Close the project</ConfirmButton></form>}
             {mayEdit && p.status === "closed" && <form action={resumeProject}><input type="hidden" name="id" value={p.id} /><button className="btn sm" type="submit">Open it again</button></form>}
+            {/* 16/12 (Guillaume) · reuse the project: its structure as a template, or a new project for a close case */}
+            {mayEdit && <Lazy className="mgrp" summary={<span className="mini underline">New project from this one…</span>}><form action={duplicateProject} className="grid gap-1 mt-1"><input type="hidden" name="id" value={p.id} />
+              <span className="mini">Same tasks, forms, posts, durations and dependencies; everything To do, without dates, answers, documents nor exchanges.</span>
+              <input name="title" className="inp" required defaultValue={`${p.title} (copy)`} />
+              <div className="flex gap-2"><input name="reg" className="inp mono" placeholder={`Registration (was ${p.pivot?.aircraft_reg ?? "none"})`} /><input type="date" name="started_at" className="inp" defaultValue={t0} /></div>
+              <button className="btn sm primary" type="submit">Create the new project</button></form></Lazy>}
+            {cmm && <Lazy className="mgrp" summary={<span className="mini underline">Save as template…</span>}><div className="grid gap-1 mt-1">
+              <span className="mini">The project as it ran (tasks, posts, real durations, dependencies, forms) becomes the starting point of the next ones.</span>
+              {p.template_code && <form action={pushToTemplate}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="mode" value="update" /><button className="btn sm" type="submit">Update template {p.template_code}</button></form>}
+              <form action={pushToTemplate} className="flex gap-2 items-end flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="mode" value="new" /><input name="code" className="inp mono" style={{ width: 120 }} placeholder="NEW-CODE" required /><input name="name" className="inp" style={{ flex: 1 }} placeholder="Name" /><button className="btn sm" type="submit">Save as new template</button></form>
+            </div></Lazy>}
             {s.superadmin && p.status !== "cancelled" && p.status !== "closed" && <form className="grid gap-1 mgrp"><input type="hidden" name="id" value={p.id} /><span className="mini">Cancel: the project is kept, greyed, with its history; its CAA files in preparation go on standby.</span><div className="flex gap-2"><input name="reason" className="inp" placeholder="Why" /><ConfirmButton formAction={cancelProject} className="btn sm" yes="Cancel the project" message={`Cancel “${p.title}”? It stays in the list, greyed, with its history.`}>Cancel</ConfirmButton></div></form>}
             {s.superadmin && <form className="grid gap-1 mdel"><input type="hidden" name="id" value={p.id} /><span className="mini">Delete for good: tasks, documents, exchanges and history of the project are lost. CAA files opened from it are kept, on standby.</span><label className="mini flex gap-2 items-center"><input type="checkbox" name="confirm" required /> I understand that all its data are lost</label><ConfirmButton formAction={deleteProject} className="btn sm danger" yes="Delete for good" message={`Delete “${p.title}” and all its data? This cannot be undone.`}>Delete the project</ConfirmButton></form>}
           </div></Lazy>}
@@ -572,18 +591,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </details>
 
           {(p.status === "closed" || pr.pct === 100) && (
-            <section className="card"><div className="ch"><span className="eyebrow">Lessons learned</span></div>
-              <form action={saveProject} className="cb grid gap-2"><input type="hidden" name="id" value={p.id} /><textarea name="lessons" className="inp" rows={4} defaultValue={p.lessons ?? ""} disabled={!mayEdit} placeholder="What to do differently next time" />{mayEdit && <button className="btn" type="submit">Save</button>}</form>
-              {cmm && (
-                <div className="cb grid gap-2" style={{ borderTop: "1px solid var(--line)" }}>
-                  <div className="eyebrow">Improve the template</div>
-                  <p className="mini">Push this project as it really ran, tasks, posts, real durations, dependencies, applications, into the template, so the next project starts from what you learned.</p>
-                  {p.template_code && <form action={pushToTemplate}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="mode" value="update" /><button className="btn" type="submit">Update template {p.template_code}</button></form>}
-                  <form action={pushToTemplate} className="flex gap-2 items-end flex-wrap"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="mode" value="new" />
-                    <label style={{ width: 120 }}><span className="mini">New code</span><input name="code" className="inp mono" placeholder="BASE-NEW" required /></label><label className="flex-1" style={{ minWidth: 140 }}><span className="mini">Name</span><input name="name" className="inp" placeholder="New template name" /></label><button className="btn" type="submit">Save as new template</button></form>
-                  <Link className="mini underline" href={`/ref/ptpl${p.template_code ? `#${p.template_code}` : ""}`}>Edit templates by hand in References</Link>
-                </div>
-              )}
+            <section className="card" id="lessons"><div className="ch"><span className="eyebrow">Lessons learned</span><span className="mini">{p.lessons ? "validated" : "draft by S.A.M. from the data of the project: correct it, then Save"}</span></div>
+              {p.lessons && mayEdit && <details className="cb"><summary className="mini underline" style={{ cursor: "pointer" }}>S.A.M.'s draft from the data (to compare)</summary><pre className="cbrief">{rexDraft}</pre></details>}
+              <form action={saveProject} className="cb grid gap-2"><input type="hidden" name="id" value={p.id} /><textarea name="lessons" className="inp" rows={p.lessons ? 6 : 16} defaultValue={p.lessons ?? (mayEdit ? rexDraft : "")} disabled={!mayEdit} placeholder="What to do differently next time" />{mayEdit && <button className="btn" type="submit">Save</button>}</form>
+              {cmm && <p className="cb mini" style={{ borderTop: "1px solid var(--line)" }}>Then: <b>Project ▾ › Save as template</b>, so that the next plans start from the real durations and the tasks this project added. <Link className="underline" href={`/ref/ptpl${p.template_code ? `#${p.template_code}` : ""}`}>Templates in References</Link></p>}
             </section>
           )}
           <p className="mini" style={{ color: "var(--slate5)" }}>Tick what S.A.M. cannot see (contracts, inspections, training, systems). Each task changes status only when its owner does it: S.A.M. shows what it sees (a draft open, an application filed) and proposes.</p>

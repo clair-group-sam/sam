@@ -573,3 +573,19 @@ test("58 · (16/12) the head of a project: on hold, resume, close, open again; c
   assert.match(actions, /if \(!s\.roles\.includes\("SUPERADMIN"\)\) fail\("Super admin only"\);/);
   assert.match(actions, /project_on_hold/);
 });
+
+test("59 · (16/12) lessons learned drafted by S.A.M. at closure; « New project from this one »; « Save as template » at any time", async () => {
+  const { draftRex, swapReg } = await import("../lib/rex.ts");
+  const T = (x) => ({ id: x.id, title: x.title, status: x.status ?? "done", days: x.days ?? null, started_at: x.s ?? null, done_at: x.d ?? null, created_at: x.c ?? "2026-12-10", link_kind: x.lk ?? null, sent_at: x.sent ?? null, answer: x.answer ?? null, owner_role: "CMM", not_needed_reason: x.nn ?? null });
+  const txt = draftRex({ title: "P", started_at: "2026-12-10", created_at: "2026-12-10", target: "2027-01-31", end: "2027-02-10", authorityOf: () => "SMAR", askLike: (t) => /^Ask/.test(t.title),
+    tasks: [T({ id: "1", title: "Sign CAMO contract", days: 5, s: "2026-12-10", d: "2026-12-30" }), T({ id: "2", title: "SM 13: Maintenance programme", lk: "authority_file", sent: "2026-12-20", d: "2027-01-12" }),
+      T({ id: "3", title: "Ask SMAR: lead times", answer: "15 working days" }), T({ id: "4", title: "Get the UBO", status: "not_needed", nn: "already filed" }), T({ id: "5", title: "Upload CofR to TM-CAD", status: "todo", c: "2026-12-20" })],
+    closedRisks: [{ r: "Bombardier documentation late", why: "access 10/12" }], openRisks: ["SMAR slow"] });
+  assert.match(txt, /10 days late/); assert.match(txt, /Sign CAMO contract: 20 days for 5 planned/); assert.match(txt, /SMAR: 23 days on average/);
+  assert.match(txt, /Ask SMAR: lead times.*15 working days/); assert.match(txt, /Closed: Bombardier documentation late \(access 10\/12\)/); assert.match(txt, /Upload CofR to TM-CAD/); assert.match(txt, /Get the UBO: already filed/);
+  assert.equal(swapReg("Reissue OM-C for T7-AVG; T7AVG pack", "T7-AVG", "T7-AVX"), "Reissue OM-C for T7-AVX; T7AVX pack");
+  assert.match(actions, /export async function duplicateProject\(/); assert.match(actions, /checks: \(t\.checks \?\? \[\]\)\.map\(\(c\) => \(\{ label: c\.label, done: false \}\)\)/, "everything starts again");
+  assert.doesNotMatch(actions.slice(actions.indexOf("export async function duplicateProject("), actions.indexOf("async function setProjectStatus(")), /status: t\.status|answer: t\.answer|due: t\.due/, "no status, answer or date copied");
+  assert.match(page, />New project from this one…<\/span>/); assert.match(page, />Save as template…<\/span>/); assert.match(page, /defaultValue=\{p\.lessons \?\? \(mayEdit \? rexDraft : ""\)\}/);
+  assert.match(actions, /if \(to === "closed"\) redirect\(`\/proj\/boards\/\$\{p\.id\}#lessons`\)/);
+});
