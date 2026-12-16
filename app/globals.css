@@ -1595,4 +1595,5 @@ input[type="checkbox"].sw:disabled{opacity:.5;cursor:default}
 .hold .hold-fill{position:absolute;inset:-1px;display:flex;align-items:center;justify-content:center;background:var(--hc);color:var(--white);clip-path:inset(0 100% 0 0)}
 .hold[aria-disabled="true"]{pointer-events:none}
 .hold-hint{font-size:13px;color:var(--slate6)}.hold-hint:empty{display:none}
-.pmenu{align-self:center}.pmenu>summary{width:auto;height:auto;border:0;background:none;padding:0;line-height:normal}.pmenu .morepanel{text-align:left}
+/* 16/12 · « Project ▾ » in the head: a button, not the small square of the task menus (details.more>summary) */
+details.more.pmenu{align-self:center}details.more.pmenu>summary{width:auto;height:auto;border:0;background:none;padding:0;line-height:normal;white-space:nowrap}details.more.pmenu>summary .btn{white-space:nowrap}details.more.pmenu[open]>summary{background:none}details.more.pmenu .morepanel{text-align:left;top:40px}
