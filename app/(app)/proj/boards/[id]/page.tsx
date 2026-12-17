@@ -35,6 +35,8 @@ import { guessPivot } from "@/lib/pivot-guess";
 import { OUTCOME_TEXT, TASK_KIND, TASK_KINDS, guessKind, isKind, outcomeOf } from "@/lib/task-kind";
 import { READABLE, mimeOf } from "@/lib/doc-text";
 import EntityBand from "@/components/EntityBand";
+import AskSam from "@/components/AskSam";
+import { subjectOf, type Analysis } from "@/lib/project-ask";
 import { Icon } from "@/lib/icons";
 
 const STATUSES: TaskStatus[] = ["todo", "in_progress", "done", "not_needed", "blocked"];
@@ -57,10 +59,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // 14/12 (Guillaume, T7-AVG) · S.A.M. opens nothing by itself and changes no status: a task freed of its predecessors only
   // appears in « To do now »; the links say what they see (« draft open, task not started », « finished: mark the task done »)
   const links = await resolveLinks(db, p, loaded.tasks);
-  const [{ data: logRows }, { data: manRows }] = await Promise.all([
+  const [{ data: logRows }, { data: manRows }, { data: anRows }] = await Promise.all([
     db.from("project_task_status_log").select("task_id,at,actor,from_status,to_status,mode,reason").eq("project_id", id).order("at", { ascending: false }).limit(500),
     db.from("manuals").select("code,title").eq("entity", p.entity).order("code"),
+    db.from("project_analyses").select("*").eq("project_id", id).order("created_at", { ascending: false }).limit(200),
   ]);
+  // 17/12 · « Ask S.A.M. »: the latest analysis of each decision (by its question) and of each question task
+  const analyses = new Map<string, Analysis>(); for (const x of (anRows ?? []) as Analysis[]) { const k = x.task_id ? `t:${x.task_id}` : `d:${x.subject}`; if (!analyses.has(k)) analyses.set(k, x); }
   const statusLog = (logRows ?? []) as { task_id: string; at: string; actor: string | null; from_status: string | null; to_status: string; mode: "manual" | "auto"; reason: string | null }[];
   const manualsOf = (manRows ?? []) as { code: string; title: string }[];
   const actorIds = [...new Set(statusLog.map((l) => l.actor).filter((x): x is string => !!x))];
@@ -169,7 +174,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const outcomeForm = (t: Task, oc: "decision" | "answer") => (
     <form action={setAskDone} className="askform"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="task_id" value={t.id} />
       <label><span className="mini">{guessKind(t) === "ask" ? "The answer received" : OUTCOME_TEXT[oc].label}</span><textarea name="answer" className="inp" rows={3} required minLength={3} maxLength={1500} placeholder={guessKind(t) === "ask" ? "e.g. SMAR confirms SM 02 then SM 28; inspection on site; 15 working days" : OUTCOME_TEXT[oc].placeholder} /></label>
-      <button className="btn primary sm" type="submit">{OUTCOME_TEXT[oc].done}</button><span className="mini">S.A.M. then proposes what it changes in the project; nothing is applied without you.</span></form>);
+      <button className="btn primary sm" type="submit">{OUTCOME_TEXT[oc].done}</button><span className="mini">S.A.M. then proposes what it changes in the project; nothing is applied without you.</span>
+      {guessKind(t) !== "ask" && active && <AskSam id={p.id} entity={p.entity} question={t.title} taskId={t.id} initial={analyses.get(`t:${t.id}`) ?? null} mayAsk={mayWork(t)} scope="form" />}</form>);
   const bareTasks = tasks.filter((t) => t.status === "done" && !(t.answer ?? "").trim() && outcomeOf(t));
   const taskRow = (t: Task) => {
     const pj = proj.get(t.id)!; const lk = links.get(t.id); const ds = depsOf(t); const openDs = ds.filter((d) => pj.openDeps.includes(d.id));
@@ -453,7 +459,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               const L = ({ q, a, open, i }: { q: string; a: string; open: boolean; i: number }) => <li key={i}>{q} {open ? <span className="pill amber">open</span> : a ? <b>{a}</b> : null}
               {/* 10/12 (Guillaume) · a decision is answered here, after the project exists: the answer is kept in the summary and in the audit log */}
               {mayEdit && (open ? <form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} placeholder="Your answer" required style={{ flex: 1 }} /><button className="btn sm">Answer</button></form>
-                : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the answer</summary><form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} defaultValue={a} placeholder="Leave empty to open it again" style={{ flex: 1 }} /><button className="btn sm">Save</button></form></details>)}</li>;
+                : <details className="mt-1"><summary className="mini" style={{ cursor: "pointer" }}>Change the answer</summary><form action={answerDecisionLine} className="flex gap-2 mt-1"><input type="hidden" name="id" value={p.id} /><input type="hidden" name="i" value={i} /><input name="answer" className="inp" maxLength={300} defaultValue={a} placeholder="Leave empty to open it again" style={{ flex: 1 }} /><button className="btn sm">Save</button></form></details>)}
+              {/* 17/12 (Guillaume, 9HMAF) · on request, S.A.M. gives its analysis from the rules and the manuals it holds; it says so when it is an internal decision */}
+              {active && <AskSam key={q} id={p.id} entity={p.entity} question={q} initial={analyses.get(`d:${subjectOf(q)}`) ?? null} mayAsk={mayEdit && open} folded={!open} />}</li>;
               return <details className="pdraw" open={openD.length > 0}><summary>Decisions {openD.length > 0 ? <span className="n">{openD.length}</span> : null}{openD.length > 0 ? <span className="pill amber">to decide</span> : <span className="pill green">all answered</span>}</summary>
                 {openD.length > 0 && <ul>{openD.map((d) => <L key={d.i} {...d} />)}</ul>}
                 {doneD.length > 0 && <details className="pdone"><summary>Answered <span className="n">{doneD.length}</span></summary><ul>{doneD.map((d) => <L key={d.i} {...d} />)}</ul></details>}</details>; })()}

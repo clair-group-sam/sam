@@ -1608,3 +1608,12 @@ details.more.pmenu{align-self:center}details.more.pmenu>summary{width:auto;heigh
 .askdone>.askform{top:calc(100% + 6px)}
 .morepanel .askform,.mgrp>.askform{position:static;width:auto;max-width:none;padding:0;border:0;box-shadow:none;background:transparent;margin-top:6px}
 .mrow:has(.askdone[open]){position:relative;z-index:5}
+
+/* PRJ-07 (17/12) · « Ask S.A.M. » under a decision or a question: the analysis, its references, then the person decides */
+.asksam{margin-top:6px;display:grid;gap:6px;justify-items:start}
+.askres{display:grid;gap:6px;justify-items:start;width:100%;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:var(--r);background:var(--blue05);font-size:13px;line-height:1.45;text-align:left}
+.askres p{margin:0}.askhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.askans{font-weight:600}.askwhy{color:var(--ink)}
+.askcites{margin:0;padding:0 0 0 16px;display:grid;gap:4px;list-style:disc}.askq{display:block;color:var(--slate6);font-style:italic}
+.askfold>summary{cursor:pointer}.askfold>.askres{margin-top:6px}
+.askform .asksam{margin-top:0}

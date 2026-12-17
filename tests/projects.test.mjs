@@ -720,3 +720,31 @@ test("R1 · a project of more than 60 tasks is reworked whole: what S.A.M. did n
     assert.equal(whole.tasks.length, 79); assert.deepEqual(whole.tasks[77].deps, ["t76"], "the links to the tasks after the 60th are kept");
   }
 });
+
+// ---- 17/12/2026 (Guillaume, 9HMAF) · « Ask S.A.M. » on a decision or a question: an analysis from the texts held, on request ----
+test("A1 · S.A.M. is held to the texts it was given: an unknown cite is dropped, « the texts answer » without a cite is not accepted", async () => {
+  const { parseAnswer, parseScout, subjectOf, sourcesBlock } = await import("../lib/project-ask.ts");
+  const src = [{ id: "R1", kind: "rule", ref: "ORO.GEN.130", title: "Changes related to an AOC holder", text: "Any change affecting…", href: "/reg/ear/air-operations?code=ORO.GEN.130", version: "Air Ops rev 21" }, { id: "M1", kind: "manual", ref: "MSM 1.4", title: "Changes", text: "…", href: "/docs/manual/x", version: "Rev 12" }];
+  const ok = parseAnswer('Here: {"verdict":"rules","answer":"Prior approval is needed.","reasoning":"R1 says so.","missing":"","cites":[{"id":"R1","quote":"shall require prior approval"},{"id":"R9","quote":"invented"},{"id":"[M1]","quote":"see 1.4"}]}', src);
+  assert.equal(ok.verdict, "rules"); assert.deepEqual(ok.cites.map((c) => c.ref), ["ORO.GEN.130", "MSM 1.4"]); assert.equal(ok.cites[0].href, "/reg/ear/air-operations?code=ORO.GEN.130");
+  const bare = parseAnswer('{"verdict":"rules","answer":"Yes.","reasoning":"I know it.","cites":[{"id":"R7","quote":"x"}]}', src);
+  assert.equal(bare.verdict, "depends", "no cite left: not « the texts answer »"); assert.equal(bare.answer, "", "and no ready answer"); assert.match(bare.missing, /could not point/);
+  const internal = parseAnswer('{"verdict":"internal","answer":"Six pilots.","reasoning":"A choice of the organisation.","missing":"","cites":[]}', src);
+  assert.equal(internal.verdict, "internal"); assert.equal(internal.answer, "", "an internal decision is never answered for the organisation");
+  assert.equal(parseAnswer("not json", src).verdict, "no_text");
+  const sc = parseScout('{"nature":"mixed","codes":["AMC1 ORO.GEN.130(b)","oro.gen.130","made up code","CAMO.A.130","145.A.30"],"words":["prior approval","a","FDM"],"why":"Changes to the management system."}');
+  assert.deepEqual(sc.codes, ["ORO.GEN.130", "CAMO.A.130", "145.A.30"]); assert.deepEqual(sc.words, ["prior approval", "fdm"]); assert.equal(sc.nature, "mixed");
+  assert.equal(parseScout("nothing").nature, "regulatory"); assert.deepEqual(parseScout("nothing").codes, []);
+  assert.equal(subjectOf("  Does the MSM   need approval? (open)"), "does the msm need approval?");
+  assert.equal(sourcesBlock(src, 60).used.length, 0, "the budget is kept"); assert.equal(sourcesBlock(src).used.length, 2);
+});
+test("A2 · « Ask S.A.M. » is on request, reads the question from the project, and writes nothing in the project but its record", () => {
+  const act = readFileSync(new URL("../app/(app)/proj/boards/ask-actions.ts", import.meta.url), "utf8"), comp = readFileSync(new URL("../components/AskSam.tsx", import.meta.url), "utf8");
+  const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(pg, /<AskSam key=\{q\}[^>]*mayAsk=\{mayEdit && open\} folded=\{!open\}/, "under each decision"); assert.match(pg, /<AskSam [^>]*taskId=\{t\.id\}[^>]*scope="form"/, "and in the outcome of a question task");
+  assert.match(act, /decisions\.map\(\(x\) => decisionOf\(x\)\.q\)\.find\(\(q\) => subjectOf\(q\) === want\)/, "the decision is found in the summary, not taken from the browser");
+  assert.match(act, /await supabaseServer\(\); \/\/ row-level security/, "the manuals are read with the rights of the person");
+  assert.match(act, /SOURCES \(the only texts you may use\)/); assert.match(act, /scout\.nature === "internal"/, "no text and an internal choice: said, not answered");
+  assert.doesNotMatch(act, /from\("projects"\)\.update|from\("project_tasks"\)\.update/, "the analysis changes nothing in the project");
+  assert.doesNotMatch(comp, /useEffect/, "never asked on its own"); assert.match(comp, /Use this answer/); assert.match(comp, /You decide\./);
+});
