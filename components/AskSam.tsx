@@ -31,6 +31,7 @@ export default function AskSam({ id, entity, question, taskId = null, initial = 
     {a.answer && <p className="askans">{a.answer}</p>}
     {a.reasoning && <p className="askwhy">{a.reasoning}</p>}
     {a.missing && <p className="askwhy"><b>{a.verdict === "depends" ? "To check: " : a.verdict === "no_text" ? "Missing: " : "Still applies: "}</b>{a.missing}</p>}
+    {(a.searched.codes.length > 0 || (a.searched.words ?? []).length > 0) && <p className="mini">Looked for{a.searched.codes.length ? `: ${a.searched.codes.join(", ")}` : ""}{(a.searched.words ?? []).length ? `${a.searched.codes.length ? ";" : ":"} in the manuals: ${(a.searched.words ?? []).join(", ")}` : ""}.</p>}
     {a.cites.length > 0 && <ul className="askcites">{a.cites.map((c, i) => <li key={i}>{c.href ? <Link href={c.href} target="_blank"><b>{c.ref}</b></Link> : <b>{c.ref}</b>}{c.title ? ` ${c.title}` : ""}{c.version ? <span className="mini"> · {c.version}</span> : null}{c.quote ? <span className="askq">“{c.quote}”</span> : null}</li>)}</ul>}
     {mayAsk && <div className="flex items-center gap-2" style={{ flexWrap: "wrap" }}>
       {a.answer && <button type="button" className="btn sm" onClick={use}>Use this answer</button>}

@@ -3,7 +3,7 @@
  * is never answered for the organisation. Pure part: what is asked of the model and how its answers are read. */
 export type Verdict = "rules" | "depends" | "internal" | "no_text";
 export type Cite = { kind: "rule" | "manual"; ref: string; title: string; quote: string; href: string | null; version?: string | null };
-export type Analysis = { id?: string; project_id: string; task_id: string | null; subject: string; question: string; verdict: Verdict; answer: string; reasoning: string; missing: string; cites: Cite[]; searched: { rules: number; manuals: number; codes: string[] }; model: string | null; asked_by?: string | null; created_at: string };
+export type Analysis = { id?: string; project_id: string; task_id: string | null; subject: string; question: string; verdict: Verdict; answer: string; reasoning: string; missing: string; cites: Cite[]; searched: { rules: number; manuals: number; codes: string[]; words?: string[] }; model: string | null; asked_by?: string | null; created_at: string };
 export type Source = { id: string; kind: "rule" | "manual"; ref: string; title: string; text: string; href: string | null; version?: string | null };
 
 export const VERDICT_LABEL: Record<Verdict, string> = { rules: "The texts answer", depends: "Depends on a fact to check", internal: "Internal decision", no_text: "Text not held by S.A.M." };
@@ -28,11 +28,19 @@ Rules, without exception:
 - "answer": only for "rules": one statement of at most 250 characters, ready to be recorded as the answer. Empty otherwise.
 - "reasoning": at most 110 words, plain words, each step tied to a source id.
 - "missing": for "depends": the fact to check and where; for "internal": what the sources still impose, if anything, else empty; for "no_text": the text that is missing.
-- "cites": the sources you rely on, by id, each with one short verbatim quote (at most 25 words). No cite for a source you did not use.
+- "cites": the 1 to 5 sources that carry the answer, by id, each with one short verbatim quote (at most 25 words). No cite for a source you did not use.
 - Write in English. No emoji. No dash used as punctuation.
 Answer ONLY with a JSON object: {"verdict": "...", "answer": "...", "reasoning": "...", "missing": "...", "cites": [{"id": "R1", "quote": "..."}]}`;
 
-const obj = (text: string): Record<string, unknown> => { try { return JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? "{}") as Record<string, unknown>; } catch { return {}; } };
+/** The JSON object of an answer, also when it is wrapped in a code fence or cut before its end (the cut part is dropped). */
+export function obj(text: string): Record<string, unknown> {
+  const a = text.indexOf("{"); if (a < 0) return {};
+  const body = text.slice(a); const z = body.lastIndexOf("}");
+  for (const cand of [z >= 0 ? body.slice(0, z + 1) : "", ...['"}]}', '}]}', ']}', '"}', '}', '"]}'].map((tail) => body.replace(/,\s*$/, "") + tail), z >= 0 ? body.slice(0, z + 1) + "]}" : ""]) {
+    if (!cand) continue; try { const j = JSON.parse(cand) as unknown; if (j && typeof j === "object" && !Array.isArray(j)) return j as Record<string, unknown>; } catch { /* next */ }
+  }
+  return {};
+}
 const str = (x: unknown, n: number) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, n) : "");
 const CODE = /^(?:[A-Z]{2,5}(?:\.[A-Z0-9]{1,5}){1,4}|(?:M|T|ML|145|147|66|21)\.[AB]\.\d{2,4}[A-Z]?)$/;
 
@@ -47,8 +55,8 @@ export function parseScout(text: string): { nature: "regulatory" | "internal" | 
 
 /** What the second call says, held to the sources it was given: a cite of an unknown source is dropped; « the texts answer »
  *  without a single cite left is not accepted as such. */
-export function parseAnswer(text: string, sources: Source[]): { verdict: Verdict; answer: string; reasoning: string; missing: string; cites: Cite[] } {
-  const j = obj(text); const by = new Map(sources.map((s) => [s.id.toUpperCase(), s])); const seen = new Set<string>();
+export function parseAnswer(text: string, sources: Source[]): { verdict: Verdict; answer: string; reasoning: string; missing: string; cites: Cite[]; read: boolean } {
+  const j = obj(text); const read = typeof j.verdict === "string" && (typeof j.reasoning === "string" || typeof j.missing === "string"); const by = new Map(sources.map((s) => [s.id.toUpperCase(), s])); const seen = new Set<string>();
   const cites: Cite[] = [];
   for (const c of (Array.isArray(j.cites) ? j.cites : []) as { id?: unknown; quote?: unknown }[]) {
     const s = by.get(str(c?.id, 12).toUpperCase().replace(/[\[\]]/g, "")); if (!s || seen.has(s.id)) continue; seen.add(s.id);
@@ -58,11 +66,11 @@ export function parseAnswer(text: string, sources: Source[]): { verdict: Verdict
   let verdict: Verdict = j.verdict === "rules" || j.verdict === "depends" || j.verdict === "internal" || j.verdict === "no_text" ? j.verdict : "no_text";
   let missing = str(j.missing, 500);
   if (verdict === "rules" && !cites.length) { verdict = "depends"; missing = missing || "S.A.M. could not point to the passage it relies on: read the texts before you answer."; }
-  return { verdict, answer: verdict === "rules" ? str(j.answer, 280) : "", reasoning: str(j.reasoning, 900), missing, cites };
+  return { verdict, answer: verdict === "rules" ? str(j.answer, 280) : "", reasoning: str(j.reasoning, 900), missing, cites, read };
 }
 
 /** The sources as the model reads them, within a budget; the rule itself before its AMC and GM, the manuals after. */
-export function sourcesBlock(sources: Source[], maxChars = 60000): { text: string; used: Source[] } {
+export function sourcesBlock(sources: Source[], maxChars = 45000): { text: string; used: Source[] } {
   const used: Source[] = []; let n = 0; const out: string[] = [];
   for (const s of sources) { const b = `[${s.id}] ${s.kind === "rule" ? "RULE" : "MANUAL"} · ${s.ref}${s.title ? ", " + s.title : ""}${s.version ? ` (${s.version})` : ""}\n${s.text}`; if (n + b.length > maxChars) break; out.push(b); used.push(s); n += b.length; }
   return { text: out.join("\n\n"), used };

@@ -57,10 +57,10 @@ export async function askSam(input: { id: string; question: string; taskId?: str
       const { data } = await db.from("regulation_items").select("ref,kind,code,title,body_text,ord").eq("regulation_id", r.id).eq("version", r.items_version).in("code", codes).or("change.is.null,change.neq.removed").order("ord").limit(80);
       const rows = ((data ?? []) as { ref: string; kind: string; code: string; title: string | null; body_text: string | null }[]).filter((x) => (x.body_text ?? "").trim());
       const rank = (k: string) => (k === "ir" ? 0 : k === "amc" ? 1 : 2);
-      for (const it of rows.sort((a, b) => rank(a.kind) - rank(b.kind))) sources.push({ id: `R${sources.length + 1}`, kind: "rule", ref: it.ref, title: it.title ?? "", text: (it.body_text ?? "").slice(0, it.kind === "ir" ? 5000 : 2200), href: `/reg/ear/${r.key}?code=${encodeURIComponent(it.code)}`, version: `${r.short || r.title} ${r.items_version}` });
+      for (const it of rows.sort((a, b) => rank(a.kind) - rank(b.kind)).slice(0, 18)) sources.push({ id: `R${sources.length + 1}`, kind: "rule", ref: it.ref, title: it.title ?? "", text: (it.body_text ?? "").slice(0, it.kind === "ir" ? 5000 : 2200), href: `/reg/ear/${r.key}?code=${encodeURIComponent(it.code)}`, version: `${r.short || r.title} ${r.items_version}` });
     }
     const nRules = sources.length;
-    const words = scout.words.map((w) => w.replace(/["']/g, "").trim()).filter(Boolean);
+    const words: string[] = scout.words.map((w) => w.replace(/["']/g, "").trim()).filter(Boolean);
     if (words.length) {
       const sb = await supabaseServer(); // row-level security: only the manuals this person may open
       const { data } = await sb.from("revision_sections").select("ref,title,body_text,revision_id,revisions!inner(manual_id,step,rev,created_at,manuals!inner(code,title,entity))").is("deleted_at", null)
@@ -77,17 +77,22 @@ export async function askSam(input: { id: string; question: string; taskId?: str
       for (const { h, first } of scored) { const from = Math.max(0, first - 700); sources.push({ id: `M${sources.length - nRules + 1}`, kind: "manual", ref: `${h.revisions.manuals.code} ${h.ref}`, title: h.title ?? "", text: h.body_text.slice(from, from + 3200), href: `/docs/manual/${h.revisions.manual_id}`, version: `Rev ${h.revisions.rev}` }); }
     }
     // 3 · the analysis, from those texts only
-    let out: ReturnType<typeof parseAnswer>; let model = scoutCall.model; let used = sources;
+    let out: Omit<ReturnType<typeof parseAnswer>, "read">; let model = scoutCall.model; let used = sources;
     if (!sources.length) {
       out = scout.nature === "internal"
         ? { verdict: "internal", answer: "", reasoning: scout.why || "No rule and no procedure of the manuals settles this: it is a choice of the organisation.", missing: "", cites: [] }
         : { verdict: "no_text", answer: "", reasoning: scout.why || "A text should settle this.", missing: `S.A.M. holds no text on it${codes.length ? ` (looked for ${codes.join(", ")})` : ""}: neither in the rules loaded for ${p.entity} nor in its published manuals.`, cites: [] };
     } else {
       const block = sourcesBlock(sources); used = block.used;
-      const call = await callClaude({ agent: "ask", personId: s.person.id, entity: p.entity, system: ANSWER_SYSTEM, maxTokens: 1100, user: `${context}\n\n${ask}\n\nSOURCES (the only texts you may use):\n${block.text}` });
-      out = parseAnswer(call.text, used); model = call.model;
+      const call = await callClaude({ agent: "ask", personId: s.person.id, entity: p.entity, system: ANSWER_SYSTEM, maxTokens: 1800, user: `${context}\n\n${ask}\n\nSOURCES (the only texts you may use):\n${block.text}` });
+      const parsed = parseAnswer(call.text, used); model = call.model;
+      if (!parsed.read) { // never a made-up verdict: an answer that cannot be read is an error, kept for the record
+        await db.from("audit_log").insert({ actor: s.person.id, entity: p.entity, object_type: "project", object_id: p.id, action: "project_question_analysis_unread", after: { question, stop: call.stop ?? null, raw: call.text.slice(0, 1500) } });
+        return { ok: false, error: "S.A.M. read the texts but its analysis came back unreadable. Ask again." };
+      }
+      const { read: _read, ...rest } = parsed; void _read; out = rest;
     }
-    const a: Analysis = { project_id: p.id, task_id: taskId, subject: subjectOf(question), question, ...out, searched: { rules: used.filter((x) => x.kind === "rule").length, manuals: used.filter((x) => x.kind === "manual").length, codes }, model, asked_by: s.person.id, created_at: new Date().toISOString() };
+    const a: Analysis = { project_id: p.id, task_id: taskId, subject: subjectOf(question), question, ...out, searched: { rules: used.filter((x) => x.kind === "rule").length, manuals: used.filter((x) => x.kind === "manual").length, codes, words }, model, asked_by: s.person.id, created_at: new Date().toISOString() };
     const { data: row, error } = await db.from("project_analyses").insert(a).select("id").maybeSingle();
     if (row) a.id = (row as { id: string }).id;
     await db.from("audit_log").insert({ actor: s.person.id, entity: p.entity, object_type: "project", object_id: p.id, action: "project_question_analysed", after: { question, task: taskId, verdict: a.verdict, answer: a.answer, cites: a.cites.map((c) => c.ref), searched: a.searched, model } });

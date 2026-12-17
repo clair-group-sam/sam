@@ -748,3 +748,12 @@ test("A2 · « Ask S.A.M. » is on request, reads the question from the project,
   assert.doesNotMatch(act, /from\("projects"\)\.update|from\("project_tasks"\)\.update/, "the analysis changes nothing in the project");
   assert.doesNotMatch(comp, /useEffect/, "never asked on its own"); assert.match(comp, /Use this answer/); assert.match(comp, /You decide\./);
 });
+test("A3 · an analysis cut before its end or wrapped in a fence is still read; one that cannot be read is an error, never a verdict", async () => {
+  const { parseAnswer, obj } = await import("../lib/project-ask.ts");
+  const src = [{ id: "R1", kind: "rule", ref: "ORO.GEN.130", title: "", text: "x", href: null }];
+  const cut = parseAnswer('```json\n{"verdict":"depends","answer":"","reasoning":"R1 frames it.","missing":"The procedure approved.","cites":[{"id":"R1","quote":"prior approval"},{"id":"R1","quo', src);
+  assert.equal(cut.read, true); assert.equal(cut.verdict, "depends"); assert.equal(cut.cites.length, 1);
+  assert.equal(parseAnswer("I cannot answer.", src).read, false); assert.deepEqual(obj("no json"), {});
+  const act = readFileSync(new URL("../app/(app)/proj/boards/ask-actions.ts", import.meta.url), "utf8");
+  assert.match(act, /if \(!parsed\.read\) \{/); assert.match(act, /project_question_analysis_unread/);
+});
