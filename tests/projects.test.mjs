@@ -429,7 +429,7 @@ test("42 · (1.6) existing projects: the missing filing tasks are listed and cre
 });
 
 test("43 · (2.1) « My work » first: the tasks and applications of the user's posts, a selector for another post or the whole project", () => {
-  assert.match(page, /const who = whoQ === "all" \? "all" : whoQ && whoQ !== "me" && postsHere\.includes\(whoQ\) \? whoQ : hasMine \? "me" : "all";/);
+  assert.match(page, /const who = whoQ === "all" \? "all" : whoQ && whoQ !== "me" && postsHere\.includes\(whoQ\) \? whoQ : whoQ === "me" \? \(hasMine \? "me" : "all"\) : whoDef === "me" && hasMine \? "me" : "all";/); // 17/12 · the owner and the CMM open the whole project
   assert.match(page, />My work<\/Link>/); assert.match(page, />Whole project<\/Link>/);
   assert.match(page, /const viewGroups = groups\.map\(\(g\) => \(\{ \.\.\.g, tasks: g\.tasks\.filter\(inView\) \}\)\)/);
   assert.match(page, /const fview = \(r: FormRow\) => who === "all" \|\| inView\(r\.a\) \|\| \(!!r\.filing && inView\(r\.filing\)\)/, "the forms of the post too (17/12)");
