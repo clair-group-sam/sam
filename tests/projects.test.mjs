@@ -757,3 +757,9 @@ test("A3 · an analysis cut before its end or wrapped in a fence is still read; 
   const act = readFileSync(new URL("../app/(app)/proj/boards/ask-actions.ts", import.meta.url), "utf8");
   assert.match(act, /if \(!parsed\.read\) \{/); assert.match(act, /project_question_analysis_unread/);
 });
+test("A4 · the analysis names its references: « R2 » and « M3 » become the rule and the chapter they stand for", async () => {
+  const { parseAnswer } = await import("../lib/project-ask.ts");
+  const src = [{ id: "R1", kind: "rule", ref: "ORO.GEN.130", title: "", text: "x", href: null }, { id: "M1", kind: "manual", ref: "MSM 1.7", title: "", text: "x", href: null }];
+  const a = parseAnswer('{"verdict":"depends","reasoning":"Prior approval applies (R1). The manual lists them [M1]. R9 is unknown.","missing":"See M1.","cites":[{"id":"R1","quote":"q"}]}', src);
+  assert.equal(a.reasoning, "Prior approval applies (ORO.GEN.130). The manual lists them MSM 1.7. R9 is unknown."); assert.equal(a.missing, "See MSM 1.7.");
+});

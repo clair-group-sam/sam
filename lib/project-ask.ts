@@ -66,7 +66,9 @@ export function parseAnswer(text: string, sources: Source[]): { verdict: Verdict
   let verdict: Verdict = j.verdict === "rules" || j.verdict === "depends" || j.verdict === "internal" || j.verdict === "no_text" ? j.verdict : "no_text";
   let missing = str(j.missing, 500);
   if (verdict === "rules" && !cites.length) { verdict = "depends"; missing = missing || "S.A.M. could not point to the passage it relies on: read the texts before you answer."; }
-  return { verdict, answer: verdict === "rules" ? str(j.answer, 280) : "", reasoning: str(j.reasoning, 900), missing, cites, read };
+  // the reader does not know « R2 » or « M3 »: each id becomes the reference it stands for
+  const named = (t: string) => t.replace(/\[?\b([RM]\d{1,2})\b\]?/g, (m, id: string) => by.get(id)?.ref ?? m);
+  return { verdict, answer: verdict === "rules" ? named(str(j.answer, 280)) : "", reasoning: named(str(j.reasoning, 900)), missing: named(missing), cites, read };
 }
 
 /** The sources as the model reads them, within a budget; the rule itself before its AMC and GM, the manuals after. */
