@@ -1617,3 +1617,11 @@ details.more.pmenu{align-self:center}details.more.pmenu>summary{width:auto;heigh
 .askcites{margin:0;padding:0 0 0 16px;display:grid;gap:4px;list-style:disc}.askq{display:block;color:var(--slate6);font-style:italic}
 .askfold>summary{cursor:pointer}.askfold>.askres{margin-top:6px}
 .askform .asksam{margin-top:0}
+
+/* 17/12 (Guillaume) · the day an application must be sent is a milestone too: hollow diamond = to send, full = decision expected */
+.dia.send{background:var(--white);border-color:var(--tone)}.pline .pm .dia.send{box-shadow:none}
+.pline .pm .dia.send.done{background:var(--white);border-color:var(--green);box-shadow:none}.pline .pm .dia.late{border-color:var(--state-red);box-shadow:0 0 0 1px var(--state-red)}.pline .pm .dia.send.late{box-shadow:none}
+.pline .pm:hover .dia.send,.pline .pm:focus-visible .dia.send{box-shadow:0 0 0 2px var(--tone)}
+.plegend .dia.send{width:6px;height:6px;border:2px solid var(--slate6)}.plegend .dia.key{background:var(--slate6)}
+.gms{position:absolute;top:50%;width:9px;height:9px;margin:-5px 0 0 -5px;background:var(--navy);border:2px solid var(--navy);box-sizing:border-box;transform:rotate(45deg);border-radius:1px;z-index:2}
+.gms.send{background:var(--white)}.gms.key{position:static;display:inline-block;margin:0 4px 0 2px;vertical-align:middle}

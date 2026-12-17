@@ -767,3 +767,9 @@ test("W1 · the owner of the project and the CMM open « Whole project » by def
   const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8");
   assert.match(pg, /const whoDef = cmm \|\| owner \? "all" : "me";/); assert.match(pg, /if \(w !== whoDef\) u\.set\("who", w\);/, "« My work » stays reachable for them: its link carries who=me");
 });
+test("T1 · the line of a project shows when each application must be sent (hollow diamond), not only its decision", () => {
+  const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8"), g = readFileSync(new URL("../components/Gantt.tsx", import.meta.url), "utf8");
+  assert.match(pg, /const send = !sentOn && done \? null : \{ \.\.\.decision, kind: "send" as const/); assert.match(pg, /late: !sentOn && sendDay < t0/, "one not sent after its day is shown late");
+  assert.match(pg, /y\.kind === "send" \? \(y\.done \? "Sent" : "To send"\) : y\.done \? "Granted" : "Decision expected"/); assert.match(pg, /<i className="dia send" \/>to send/);
+  assert.match(g, /className="gms send" style=\{\{ left: x\(p\.start\) \}\} title=\{`To send \$\{fr\(p\.start\)\}`\}/, "and in the Timeline tab");
+});

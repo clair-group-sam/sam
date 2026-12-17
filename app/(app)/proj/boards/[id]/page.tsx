@@ -159,7 +159,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // 11/12 (Guillaume) · each milestone of the line says what it is on hover (or keyboard focus): the applications due the same day
   // share one diamond, with their number, and the card lists them all
   const appMarks = appRows.filter((r) => r.a.status !== "not_needed").map((r) => { const done = isGranted(r); const pl = { ...plateOf(r.a.title, r.a.link_ref ?? r.where), name: appName(r.a.title, r.a.link_ref ?? r.where) };
-    return { id: r.a.id, title: r.a.title, plate: pl.plate, name: pl.name, where: r.where, tone: r.tone, done, state: done ? "granted" : r.f ? STAGE_LABEL[r.f.stage as keyof typeof STAGE_LABEL] ?? "in progress" : "not filed yet", at: (done && r.a.done_at ? r.a.done_at : proj.get(r.a.id)!.end).slice(0, 10) }; });
+    const decision = { kind: "decision" as const, late: false, id: r.a.id, title: r.a.title, plate: pl.plate, name: pl.name, where: r.where, tone: r.tone, done, state: done ? "granted" : r.f ? STAGE_LABEL[r.f.stage as keyof typeof STAGE_LABEL] ?? "in progress" : "not filed yet", at: (done && r.a.done_at ? r.a.done_at : proj.get(r.a.id)!.end).slice(0, 10) };
+    // 17/12 (Guillaume) · the day an application must be sent is a milestone as much as its approval: a hollow diamond at the
+    // date it can go (its preparation done), at the real date once it is sent; none for one granted with no date of sending
+    const sentOn = (r.f?.submitted_at ?? r.a.sent_at ?? "").slice(0, 10); const sendDay = sentOn || sendAt(r.a);
+    const send = !sentOn && done ? null : { ...decision, kind: "send" as const, id: `s${r.a.id}`, done: !!sentOn, late: !sentOn && sendDay < t0, state: sentOn ? "sent" : sendDay < t0 ? "to send, late" : "to send", at: sendDay };
+    return send ? [send, decision] : [decision]; }).flat();
   // 11/12 (Guillaume) · under the line, the internal tasks of the critical path: open ones where they are planned, those ticked kept
   // in green at the date they were done (ticked tasks that led to the critical path), one dot per day
   const critOpen = tasks.filter((t) => t.link_kind !== "authority_file" && t.status !== "done" && t.status !== "not_needed" && proj.get(t.id)?.critical);
@@ -508,10 +513,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <div className="track" /><div className="fill" style={{ width: `${pos(t0)}%` }} />
           {end && <span className="tick" style={{ left: `${pos(end)}%` }} title={`Projected end ${fr(end)}`} aria-hidden="true" />}
           {markGroups.map((g) => { const m = g.list[0]; const x = pos(g.at); const side = x > 70 ? "r" : x < 30 ? "l" : "";
-            return <span key={g.at} className={"pm " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.plate} ${y.name}, ${y.where}, ${y.done ? "granted" : "expected"} ${fr(g.at)}`).join("; ")}>
-              <i className={"dia " + m.tone + (g.list.every((y) => y.done) ? " done" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
-              <span className="ptip" role="tooltip"><span className="mini">{g.list.every((y) => y.done) ? "Granted" : "Expected"} {fr(g.at)}</span>
-                {g.list.map((y) => <span key={y.id} className="pti"><b>{y.plate}</b> {y.name}<span className="mini">{y.where} · {y.state}</span></span>)}</span>
+            return <span key={g.at} className={"pm " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.plate} ${y.name}, ${y.where}, ${y.kind === "send" ? (y.done ? "sent" : "to send") : y.done ? "granted" : "decision expected"} ${fr(g.at)}`).join("; ")}>
+              <i className={"dia " + m.tone + (g.list.every((y) => y.kind === "send") ? " send" : "") + (g.list.every((y) => y.done) ? " done" : g.list.some((y) => y.late) ? " late" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
+              <span className="ptip" role="tooltip"><span className="mini">{fr(g.at)}</span>
+                {g.list.map((y) => <span key={y.id} className="pti"><span className="mini">{y.kind === "send" ? (y.done ? "Sent" : "To send") : y.done ? "Granted" : "Decision expected"}</span><span><b>{y.plate}</b> {y.name}</span><span className="mini">{y.where} · {y.state}</span></span>)}</span>
             </span>; })}
           <span className="lab" style={{ left: 0, transform: "none" }}>{fr(p.started_at)}</span>
           {pos(t0) > 8 && pos(t0) < 100 && <span className="lab up" style={{ left: `${pos(t0)}%` }}>Today</span>}
@@ -525,7 +530,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 {g.list.map((y) => <span key={y.id} className="pti">{y.title}<span className="mini">{y.ref ? `${y.ref} · ` : ""}{y.who}{y.who ? " · " : ""}{y.done ? "done" : y.late ? "late" : "to do"}</span></span>)}</span>
             </span>; })}
         </div>
-        {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span className="mini">applications, placed at their projected date</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
+        {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span><i className="dia send" />to send</span><span><i className="dia key" />decision expected</span><span className="mini">applications, at their projected dates</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
       </section>
 
       {/* 16/12 (Guillaume, 9HMAF) · decisions and questions closed without their outcome: they changed nothing in the project */}
