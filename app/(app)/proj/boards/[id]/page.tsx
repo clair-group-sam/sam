@@ -119,9 +119,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const mine = (t: Task) => (t.owner_person ? t.owner_person === s.person?.id : !!t.owner_role && myPosts.has(basePost(t.owner_role)));
   const postsHere = [...new Set(tasks.filter((t) => t.status !== "not_needed").map((t) => (t.owner_role ? basePost(t.owner_role) : "")).filter(Boolean))].sort();
   const hasMine = tasks.some((t) => mine(t) && t.status !== "not_needed");
-  const who = whoQ === "all" ? "all" : whoQ && whoQ !== "me" && postsHere.includes(whoQ) ? whoQ : hasMine ? "me" : "all";
+  // 17/12 (Guillaume) · the project manager (owner) and the CMM open the whole project; the others open their own work
+  const whoDef = cmm || owner ? "all" : "me";
+  const who = whoQ === "all" ? "all" : whoQ && whoQ !== "me" && postsHere.includes(whoQ) ? whoQ : whoQ === "me" ? (hasMine ? "me" : "all") : whoDef === "me" && hasMine ? "me" : "all";
   const inView = (t: Task) => who === "all" || (who === "me" ? mine(t) : !!t.owner_role && basePost(t.owner_role) === who);
-  const qs = (x: { who?: string; kind?: string | null }) => { const u = new URLSearchParams(); const w = x.who ?? who; if (w !== "me") u.set("who", w); const k = x.kind === undefined ? kindF : x.kind; if (k) u.set("kind", k); const q = u.toString(); return `/proj/boards/${p.id}${q ? `?${q}` : ""}`; };
+  const qs = (x: { who?: string; kind?: string | null }) => { const u = new URLSearchParams(); const w = x.who ?? who; if (w !== whoDef) u.set("who", w); const k = x.kind === undefined ? kindF : x.kind; if (k) u.set("kind", k); const q = u.toString(); return `/proj/boards/${p.id}${q ? `?${q}` : ""}`; };
   // 16/12 · the filing task of each application (lib/filing.ts), and those still missing
   const plan = filingPlan(tasks as FTask[], deps);
   const filingOf = new Map(plan.filter((r) => r.mode === "linked").map((r) => [r.app.id, byId.get(r.task!.id)!]));

@@ -763,3 +763,7 @@ test("A4 · the analysis names its references: « R2 » and « M3 » become the 
   const a = parseAnswer('{"verdict":"depends","reasoning":"Prior approval applies (R1). The manual lists them [M1]. R9 is unknown.","missing":"See M1.","cites":[{"id":"R1","quote":"q"}]}', src);
   assert.equal(a.reasoning, "Prior approval applies (ORO.GEN.130). The manual lists them MSM 1.7. R9 is unknown."); assert.equal(a.missing, "See MSM 1.7.");
 });
+test("W1 · the owner of the project and the CMM open « Whole project » by default; the others open « My work »", () => {
+  const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(pg, /const whoDef = cmm \|\| owner \? "all" : "me";/); assert.match(pg, /if \(w !== whoDef\) u\.set\("who", w\);/, "« My work » stays reachable for them: its link carries who=me");
+});
