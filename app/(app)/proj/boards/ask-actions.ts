@@ -76,6 +76,31 @@ export async function askSam(input: { id: string; question: string; taskId?: str
       }).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 6);
       for (const { h, first } of scored) { const from = Math.max(0, first - 700); sources.push({ id: `M${sources.length - nRules + 1}`, kind: "manual", ref: `${h.revisions.manuals.code} ${h.ref}`, title: h.title ?? "", text: h.body_text.slice(from, from + 3200), href: `/docs/manual/${h.revisions.manual_id}`, version: `Rev ${h.revisions.rev}` }); }
     }
+    // 2b · 17/12 (Guillaume: « look at our previous applications, the MSM goes with the rest of the AOC OPS application ») · how the
+    // organisation files: the forms of this project and what each is sent with, the kinds of application with their checklist,
+    // the applications already filed as S.A.M. holds them (the portal readings included)
+    const practice: Source[] = []; const P = () => `P${practice.length + 1}`;
+    const keys = [...new Set([...words, ...(`${question} ${detail}`.match(/\b[A-Z][A-Z0-9-]{2,}\b/g) ?? []).map((w) => w.toLowerCase())])].filter((w) => w.length >= 3);
+    const hit = (t: string) => { const low = t.toLowerCase(); return keys.reduce((n, w) => n + (low.includes(w) ? 1 : 0), 0); };
+    const { data: tk } = await db.from("project_tasks").select("id,num,title,detail,status,link_kind,link_ref,for_app,authority").eq("project_id", p.id).neq("status", "not_needed").order("ord");
+    const T = (tk ?? []) as Task[]; const byT = new Map(T.map((t) => [t.id, t])); const forms = T.filter((t) => t.link_kind === "authority_file");
+    if (forms.length) {
+      const { data: dp } = await db.from("project_task_deps").select("task_id,depends_on").in("task_id", T.map((t) => t.id));
+      const D = (dp ?? []) as { task_id: string; depends_on: string }[];
+      const lines = forms.map((a) => { const filing = T.find((t) => t.for_app === a.id);
+        const waits = [...new Set(D.filter((d) => d.task_id === a.id || (filing && d.task_id === filing.id)).map((d) => d.depends_on))].map((id) => byT.get(id)).filter((t): t is Task => !!t && t.id !== filing?.id && t.id !== a.id);
+        return `- ${a.title}${a.authority ? ` (${a.authority})` : ""}: sent once these are ready, and with them: ${waits.map((t) => t.title).join("; ") || "nothing listed"}`; });
+      practice.push({ id: P(), kind: "practice", ref: "This project", title: "its applications and what each is sent with", text: lines.join("\n").slice(0, 7000), href: `/proj/boards/${p.id}#forms`, version: null });
+    }
+    const { data: ty } = await db.from("authority_file_types").select("code,name,family,entities,checklist,active").contains("entities", [p.entity]);
+    for (const t of ((ty ?? []) as { code: string; name: string; family: string; checklist: { label: string; entities?: string[] }[] | null; active?: boolean | null }[]).filter((t) => t.active !== false)
+      .map((t) => ({ t, text: `Kind of application "${t.name}" (${t.code}, ${t.family}). Its dossier holds:\n${(t.checklist ?? []).filter((c) => !c.entities?.length || c.entities.includes(p.entity)).map((c) => `- ${c.label}`).join("\n") || "- no checklist"}` })).map((x) => ({ ...x, sc: hit(x.text) })).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 4))
+      practice.push({ id: P(), kind: "practice", ref: `Application type ${t.t.code}`, title: t.t.name, text: t.text.slice(0, 2500), href: "/proj/auth", version: null });
+    const { data: af } = await db.from("authority_files").select("id,title,type_code,category,authority,stage,portal_ref,submitted_at,decision_at,outcome,last_exchange,lessons,trigger_note").eq("entity", p.entity).order("created_at", { ascending: false }).limit(300);
+    for (const x of ((af ?? []) as { id: string; title: string; type_code: string; category: string | null; authority: string | null; stage: string; portal_ref: string | null; submitted_at: string | null; decision_at: string | null; outcome: string | null; last_exchange: string | null; lessons: string | null; trigger_note: string | null }[])
+      .map((a) => ({ a, text: `Application filed: "${a.title}" (${a.type_code}${a.category ? `, ${a.category}` : ""}${a.authority ? `, ${a.authority}` : ""}${a.portal_ref ? `, ${a.portal_ref}` : ""}). Stage: ${a.stage}${a.submitted_at ? `, submitted ${a.submitted_at.slice(0, 10)}` : ""}${a.decision_at ? `, decision ${a.decision_at.slice(0, 10)}${a.outcome ? ` (${a.outcome})` : ""}` : ""}.${a.trigger_note ? ` Trigger: ${a.trigger_note}.` : ""}${a.last_exchange ? ` Last exchange: ${a.last_exchange}` : ""}${a.lessons ? ` Lessons: ${a.lessons}` : ""}` })).map((x) => ({ ...x, sc: hit(x.text) })).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 8))
+      practice.push({ id: P(), kind: "practice", ref: x.a.portal_ref ?? x.a.type_code, title: x.a.title, text: x.text.slice(0, 1400), href: `/proj/auth/${x.a.id}`, version: null });
+    sources.splice(nRules, 0, ...practice); // the rules, then our practice, then the manuals
     // 3 · the analysis, from those texts only
     let out: Omit<ReturnType<typeof parseAnswer>, "read">; let model = scoutCall.model; let used = sources;
     if (!sources.length) {
@@ -92,7 +117,7 @@ export async function askSam(input: { id: string; question: string; taskId?: str
       }
       const { read: _read, ...rest } = parsed; void _read; out = rest;
     }
-    const a: Analysis = { project_id: p.id, task_id: taskId, subject: subjectOf(question), question, ...out, searched: { rules: used.filter((x) => x.kind === "rule").length, manuals: used.filter((x) => x.kind === "manual").length, codes, words }, model, asked_by: s.person.id, created_at: new Date().toISOString() };
+    const a: Analysis = { project_id: p.id, task_id: taskId, subject: subjectOf(question), question, ...out, searched: { rules: used.filter((x) => x.kind === "rule").length, manuals: used.filter((x) => x.kind === "manual").length, practice: used.filter((x) => x.kind === "practice").length, codes, words }, model, asked_by: s.person.id, created_at: new Date().toISOString() };
     const { data: row, error } = await db.from("project_analyses").insert(a).select("id").maybeSingle();
     if (row) a.id = (row as { id: string }).id;
     await db.from("audit_log").insert({ actor: s.person.id, entity: p.entity, object_type: "project", object_id: p.id, action: "project_question_analysed", after: { question, task: taskId, verdict: a.verdict, answer: a.answer, cites: a.cites.map((c) => c.ref), searched: a.searched, model } });

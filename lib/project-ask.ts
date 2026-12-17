@@ -2,11 +2,11 @@
  * holds (Easy Access Rules loaded, published manuals of the entity) and says so when no text settles it: an internal decision
  * is never answered for the organisation. Pure part: what is asked of the model and how its answers are read. */
 export type Verdict = "rules" | "depends" | "internal" | "no_text";
-export type Cite = { kind: "rule" | "manual"; ref: string; title: string; quote: string; href: string | null; version?: string | null };
-export type Analysis = { id?: string; project_id: string; task_id: string | null; subject: string; question: string; verdict: Verdict; answer: string; reasoning: string; missing: string; cites: Cite[]; searched: { rules: number; manuals: number; codes: string[]; words?: string[] }; model: string | null; asked_by?: string | null; created_at: string };
-export type Source = { id: string; kind: "rule" | "manual"; ref: string; title: string; text: string; href: string | null; version?: string | null };
+export type Cite = { kind: "rule" | "manual" | "practice"; ref: string; title: string; quote: string; href: string | null; version?: string | null };
+export type Analysis = { id?: string; project_id: string; task_id: string | null; subject: string; question: string; verdict: Verdict; answer: string; reasoning: string; missing: string; cites: Cite[]; searched: { rules: number; manuals: number; practice?: number; codes: string[]; words?: string[] }; model: string | null; asked_by?: string | null; created_at: string };
+export type Source = { id: string; kind: "rule" | "manual" | "practice"; ref: string; title: string; text: string; href: string | null; version?: string | null };
 
-export const VERDICT_LABEL: Record<Verdict, string> = { rules: "The texts answer", depends: "Depends on a fact to check", internal: "Internal decision", no_text: "Text not held by S.A.M." };
+export const VERDICT_LABEL: Record<Verdict, string> = { rules: "What S.A.M. holds answers", depends: "Depends on a fact to check", internal: "Internal decision", no_text: "Text not held by S.A.M." };
 /** The question as a key: the same decision is found again whatever its spaces, case or its « (open) » mark. */
 export const subjectOf = (q: string) => q.replace(/\s*\(open\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 400);
 
@@ -19,7 +19,8 @@ Answer ONLY with a JSON object: {"nature": "...", "codes": ["..."], "words": [".
 
 export const ANSWER_SYSTEM = `You are S.A.M., the compliance assistant of an aviation organisation. A person asks for your analysis of a question of a project. They decide; you inform.
 Rules, without exception:
-- Use ONLY the SOURCES given (official rule texts as loaded in S.A.M., and passages of the organisation's published manuals). Never use outside knowledge, never invent a rule, a reference, a delay or a practice of an authority.
+- Use ONLY the SOURCES given: RULE (official rule texts as loaded in S.A.M.), MANUAL (passages of the organisation's published manuals) and PRACTICE (how the organisation files with its authority: the forms of this project and what each is sent with, the kinds of application with their checklist, the applications already filed). Never use outside knowledge, never invent a rule, a reference, a delay or a practice of an authority.
+- A question about HOW or WITH WHAT something is sent to the authority is first a question of PRACTICE: when the project or the earlier applications show that a document goes inside a wider application (for example a manual revised for an aircraft sent within the application that adds the aircraft), say so plainly and say that no separate application is then needed, unless a RULE or MANUAL source says otherwise.
 - "verdict":
   "rules" when the sources answer the question fully;
   "depends" when the sources frame the question but the answer needs a fact they do not give (say which fact, and where to find it);
@@ -67,13 +68,13 @@ export function parseAnswer(text: string, sources: Source[]): { verdict: Verdict
   let missing = str(j.missing, 500);
   if (verdict === "rules" && !cites.length) { verdict = "depends"; missing = missing || "S.A.M. could not point to the passage it relies on: read the texts before you answer."; }
   // the reader does not know « R2 » or « M3 »: each id becomes the reference it stands for
-  const named = (t: string) => t.replace(/\[?\b([RM]\d{1,2})\b\]?/g, (m, id: string) => by.get(id)?.ref ?? m);
+  const named = (t: string) => t.replace(/\[?\b([RMP]\d{1,2})\b\]?/g, (m, id: string) => by.get(id)?.ref ?? m);
   return { verdict, answer: verdict === "rules" ? named(str(j.answer, 280)) : "", reasoning: named(str(j.reasoning, 900)), missing: named(missing), cites, read };
 }
 
 /** The sources as the model reads them, within a budget; the rule itself before its AMC and GM, the manuals after. */
 export function sourcesBlock(sources: Source[], maxChars = 45000): { text: string; used: Source[] } {
   const used: Source[] = []; let n = 0; const out: string[] = [];
-  for (const s of sources) { const b = `[${s.id}] ${s.kind === "rule" ? "RULE" : "MANUAL"} · ${s.ref}${s.title ? ", " + s.title : ""}${s.version ? ` (${s.version})` : ""}\n${s.text}`; if (n + b.length > maxChars) break; out.push(b); used.push(s); n += b.length; }
+  for (const s of sources) { const b = `[${s.id}] ${s.kind === "rule" ? "RULE" : s.kind === "manual" ? "MANUAL" : "PRACTICE"} · ${s.ref}${s.title ? ", " + s.title : ""}${s.version ? ` (${s.version})` : ""}\n${s.text}`; if (n + b.length > maxChars) break; out.push(b); used.push(s); n += b.length; }
   return { text: out.join("\n\n"), used };
 }

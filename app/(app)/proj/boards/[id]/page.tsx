@@ -172,7 +172,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const taskMarks = [...critOpen, ...tasks.filter((t) => critDone.has(t.id))].map((t) => { const done = t.status === "done"; const pj = proj.get(t.id)!;
     return { id: t.id, ref: taskRef(p.code, t.num), title: t.title, who: t.owner_role ?? "", done, late: !done && pj.late, at: (done && t.done_at ? t.done_at : pj.end).slice(0, 10) }; });
   const taskGroups = [...new Set(taskMarks.map((m) => m.at))].sort().map((at) => ({ at, list: taskMarks.filter((m) => m.at === at) }));
-  const markGroups = [...new Set(appMarks.map((m) => m.at))].sort().map((at) => ({ at, list: appMarks.filter((m) => m.at === at) }));
+  // 17/12 (Guillaume) · the decisions on the line, the days to send on their own row under it: one group per day and per row
+  const markGroups = (["decision", "send"] as const).flatMap((kind) => [...new Set(appMarks.filter((m) => m.kind === kind).map((m) => m.at))].sort().map((at) => ({ kind, at, list: appMarks.filter((m) => m.kind === kind && m.at === at) })));
 
   // 16/12 (Guillaume) · one task = one short line: [type] title · reference · post · date (the span on hover) · critical path · 📎;
   // one action (Start, Mark done); everything else in « ⋯ », put in the page only when it is opened. A second line only when it
@@ -513,7 +514,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <div className="track" /><div className="fill" style={{ width: `${pos(t0)}%` }} />
           {end && <span className="tick" style={{ left: `${pos(end)}%` }} title={`Projected end ${fr(end)}`} aria-hidden="true" />}
           {markGroups.map((g) => { const m = g.list[0]; const x = pos(g.at); const side = x > 70 ? "r" : x < 30 ? "l" : "";
-            return <span key={g.at} className={"pm " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.plate} ${y.name}, ${y.where}, ${y.kind === "send" ? (y.done ? "sent" : "to send") : y.done ? "granted" : "decision expected"} ${fr(g.at)}`).join("; ")}>
+            return <span key={g.kind + g.at} className={"pm " + (g.kind === "send" ? "ps " : "") + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.plate} ${y.name}, ${y.where}, ${y.kind === "send" ? (y.done ? "sent" : "to send") : y.done ? "granted" : "decision expected"} ${fr(g.at)}`).join("; ")}>
               <i className={"dia " + m.tone + (g.list.every((y) => y.kind === "send") ? " send" : "") + (g.list.every((y) => y.done) ? " done" : g.list.some((y) => y.late) ? " late" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
               <span className="ptip" role="tooltip"><span className="mini">{fr(g.at)}</span>
                 {g.list.map((y) => <span key={y.id} className="pti"><span className="mini">{y.kind === "send" ? (y.done ? "Sent" : "To send") : y.done ? "Granted" : "Decision expected"}</span><span><b>{y.plate}</b> {y.name}</span><span className="mini">{y.where} · {y.state}</span></span>)}</span>
@@ -523,6 +524,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           <span className="now" style={{ left: `${pos(t0)}%` }} />
           {p.target_date ? <span className="lab flag" style={pos(p.target_date) > 88 ? { right: 0, transform: "none" } : { left: `${pos(p.target_date)}%` }}>Target {fr(p.target_date)}</span> : end ? <span className="lab" style={{ right: 0, transform: "none" }}>{fr(end)}</span> : null}
           {p.target_date && <span className="tgt" style={{ left: `${pos(p.target_date)}%` }} />}
+          {markGroups.some((g) => g.kind === "send") && <span className="rowlab" style={{ top: 42 }}>to send</span>}{taskGroups.length > 0 && <span className="rowlab" style={{ top: 64 }}>tasks</span>}
           {taskGroups.map((g) => { const x = pos(g.at); const side = x > 70 ? "r" : x < 30 ? "l" : ""; const all = g.list.every((y) => y.done); const late = g.list.some((y) => y.late);
             return <span key={`t${g.at}`} className={"pm pt " + side} style={{ left: `${x}%` }} tabIndex={0} aria-label={g.list.map((y) => `${y.title}, ${y.done ? "done" : "planned"} ${fr(g.at)}`).join("; ")}>
               <i className={"dot" + (all ? " done" : late ? " late" : "")} />{g.list.length > 1 && <b className="n">{g.list.length}</b>}
@@ -530,7 +532,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 {g.list.map((y) => <span key={y.id} className="pti">{y.title}<span className="mini">{y.ref ? `${y.ref} · ` : ""}{y.who}{y.who ? " · " : ""}{y.done ? "done" : y.late ? "late" : "to do"}</span></span>)}</span>
             </span>; })}
         </div>
-        {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span><i className="dia send" />to send</span><span><i className="dia key" />decision expected</span><span className="mini">applications, at their projected dates</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
+        {toneKeys.length > 0 && <div className="plegend">{toneKeys.map((k, i) => <span key={k}><i className={"dia " + TONES[i % 4]} />{k}</span>)}<span><i className="dia key" />decision expected (on the line)</span><span><i className="dia send" />to send (row under it)</span><span className="mini">applications, at their projected dates</span>{taskGroups.length > 0 && <><span><i className="dot" />task of the critical path</span><span><i className="dot done" />done</span></>}</div>}
       </section>
 
       {/* 16/12 (Guillaume, 9HMAF) · decisions and questions closed without their outcome: they changed nothing in the project */}

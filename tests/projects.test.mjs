@@ -773,3 +773,15 @@ test("T1 · the line of a project shows when each application must be sent (holl
   assert.match(pg, /y\.kind === "send" \? \(y\.done \? "Sent" : "To send"\) : y\.done \? "Granted" : "Decision expected"/); assert.match(pg, /<i className="dia send" \/>to send/);
   assert.match(g, /className="gms send" style=\{\{ left: x\(p\.start\) \}\} title=\{`To send \$\{fr\(p\.start\)\}`\}/, "and in the Timeline tab");
 });
+test("A5 · asked how something is filed, S.A.M. also reads our own practice: this project's forms, the kinds of application, those already filed", async () => {
+  const act = readFileSync(new URL("../app/(app)/proj/boards/ask-actions.ts", import.meta.url), "utf8"), lib = readFileSync(new URL("../lib/project-ask.ts", import.meta.url), "utf8");
+  assert.match(act, /ref: "This project", title: "its applications and what each is sent with"/); assert.match(act, /from\("authority_file_types"\)/); assert.match(act, /from\("authority_files"\)[^\n]*\.eq\("entity", p\.entity\)/);
+  assert.match(act, /sources\.splice\(nRules, 0, \.\.\.practice\)/); assert.match(lib, /is first a question of PRACTICE/);
+  const { parseAnswer } = await import("../lib/project-ask.ts");
+  const a = parseAnswer('{"verdict":"rules","answer":"Sent within the AOC variation (P1).","reasoning":"P1 lists the MSM.","missing":"","cites":[{"id":"P1","quote":"MSM revised with the type"}]}', [{ id: "P1", kind: "practice", ref: "Application type AC-NEW", title: "Aircraft addition", text: "x", href: "/proj/auth" }]);
+  assert.equal(a.cites[0].kind, "practice"); assert.equal(a.answer, "Sent within the AOC variation (Application type AC-NEW).");
+});
+test("T2 · the days to send sit on their own row under the line, the decisions stay on it", () => {
+  const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8"), css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(pg, /\(\["decision", "send"\] as const\)\.flatMap\(\(kind\) =>/); assert.match(pg, /"pm " \+ \(g\.kind === "send" \? "ps " : ""\)/); assert.match(css, /\.pline \.pm\.ps\{top:36px\}/);
+});

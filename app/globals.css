@@ -1625,3 +1625,9 @@ details.more.pmenu{align-self:center}details.more.pmenu>summary{width:auto;heigh
 .plegend .dia.send{width:6px;height:6px;border:2px solid var(--slate6)}.plegend .dia.key{background:var(--slate6)}
 .gms{position:absolute;top:50%;width:9px;height:9px;margin:-5px 0 0 -5px;background:var(--navy);border:2px solid var(--navy);box-sizing:border-box;transform:rotate(45deg);border-radius:1px;z-index:2}
 .gms.send{background:var(--white)}.gms.key{position:static;display:inline-block;margin:0 4px 0 2px;vertical-align:middle}
+/* 17/12 · three rows: the decisions on the line, the days to send under it, then the tasks of the critical path */
+.pline{height:104px;margin-left:74px}
+.pline .pm.ps{top:36px}.pline .pm.ps .ptip{bottom:auto;top:26px}
+.pline .pm.pt{top:60px}
+.pline .lab:not(.up){top:84px}
+.pline .rowlab{position:absolute;left:-70px;width:62px;text-align:right;font-size:11px;line-height:1;color:var(--slate6);white-space:nowrap}

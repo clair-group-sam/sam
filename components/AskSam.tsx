@@ -27,7 +27,7 @@ export default function AskSam({ id, entity, question, taskId = null, initial = 
   }
   if (!a && !mayAsk) return null;
   const body = a && <div className="askres">
-    <div className="askhead"><span className={"pill " + TONE[a.verdict]}>{VERDICT_LABEL[a.verdict]}</span><span className="mini">S.A.M. analysis of {day(a.created_at)}, from {a.searched.rules} rule text{a.searched.rules === 1 ? "" : "s"} and {a.searched.manuals} manual passage{a.searched.manuals === 1 ? "" : "s"}. You decide.</span></div>
+    <div className="askhead"><span className={"pill " + TONE[a.verdict]}>{VERDICT_LABEL[a.verdict]}</span><span className="mini">S.A.M. analysis of {day(a.created_at)}, from {a.searched.rules} rule text{a.searched.rules === 1 ? "" : "s"}, {a.searched.manuals} manual passage{a.searched.manuals === 1 ? "" : "s"} and {a.searched.practice ?? 0} of our own files. You decide.</span></div>
     {a.answer && <p className="askans">{a.answer}</p>}
     {a.reasoning && <p className="askwhy">{a.reasoning}</p>}
     {a.missing && <p className="askwhy"><b>{a.verdict === "depends" ? "To check: " : a.verdict === "no_text" ? "Missing: " : "Still applies: "}</b>{a.missing}</p>}
