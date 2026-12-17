@@ -785,3 +785,8 @@ test("T2 · the days to send sit on their own row under the line, the decisions 
   const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8"), css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(pg, /\(\["decision", "send"\] as const\)\.flatMap\(\(kind\) =>/); assert.match(pg, /"pm " \+ \(g\.kind === "send" \? "ps " : ""\)/); assert.match(css, /\.pline \.pm\.ps\{top:36px\}/);
 });
+test("F7 · a form can be set as not needed from its own panel, with the reason; its task « Prepare and file » follows", () => {
+  const pg = readFileSync(new URL("../app/(app)/proj/boards/[id]/page.tsx", import.meta.url), "utf8"), act = readFileSync(new URL("../app/(app)/proj/boards/actions.ts", import.meta.url), "utf8");
+  assert.match(pg, /name="task_id" value=\{a\.id\} \/><input type="hidden" name="status" value="not_needed" \/>/); assert.match(pg, />Set the form as not needed<\/button>/);
+  assert.match(act, /if \(patch\.status === "not_needed" && task\.link_kind === "authority_file"\) \{/); assert.match(act, /\.eq\("for_app", taskId\)\.neq\("status", "done"\)/);
+});

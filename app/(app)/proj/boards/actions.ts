@@ -282,6 +282,11 @@ export async function updateTask(formData: FormData) {
   const up = await db.from("project_tasks").update(patch).eq("id", taskId);
   if (up.error) fail(`The task could not be saved: ${up.error.message}`);
   if (patch.status) await audit(db, s, p, `task_${patch.status}`, { task: task.title, reason: patch.not_needed_reason ?? null });
+  // 17/12 (Guillaume, 9HMAF) · a form set as not needed takes its task « Prepare and file » with it, with the same reason
+  if (patch.status === "not_needed" && task.link_kind === "authority_file") {
+    const fil = await db.from("project_tasks").update({ status: "not_needed", not_needed_reason: patch.not_needed_reason, ...byHand(s, (patch.not_needed_reason as string | null) ?? null) }).eq("project_id", p.id).eq("for_app", taskId).neq("status", "done");
+    if (fil.error) fail(`The form is set as not needed, but not its task « Prepare and file »: ${fil.error.message}`);
+  }
   paths(p.id);
 }
 
