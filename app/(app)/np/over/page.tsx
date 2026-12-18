@@ -42,7 +42,14 @@ export default async function NpOverview({ searchParams }: { searchParams: Promi
   type Use = { manualId: string; code: string; title: string; revId: string; rev: string; step: string; ref: string; upToDate: boolean };
   const uses: Use[] = [];
   if (entity) {
-    const { data: secs } = await db.from("revision_sections").select("ref,deleted_at,html:body->>html,revisions!inner(id,rev,step,manual_id,manuals!inner(id,code,title,entity))").eq("revisions.manuals.entity", entity).ilike("body->>html", `%data-sam-orgchart="${entity}"%`).is("deleted_at", null); // S12-15 · only the manuals of the entity are searched
+    // S13-14 (18/12) · the chart is looked for in the sections of the entity's own revisions (two short reads by key, then the text
+    // search on those sections only): searching every section of the base and joining afterwards took 2.5 to 4.5 s
+    const { data: mans } = await db.from("manuals").select("id").eq("entity", entity).limit(2000);
+    const mids = ((mans ?? []) as { id: string }[]).map((m) => m.id);
+    const { data: revs } = mids.length ? await db.from("revisions").select("id").in("manual_id", mids).limit(5000) : { data: [] };
+    const rids = ((revs ?? []) as { id: string }[]).map((r) => r.id);
+    const chunks: string[][] = []; for (let i = 0; i < rids.length; i += 150) chunks.push(rids.slice(i, i + 150));
+    const secs = (await Promise.all(chunks.map((ids) => db.from("revision_sections").select("ref,deleted_at,html:body->>html,revisions!inner(id,rev,step,manual_id,manuals!inner(id,code,title,entity))").in("revision_id", ids).ilike("body->>html", `%data-sam-orgchart="${entity}"%`).is("deleted_at", null)))).flatMap((r) => r.data ?? []);
     type S = { ref: string; html: string | null; revisions: { id: string; rev: string; step: string; manual_id: string; manuals: { id: string; code: string; title: string; entity: string } } };
     const key = chartKey(snap);
     for (const x of (secs ?? []) as unknown as S[]) {

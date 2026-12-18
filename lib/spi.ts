@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { METRICS, aggOf, judge, proRata, valueOver, type Cell, type SpiDef, type Target, type Verdict } from "@/lib/spi-shared";
 import type { Session } from "@/lib/session";
 import { isSafetyDesk } from "@/lib/safety";
+import { isTestData } from "@/lib/testdata";
 
 export * from "@/lib/spi-shared";
 
@@ -28,7 +29,7 @@ export async function computedMetrics(entity: string, months: string[]): Promise
   const { data: meets } = await db.from("committees").select("kind,status,planned_on,starts_at").contains("entities", [entity]).in("status", ["held", "closed"]).limit(2000);
   const reps: Rep[] = ((rr ?? []) as unknown as (Omit<Rep, "a"> & { report_analysis: Rep["a"] | Rep["a"][] })[])
     .map((r) => ({ ...r, a: Array.isArray(r.report_analysis) ? r.report_analysis[0] ?? null : r.report_analysis }))
-    .filter((r) => !/^\s*test\b/i.test(r.headline));
+    .filter((r) => !isTestData(r.headline));
   const logIds = ((ra ?? []) as { id: string; kind: string }[]).filter((x) => x.kind === "hazard_log").map((x) => x.id);
   const { data: hz } = logIds.length ? await db.from("hazards").select("id,created_at,assessment_id,source_ref,proposed").in("assessment_id", logIds).limit(5000) : { data: [] };
   const hzIds = ((hz ?? []) as { id: string }[]).map((h) => h.id);

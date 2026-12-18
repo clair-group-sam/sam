@@ -71,13 +71,15 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const closed = r.status === "closed";
   // FB-099 · one line saying what the report waits for, and a status that follows the investigation
   const invOpen = invs.find((x) => !["closed", "cancelled"].includes(x.status));
+  const openActs = actions.filter((x) => !["verified", "cancelled", "done"].includes(x.status)).length; // S13-13
   const invDone = r.status === "investigation" && invs.length > 0 && !invOpen;
   const fedBack = events.some((e) => /feedback/i.test(e.kind) || /^feedback/i.test(e.note ?? ""));
   const morDecided = !!a?.confirmed_at || !!r.mor_filed_at || !!r.mor_ref; // FB-125 · a MOR already filed is a decision taken
   const nextStep = !morDecided ? "decide whether it is a mandatory occurrence (MOR card on the right); the 72 h clock runs until then."
     : invOpen ? `investigation ${invOpen.number} is in progress${invOpen.due ? `, due ${frd(invOpen.due)}` : ""}.`
     : !fedBack ? "send the feedback to the reporter (Reporter card), then close the report."
-    : "everything is done: close the report (bottom of the right column).";
+    : `everything is done on the report itself${openActs ? `; ${openActs} action${openActs === 1 ? "" : "s"} raised from it stay${openActs === 1 ? "s" : ""} open and ${openActs === 1 ? "is" : "are"} followed in Safety › Actions` : ""}.`;
+  const canClose = morDecided && !invOpen && fedBack;
 
   return (
     <>
@@ -87,7 +89,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           {erc != null && <span className={"pill " + ercTone(erc)}>ERC {erc}</span>}</span>}
         sub={`Received ${when(r.received_at)}, the 72 h run from receipt (EU 376/2014 art. 4(8)), deadline ${when(clock.deadline.toISOString())}`}
         right={<Link href="/safe/reports" className="btn">All reports</Link>} />
-      {!closed && <div className={(clock.state === "late" || (clock.state === "running" && clock.left <= 24) ? "lockbar" : "nextbar") + " mb-4"} style={{ margin: "0 0 16px" }}><b>Next step:</b> {nextStep}</div>}
+      {!closed && <div className={(clock.state === "late" || (clock.state === "running" && clock.left <= 24) ? "lockbar" : "nextbar") + " mb-4"} style={{ margin: "0 0 16px" }}><b>Next step:</b> {nextStep}{canClose && isSafetyDesk(s) && <> <a className="btn primary ml-2" href="#close">Close the report</a></>}</div>}
 
       <div className="repgrid2">
         <div>
@@ -241,7 +243,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             </section>
           ) : null}
 
-          <section className="card">
+          <section className="card" id="close">
             <div className="ch"><span className="eyebrow">Report status</span></div>
             <div className="cb flex gap-2">
               {!closed && nextStep?.startsWith("send the feedback") && <p className="mini mb-2" style={{ color: "var(--amber-ink)" }}>No feedback sent to the reporter yet: it is due to every reporter (376/2014 art. 13(4)). Send it from the Reporter card before closing.</p>}

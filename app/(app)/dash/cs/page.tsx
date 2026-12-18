@@ -85,9 +85,9 @@ function EntityColumn({ d, compact }: { d: EntityDash; compact: boolean }) {
   const steps = Object.entries(d.docs.byStep).sort((a, b) => b[1] - a[1]);
   const stages = Object.entries(d.files.byStage).sort((a, b) => b[1] - a[1]);
   const attention: Fig[] = [
-    { label: "Overdue items", value: d.overdue.total, tone: d.overdue.total ? (d.overdue.am ? "red" : "amber") : "green", href: "/dash/cs/overdue", hint: d.overdue.escalated ? `${d.overdue.escalated} escalated, ${d.overdue.am} at the AM` : undefined },
+    { label: "Overdue items", value: d.overdue.total, tone: d.overdue.total ? (d.overdue.am ? "red" : "amber") : "green", href: "/dash/cs/overdue", hint: `tasks past their date, counted by post${d.overdue.escalated ? `; ${d.overdue.escalated} escalated, ${d.overdue.am} at the AM` : ""}` },
     { label: "Findings past due", value: d.findings.late, tone: d.findings.late ? "red" : "green", href: "/comp/find?tab=open" },
-    { label: "Files late at the authority", value: d.files.late, tone: d.files.late ? "amber" : "green", href: "/proj/auth" },
+    { label: "CAA files past their target date", value: d.files.late, tone: d.files.lateOurs ? "red" : d.files.late ? "amber" : "green", href: "/proj/auth", hint: d.files.late ? `${d.files.lateOurs} on our side, ${d.files.late - d.files.lateOurs} waiting on the authority` : undefined },
     { label: "Watch streams to check", value: d.watch.late, tone: d.watch.late ? "amber" : "green", href: "/reg/watch" },
     ...(p ? [
       { label: "Safety actions overdue", value: p.actions.late, tone: (p.actions.late ? "red" : "green") as Tone, href: "/safe/actions" },
@@ -107,7 +107,7 @@ function EntityColumn({ d, compact }: { d: EntityDash; compact: boolean }) {
         ]} />
         <Area title="CAA applications" link={{ href: "/proj/auth", label: "Open all files" }} figs={[
           { label: "open", value: d.files.open, href: "/proj/auth", hint: stages.map(([k, v]) => `${v} ${STAGE_LABEL[k as Stage] ?? k}`).join(", ") || undefined },
-          { label: "past target date", value: d.files.late, tone: d.files.late ? "amber" : undefined, href: "/proj/auth" },
+          { label: "past target date", value: d.files.late, tone: d.files.late ? "amber" : undefined, href: "/proj/auth", hint: d.files.late ? `${d.files.lateOurs} on our side, ${d.files.late - d.files.lateOurs} waiting on the authority` : undefined },
         ]} />
         <Area title="Findings" link={{ href: "/comp/find", label: "Open all findings" }} figs={[
           { label: "open", value: d.findings.open, href: "/comp/find?tab=open", hint: d.findings.level1 ? `${d.findings.level1} level 1` : undefined, tone: d.findings.level1 ? "red" : undefined },

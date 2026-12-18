@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { morClock } from "@/lib/safety";
+import { isTestData } from "@/lib/testdata";
 
 /* 09/12 (Guillaume) · small coloured counts next to a menu entry: red = past its date, orange = our turn, blue = with someone else
  * (the authority, Compliance's review, a verification). Only non-zero colours show; the title gives the detail. */
@@ -24,7 +25,7 @@ export async function menuBadges(db: SupabaseClient, ents: string[], show: { fin
   // Occurrences: red = the 72 h MOR clock run out, orange = to acknowledge, blue = open, being handled
   if (show.occ) { type R = { received_at: string; status: string; mor_filed_at: string | null; history?: boolean | null; headline: string; report_analysis: unknown };
     const b = { red: 0, orange: 0, blue: 0 };
-    for (const r of ((rp.data ?? []) as R[]).filter((x) => !/^\s*test\b/i.test(x.headline))) { const a = (Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis) as { mor_status: string | null; confirmed_at: string | null } | null;
+    for (const r of ((rp.data ?? []) as R[]).filter((x) => !isTestData(x.headline))) { const a = (Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis) as { mor_status: string | null; confirmed_at: string | null } | null;
       const c = morClock(r.received_at, r.mor_filed_at, a?.confirmed_at ? a.mor_status : null, now, !!r.history);
       if (c.state === "late") b.red++; else if (r.status === "received") b.orange++; else b.blue++; }
     out["safe/reports"] = { ...b, tip: `${b.orange} to acknowledge, ${b.blue} being handled, ${b.red} past the 72 h MOR clock` }; }

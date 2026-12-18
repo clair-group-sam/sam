@@ -9,6 +9,7 @@ import { PageHeader, Metric } from "@/components/Page";
 import { MonthBars, MonthCells, monthShort } from "@/components/SpiCharts";
 import { AREA, BASIS, METRICS, VERDICT, computedMetrics, fmt, mayEditSpi, spiBoard, targetText, type SpiRow } from "@/lib/spi";
 import { draftCommentary, saveCommentary } from "./actions";
+import { isTestData } from "@/lib/testdata";
 
 type Sp = { y?: string; all?: string };
 const yearsBack = (n: number) => { const y = new Date().getUTCFullYear(); return Array.from({ length: n }, (_, i) => y - i); };
@@ -34,7 +35,7 @@ export default async function SafetyOverview({ searchParams }: { searchParams: P
     db.from("spi_notes").select("id,year,quarter,text,model,created_at,created_by").eq("entity", e).eq("year", year).order("created_at", { ascending: false }).limit(1),
   ]);
   type R = { id: string; received_at: string; status: string; mor_filed_at: string | null; source: string | null; headline: string; report_analysis: { mor_status: string | null; confirmed_at: string | null } | { mor_status: string | null; confirmed_at: string | null }[] | null };
-  const reps = ((open ?? []) as unknown as R[]).filter((r) => !/^\s*test\b/i.test(r.headline)).map((r) => ({ ...r, a: Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis }));
+  const reps = ((open ?? []) as unknown as R[]).filter((r) => !isTestData(r.headline)).map((r) => ({ ...r, a: Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis }));
   const toAck = reps.filter((r) => r.status === "received").length;
   // FB-041 · same clock as the Reports page: a proposed (unconfirmed) "voluntary" does not stop the 72 h
   const withClock = reps.map((r) => ({ ...r, clock: morClock(r.received_at, r.mor_filed_at, r.a?.confirmed_at ? r.a.mor_status : null, now, !!(r as { history?: boolean | null }).history) }));

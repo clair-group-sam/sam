@@ -49,7 +49,7 @@ export default async function ComplianceChecks({ searchParams }: { searchParams:
       <SurvTabs on="checks" />
       <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="Active checks" value={checks.length} hint={`${checks.filter((c) => c.every_months <= 3).length} quarterly or more`} />
-        <Metric label="Due ≤ 30 days" value={checks.filter((c) => c.days !== null && c.days <= 30).length} hint={`${checks.filter((c) => c.days !== null && c.days < 0).length} past due`} tone={checks.some((c) => c.days !== null && c.days < 0) ? "red" : checks.some((c) => c.days !== null && c.days <= 30) ? "amber" : "green"} />
+        <Metric label="Due ≤ 30 days" value={checks.filter((c) => c.days !== null && c.days >= 0 && c.days <= 30).length} hint={`not counting ${checks.filter((c) => c.days !== null && c.days < 0).length} past due`} tone={checks.some((c) => c.days !== null && c.days < 0) ? "red" : checks.some((c) => c.days !== null && c.days <= 30) ? "amber" : "green"} />
         <Metric label="Done this month" value={mr.length} hint={`${mr.filter((r) => r.result !== "conforming").length} not fully conforming`} />
         <Metric label="Findings raised this month" value={mr.filter((r) => r.finding_id).length} />
       </div>

@@ -6,6 +6,7 @@ import { spiBoard, fmt, targetText, VERDICT } from "@/lib/spi";
 import { isSafetyDesk } from "@/lib/safety";
 import { riskLabel, schemeOf, tolerability } from "@/lib/risk-shared";
 import type { Session } from "@/lib/session";
+import { isTestData } from "@/lib/testdata";
 
 export type Attendee = { name: string; role: string | null; person_id: string | null; present: boolean | null; note?: string | null };
 export type Item = { key: string; title: string; ref?: string | null; notes?: string | null; decision?: string | null };
@@ -125,7 +126,7 @@ export async function buildPack(c: Pick<Committee, "id" | "entity" | "kind" | "p
     c.kind === "srb" ? db.from("committees").select("id,number,title,starts_at,planned_on,status").contains("entities", [e]).eq("kind", "sag").in("status", ["held", "closed"]).gte("planned_on", since.slice(0, 10)).lte("planned_on", until.slice(0, 10)) : Promise.resolve({ data: [] }),
   ]);
   type Rr = { id: string; headline: string; received_at: string; status: string; report_type: string | null; source_erc: number | null; closed_at: string | null; report_analysis: { mor_status: string | null; erc_value: number | null } | { mor_status: string | null; erc_value: number | null }[] | null };
-  const R = ((rr ?? []) as unknown as Rr[]).filter((r) => !/^\s*test\b/i.test(r.headline)).map((r) => ({ ...r, a: Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis }));
+  const R = ((rr ?? []) as unknown as Rr[]).filter((r) => !isTestData(r.headline)).map((r) => ({ ...r, a: Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis }));
   const inP = R.filter((r) => r.received_at >= since);
   const byType: Record<string, number> = {}; for (const r of inP) { const t = r.report_type ?? "SAM"; byType[t] = (byType[t] ?? 0) + 1; }
   const erc = (r: (typeof R)[number]) => r.a?.erc_value ?? r.source_erc ?? null;

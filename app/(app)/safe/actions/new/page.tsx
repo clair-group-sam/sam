@@ -11,7 +11,11 @@ import { mayManageActions } from "@/lib/actions";
 function short(t?: string): string | undefined {
   if (!t || t.length <= 80) return t;
   const cut = [t.indexOf(" ("), t.indexOf(": "), t.indexOf("; "), t.indexOf(", ")].filter((i) => i >= 20 && i <= 80).sort((a, b) => a - b)[0];
-  return cut ? t.slice(0, cut) : t.slice(0, t.lastIndexOf(" ", 78)) + "…";
+  if (cut) return t.slice(0, cut);
+  // never stop on a small word ("… to confirm no…"): they are taken off the end of the cut
+  let w = t.slice(0, t.lastIndexOf(" ", 78)).split(" ");
+  while (w.length > 3 && /^(no|not|to|the|a|an|of|and|or|that|is|are|with|for|in|on|at|by|if|whether|ne|pas|de|du|des|le|la|les|et|ou|que|à|au|aux|un|une|en|pour|avec|sur)$/i.test(w[w.length - 1])) w = w.slice(0, -1);
+  return w.join(" ") + "…";
 }
 export default async function NewAction({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await getSession();

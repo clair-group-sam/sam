@@ -88,10 +88,11 @@ export default function ReportForm({ entities, defaultEntity, registrations = []
               </div>
             ))}
             <p className="mini mb-3">Precisions proposed automatically from your account; nothing else is kept; read by the Safety Manager.</p>
-            <div className="flex gap-2 justify-end flex-wrap">
-              <button className="btn" onClick={() => setStep("write")} disabled={busy}>Back to my account</button>
-              <button className="btn" onClick={() => send(false)} disabled={busy}>Send as written</button>
+            {/* S13-13 · the main button first, and the row stays in sight while the questions scroll */}
+            <div className="flex gap-2 justify-end flex-wrap" style={{ position: "sticky", bottom: 0, background: "var(--white)", padding: "8px 0", flexDirection: "row-reverse" }}>
               <button className="btn primary" onClick={() => send(true)} disabled={busy}>{busy ? "Sending…" : "Send with these precisions"}</button>
+              <button className="btn" onClick={() => send(false)} disabled={busy}>Send as written</button>
+              <button className="btn" onClick={() => setStep("write")} disabled={busy}>Back to my account</button>
             </div>
           </div>
         </section>

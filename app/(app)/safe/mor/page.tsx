@@ -11,6 +11,7 @@ import { isSafetyDesk } from "@/lib/safety";
 import { AUTHORITY, STAGE, due30, due3m, due72, stageOf, type Stage, E2_PORTAL } from "@/lib/mor";
 import { eccairsConfig, eccairsEnv } from "@/lib/eccairs";
 import { recordFollowup } from "./actions";
+import { isTestData } from "@/lib/testdata";
 
 type R = { id: string; entity: string; headline: string; headline_en: string | null; received_at: string; event_date: string | null; source: string | null; external_no: string | null; mor_ref: string | null; mor_filed_at: string | null; mor_authority: string | null; mor_followup_at: string | null; mor_followup_ref: string | null; mor_final_at: string | null; mor_final_ref: string | null; status: string; report_analysis: { mor_status: string | null; confirmed_at: string | null } | { mor_status: string | null; confirmed_at: string | null }[] | null };
 const d = (x: Date | string | null) => (x ? (typeof x === "string" ? x : x.toISOString()).slice(0, 10).split("-").reverse().join("/") : "—");
@@ -23,7 +24,7 @@ export default async function Mor({ searchParams }: { searchParams: Promise<{ t?
   const sp = await searchParams; const scope = s.entity === "ALL" ? s.entities : [s.entity]; const now = Date.now();
   const { data } = await supabaseAdmin().from("reports").select("id,entity,headline,headline_en,received_at,event_date,source,external_no,mor_ref,mor_filed_at,mor_authority,mor_followup_at,mor_followup_ref,mor_final_at,mor_final_ref,status,report_analysis(mor_status,confirmed_at)").in("entity", scope).order("received_at", { ascending: false }).limit(3000);
   const readable = await readableReports(s, scope); // S12-05 · a nominated person sees the MORs of their domain, the AM and the desk all of them
-  const all = ((data ?? []) as unknown as R[]).filter((r) => !/^\s*test\b/i.test(r.headline) && (!readable || readable.has(r.id))).map((r) => { const a = Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis; return { ...r, a }; });
+  const all = ((data ?? []) as unknown as R[]).filter((r) => !isTestData(r.headline) && (!readable || readable.has(r.id))).map((r) => { const a = Array.isArray(r.report_analysis) ? r.report_analysis[0] : r.report_analysis; return { ...r, a }; });
   // in the register: S.A.M. reports classified as mandatory (or filed), and every imported report (mirror of the source tool / ECCAIRS)
   const reg = all.filter((r) => (r.source ?? "sam") !== "sam" || r.mor_filed_at || (r.a?.confirmed_at && r.a.mor_status === "mandatory")).map((r) => ({ ...r, st: stageOf(r, now) as Stage }));
   const todo = reg.filter((r) => ["to_file", "late", "followup", "final"].includes(r.st));

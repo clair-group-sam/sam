@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/Page";
 import { ENT, ENTS4 } from "@/lib/nav";
 import { LEVEL_LABEL, SOURCE_LABEL } from "@/lib/findings";
 import { createFinding } from "../actions";
+import OwnerFields from "@/components/OwnerFields";
+import { postsOf as postCodes } from "@/lib/audience";
 
 /** Compliance raises a finding: what was found, against what, who answers, by when. */
 export default async function NewFinding() {
@@ -14,6 +16,7 @@ export default async function NewFinding() {
   const entity = s.entity === "ALL" ? null : s.entity;
   const ents = entity ? [entity] : (s.group ? ENTS4 : s.entities);
   const { data } = await supabaseAdmin().from("people").select("id,display_name,entities").order("display_name").limit(400);
+  const posts = await postCodes(supabaseAdmin(), entity);
   const people = ((data ?? []) as { id: string; display_name: string; entities: string[] }[]).filter((p) => !entity || p.entities.includes(entity));
   const t0 = new Date().toISOString().slice(0, 10);
   const in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
@@ -33,8 +36,7 @@ export default async function NewFinding() {
             <label><span className="mini">Raised on</span><input type="date" name="notified" className="inp" defaultValue={t0} /></label>
             <label><span className="mini">Answer due</span><input type="date" name="due" className="inp" defaultValue={in30} /></label>
             <label className="col-span-4"><span className="mini">The finding, as written by the auditor</span><textarea name="description" className="inp" rows={5} placeholder="Paste the finding text: evidence, what was expected, what was found." /></label>
-            <label><span className="mini">Answered by, post</span><input name="owner_role" className="inp mono" placeholder="NPFO, NPCA, HT, CFI, MAM…" /></label>
-            <label><span className="mini">or person</span><select name="owner_person" className="inp" defaultValue=""><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>
+            <OwnerFields posts={posts} people={people as { id: string; display_name: string }[]} roleLabel="Answered by, post" />
             <div className="col-span-2 flex justify-end items-end"><button className="btn primary" type="submit">Raise the finding</button></div>
           </form>
         </div>

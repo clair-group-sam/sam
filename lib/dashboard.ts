@@ -41,7 +41,7 @@ export async function entityDash(db: SupabaseClient, entity: string): Promise<En
   return {
     entity, t0,
     docs: { manuals: manualIds.length, drafts: live.length, imported: (revs ?? []).length - live.length, byStep, atAuthority: byStep.with_civil_aviation ?? 0, unread: 0 },
-    files: { open: F.length, byStage, late: F.filter((f) => ["submitted", "remarks"].includes(f.stage) && f.target_date && f.target_date < t0).length, ours: F.filter((f) => ballOf(f) === "us").length, lateOurs: F.filter((f) => f.target_date && f.target_date < t0 && ballOf(f) === "us").length },
+    files: { open: F.length, byStage, late: F.filter((f) => f.target_date && f.target_date < t0).length, ours: F.filter((f) => ballOf(f) === "us").length, lateOurs: F.filter((f) => f.target_date && f.target_date < t0 && ballOf(f) === "us").length },
     findings: { open: fn.length, late: fn.filter((f) => f.due && f.due < t0 && !["accepted", "closure_requested"].includes(f.status)).length, npTurn: fn.filter((f) => !CMM_TURN.includes(f.status) && f.status !== "accepted").length, cmmTurn: fn.filter((f) => CMM_TURN.includes(f.status)).length, inPlan: fn.filter((f) => f.status === "accepted").length, level1: fn.filter((f) => f.level === "1").length },
     watch: { streams: topics.length, late: topics.filter((t) => t.overdue >= 0).length, entries: we.length, toAnalyse: we.filter((x) => x.applicability === "to_analyse").length, entriesLate: we.filter((x) => x.due && x.due < t0).length },
     safety: pack,

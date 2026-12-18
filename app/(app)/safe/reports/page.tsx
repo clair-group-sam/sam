@@ -9,6 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { PageHeader, Metric } from "@/components/Page";
 import { STATUS, ercTone, isSafetyDesk, morClock } from "@/lib/safety";
 import { domainsOf, readableReports, reportReach } from "@/lib/report-access";
+import { isTestData } from "@/lib/testdata";
 
 type Row = { source?: string; history?: boolean | null; external_no?: string | null; report_type?: string | null; source_erc?: number | null; id: string; entity: string; headline: string; headline_en: string | null; received_at: string; status: string; aircraft: string | null; anonymous: boolean; mor_filed_at: string | null; e2_status?: string | null; report_analysis: { erc_value: number | null; mor_status: string | null; confirmed_at: string | null; adrep: string[] } | { erc_value: number | null; mor_status: string | null; confirmed_at: string | null; adrep: string[] }[] | null };
 
@@ -28,6 +29,8 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   const clocks = open.filter((r) => r.clock.state === "running" || r.clock.state === "late");
   const rows = st === "closed" ? all.filter((r) => r.status === "closed") : st === "all" ? all : open;
   rows.sort((x, y) => Number(y.clock.state === "running" || y.clock.state === "late") - Number(x.clock.state === "running" || x.clock.state === "late") || y.received_at.localeCompare(x.received_at));
+  // S13-02 (18/12) · the counters leave the test reports out, as Safety › Overview and MOR do; the list keeps them
+  const real = open.filter((r) => !isTestData(r.headline)), realClocks = clocks.filter((r) => !isTestData(r.headline));
   return (
     <>
       <PageHeader eyebrow="Safety, Reports" title="Safety reports" sub="MOR clocks first, the 72 h run from receipt (in FlightLogger for Astonfly, in S.A.M. otherwise)" right={<Link href="/safe/new" className="btn">+ New report</Link>} />
@@ -35,10 +38,10 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
       {!desk && <div className="nextbar mb-4"><b>Read-only, without the reporters&apos; names.</b> {reach === "entity" ? "As Accountable Manager you read every report of the entity." : `You read the reports linked to a hazard of your domain (${domainsOf(s).join(", ")}). A report the Safety Manager has not linked to the hazard log yet is not listed.`}</div>}
       {scope.filter((e) => REPORTS_ELSEWHERE[e]).map((e) => <FlSync key={e} url={REPORTS_ELSEWHERE[e].url} />)}
       <div className="grid grid-cols-4 gap-4 mb-5">
-        <Metric label="Open" value={open.length} />
-        <Metric label="MOR clocks running" value={clocks.length} tone={clocks.some((r) => r.clock.state === "late" || r.clock.left <= 24) ? "red" : clocks.length ? "amber" : undefined} hint="decide mandatory / voluntary" />
-        <Metric label="Not yet acknowledged" value={open.filter((r) => r.status === "received").length} />
-        <Metric label="ERC red (≥ 500)" value={open.filter((r) => (r.a?.erc_value ?? 0) >= 500).length} tone={open.some((r) => (r.a?.erc_value ?? 0) >= 500) ? "red" : undefined} />
+        <Metric label="Open" value={real.length} hint={open.length > real.length ? `+ ${open.length - real.length} test` : undefined} />
+        <Metric label="MOR clocks running" value={realClocks.length} tone={realClocks.some((r) => r.clock.state === "late" || r.clock.left <= 24) ? "red" : realClocks.length ? "amber" : undefined} hint="decide mandatory / voluntary" />
+        <Metric label="Not yet acknowledged" value={real.filter((r) => r.status === "received").length} />
+        <Metric label="ERC red (≥ 500)" value={real.filter((r) => (r.a?.erc_value ?? 0) >= 500).length} tone={real.some((r) => (r.a?.erc_value ?? 0) >= 500) ? "red" : undefined} />
       </div>
       <div className="flex gap-2 mb-3">{[["", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => <Link key={k} href={k ? `/safe/reports?st=${k}` : "/safe/reports"} className={"btn" + ((st ?? "") === k ? " on" : "")}>{l}</Link>)}</div>
       <section className="card">

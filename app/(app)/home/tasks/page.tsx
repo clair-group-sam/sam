@@ -79,7 +79,7 @@ export default async function Inbox() {
       {due && <DueBand dues={due.dues} win={due.win} lanes={dueEnts} />}
       <div className="grid grid-cols-3 gap-4 mb-5">
         <Metric label="Open tasks" value={real.length} hint={(s.entity === "ALL" ? "all entities" : ENT[s.entity]?.name) + (testCount ? `, + ${testCount} test` : "") + (tasks.length !== all.length ? `, ${tasks.length} lines (grouped by subject)` : "")} />
-        <Metric label="Overdue tasks" value={late} tone={late ? "red" : "green"} hint={late ? "past due date" : "nothing late"} />
+        <Metric label="Overdue tasks" value={late} tone={late ? "red" : "green"} hint={late ? (lateMerged.length < late ? `tasks past their date, shown as ${lateMerged.length} lines under Late (the tasks of one item are one line)` : "tasks past their date") : "nothing late"} />
         {s.entity !== "ALL" && (s.group || s.entities.length > 1) ? <Metric label="In your other entities" value={elseTotal} tone={elseTotal ? "amber" : "green"} hint={elseTotal ? `${elseText}; switch entity at the top, or Group to see all` : "nothing waiting elsewhere"} /> : <Metric label="Your posts" value={s.roles.map(basePost).filter((r, i, a) => a.indexOf(r) === i).slice(0, 3).join(", ") || "—"} hint={s.group ? "group function, every entity" : s.entities.join(", ") || "no entity yet"} />}
       </div>
       {buckets.map((b) => (

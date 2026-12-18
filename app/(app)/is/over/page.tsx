@@ -5,6 +5,7 @@ import { getSession } from "@/lib/session";
 import { Metric, PageHeader } from "@/components/Page";
 import { isData, level, score, onePerRef } from "../data";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isHazardsToTake } from "@/lib/is-risks";
 import { attentionFrom, contractFrom, risksOf, type SubLite } from "@/lib/is-shared";
 
 /* Part-IS · Overview (EU 2023/203): systems, interfaces without an IS clause, open risks by level, events to report. */
@@ -26,6 +27,10 @@ export default async function IsOverview() {
   const critNoRisk = critical.filter((x) => !assessed(x));
   const t0 = new Date().toISOString().slice(0, 10);
   const open = risks.filter((r) => r.status === "open");
+  // S13-07 · the hazard log may hold information-security hazards that were never taken in the IS register: said here too,
+  // so that "0 open risks" is not read as "no risk"
+  const isEnts = s.entity === "ALL" ? s.entities : [s.entity];
+  const notTaken = (await Promise.all(isEnts.map(async (e) => (await isHazardsToTake(e)).length))).reduce((a, b) => a + b, 0);
   const red = open.filter((r) => score(r) >= 15), late = open.filter((r) => r.due && r.due < t0);
   const noClause = flows.filter((f) => f.is_clause !== true && f.criticality !== "low");
   const unrep = incidents.filter((i) => i.status === "open" && !i.reported);
@@ -36,7 +41,7 @@ export default async function IsOverview() {
     <>
       <PageHeader eyebrow="Part-IS, Overview" title="Information security" sub="Part-IS (EU 2023/203): the systems that matter for aviation safety, who holds them, their interfaces, the risks and the events. Built from the Cartographie Part-IS V7.1; each line opens its register." />
       <div className="grid grid-cols-4 gap-4 mb-3">
-        <Metric label="Systems listed" value={systems.length} hint={`${critical.length} critical for flight safety`} />
+        <Metric label="Systems listed" value={systems.length} hint={`${critical.length} critical for flight safety${awaiting.length ? `; + ${awaiting.length} awaiting an answer, in the register` : ""}`} />
         <Metric label="Under Group responsibility" value={grp.length} tone={grp.length ? "info" : undefined} hint="Clair Group is not Part-IS certified: control by contract" />
         <Metric label="Contracts to confirm" value={tbc.length} tone={tbc.length ? "amber" : undefined} hint="holder or IS clauses not confirmed (IS.I.OR.235)" />
         <Metric label="Departments without reply" value={awaiting.length} tone={awaiting.length ? "amber" : undefined} hint="inventory e-mail of 31/03/2026" />
@@ -44,7 +49,7 @@ export default async function IsOverview() {
       <div className="grid grid-cols-4 gap-4 mb-5">
         <Metric label="Critical without risk assessment" value={critNoRisk.length} tone={critNoRisk.length ? "red" : undefined} hint="IS.I.OR.205, one assessment per system" />
         <Metric label="Interfaces without IS clause" value={noClause.length} tone={noClause.length ? "amber" : undefined} hint="medium or high criticality" />
-        <Metric label="Open risks" value={open.length} tone={red.length ? "red" : late.length ? "amber" : undefined} hint={`${red.length} high, ${late.length} past due`} />
+        <Metric label="Open risks" value={open.length} tone={red.length ? "red" : late.length || notTaken ? "amber" : undefined} hint={`${red.length} high, ${late.length} past due${notTaken ? `; ${notTaken} IS hazards of the hazard log not in this register` : ""}`} />
         <Metric label="Events not reported" value={unrep.length} tone={unrep.length ? "amber" : undefined} hint="open events, check IS.I.OR.230" />
       </div>
       <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)" }}>

@@ -30,7 +30,10 @@ export default async function Findings({ searchParams }: { searchParams: Promise
   const cycleStart = s.entity !== "ALL" ? oversightSince((pgs ?? []) as never, s.entity, t0d) : null; // the cycle in force and the one before
   const every = (data ?? []) as Finding[];
   // two registers (Guillaume 10/11): findings raised by the authority · findings we raise ourselves (internal audits, checks, subcontractors)
-  const src = sp.src === "authority" ? "authority" : "internal";
+  // S13-11 (18/12) · without a choice, the register that has open findings is the one listed (it showed "Nothing here" under
+  // "33 open" when every open finding came from the authority)
+  const openIn = (auth: boolean) => every.some((f) => (f.source === "authority") === auth && OPEN_STATUSES.includes(f.status));
+  const src = sp.src === "authority" ? "authority" : sp.src === "internal" ? "internal" : !openIn(false) && (openIn(true) || every.every((f) => f.source === "authority") && every.length > 0) ? "authority" : "internal";
   const all = every.filter((f) => (f.source === "authority") === (src === "authority"));
   const nAuth = every.filter((f) => f.source === "authority").length, nInt = every.length - nAuth;
   // FND-04 · the work done on each finding, visible without opening it
@@ -105,7 +108,7 @@ export default async function Findings({ searchParams }: { searchParams: Promise
       })()}
       <div className="seg mb-3" style={{ display: "inline-flex" }}>
         <Link href="/comp/find?src=internal" className={src === "internal" ? "on" : ""}>Internal findings <span className="mini">{every.filter((f) => f.source !== "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nInt}</span></Link>
-        <Link href="/comp/find?src=authority" className={src === "authority" ? "on" : ""}>Authority findings <span className="mini">{every.filter((f) => f.source === "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nAuth}</span></Link>
+        <Link href="/comp/find?src=authority" className={src === "authority" ? "on" : ""}>Civil aviation findings <span className="mini">{every.filter((f) => f.source === "authority" && OPEN_STATUSES.includes(f.status)).length} open / {nAuth}</span></Link>
       </div>
       <div className="flex items-center justify-between mb-3" style={{ flexWrap: "wrap", gap: 8 }}>
         <div className="tabs" style={{ marginBottom: 0 }}>{tabs.map(([k, l, n]) => <Link key={k} href={`/comp/find?src=${src}&tab=${k}&view=${view}`} className={"tab" + (tab === k ? " on" : "")}>{l} <span className="mini">{n}</span></Link>)}</div>

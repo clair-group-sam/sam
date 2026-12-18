@@ -65,12 +65,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <span className="hdl">{l}</span><span className="hdn">{n}</span><span className="mini">{k === "late" ? (pilot && n ? `${lateDues} deadlines on our side, ${lateOther} other tasks of yours` : "past their date, on our side") : k === "week" ? `up to ${fr(in7)}` : k === "month" ? `up to ${fr(in31)}` : "tasks addressed to you"}</span></Link>); })}
       </div>
       {band && <DueBand dues={band.dues} win={band.win} lanes={ents} />}
+      {/* S13-05 · the unit of the figures below, written once */}
+      <p className="mini mb-2">By domain: your tasks and the dated deadlines, one line each. An object (a CAA application, a finding) can carry several lines, and an object without a task or a date is not listed: the full count is on the screen of each module.</p>
       {DOMAINS.map((dom) => { const L = shown.filter((i) => i.domain === dom).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999")); if (!L.length) return null;
         const worst = L.some(late) ? "red" : L.some(week) ? "amber" : L.some(month) ? "blue" : "";
         return (
           <details key={dom} className="card mb-2 hdsec" open={!!sp.f}>
             <summary className="ch" style={{ cursor: "pointer" }}><span className="flex items-center gap-2"><i className={"hddot " + worst} /><b>{dom}</b></span>
-              <span className="flex gap-2 items-center mini">{L.filter(late).length > 0 && <span className="pill red">{L.filter(late).length} late</span>}{L.filter(week).length > 0 && <span className="pill amber">{L.filter(week).length} this week</span>}<span className="pill">{L.length}</span></span></summary>
+              <span className="flex gap-2 items-center mini">{L.filter(late).length > 0 && <span className="pill red">{L.filter(late).length} late</span>}{L.filter(week).length > 0 && <span className="pill amber">{L.filter(week).length} this week</span>}<span className="pill">{L.length} {L.length === 1 ? "line" : "lines"}</span></span></summary>
             <table className="tbl"><tbody>{L.map((i) => (
               <tr key={i.key}>
                 <td style={{ width: 8, padding: 0 }}><i className={"hdbar " + tone(i)} /></td>
